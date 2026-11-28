@@ -52,11 +52,11 @@ Key parts:
 - Exact solver (`alphaBeta`): alpha-beta over single plays, transposition table at trick boundaries (Zobrist hash kept incrementally in `State.hash`), equivalent-card pruning (`reduceEquivalent`), and a bound from remaining points. An approximate mode looks `approxDepth` tricks ahead, then estimates with a playout that switches to an exact solve at 12 cards.
 - Passing: heuristic danger scores (`topPasses`), or simulation of the 8 best candidates (`simulatePasses`) when the persona has enough `sims`. The page only lets Hard bots simulate.
 - Review: the deal after passing and every play are recorded. `dd_analyze(k, solo, nodeLimitK, approxDepth)` replays to position k and returns (card, value*10, status) triples, status 0 exact, 1 approximate, 2 unknown. The value is your team's final points (partnership) or your own (individual) with all hands visible.
-- Exports (all `extern "C"`, results in the static `OUT` buffer at `out_ptr()`): init, set_options, set_persona, set_solver, set_totals, start_hand, hand_list, ai_pass, pass_analyze, valid_pass, apply_passes, get_turn, get_trick_len, get_trick_card, get_leader, get_tricks_done, get_hand_pts, get_qs_taker, last_trick_card, last_trick_leader, legal_list, play, ai_move, analyze, dealt_list, deal_leader, history_len, history_card, dd_analyze, dd_done.
+- Exports (all `extern "C"`, results in the static `OUT` buffer at `out_ptr()`): init, set_options, set_persona, set_solver, set_totals, start_hand, hand_list, ai_pass, pass_analyze, valid_pass, apply_passes, get_turn, get_trick_len, get_trick_card, get_leader, get_tricks_done, get_hand_pts, get_qs_taker, last_trick_card, last_trick_leader, legal_list, play, ai_move, analyze, dealt_list, deal_leader, history_len, history_card, dd_analyze, dd_done, save_state, load_state (32 slots holding the full hand state including the random state; used for undo and replay).
 
 Build: `sh scripts/build.sh` (any clang with the wasm32 target plus lld works; on macOS, Apple clang with Homebrew's `lld`). Run it after cloning: the tests and local preview need `web/leekha.wasm`. The module has no imports. CI uses clang 17; other versions produce different bytes with the same behavior.
 
-Tests: `node tests/rules_crosscheck.js` and `node tests/solver_vs_bruteforce.js` (seconds each, non-zero exit on failure).
+Tests: `node tests/rules_crosscheck.js`, `node tests/solver_vs_bruteforce.js` and `node tests/save_restore.js` (seconds each, non-zero exit on failure).
 
 ## Page (`web/index.html`)
 

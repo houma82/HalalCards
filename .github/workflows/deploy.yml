@@ -35,6 +35,7 @@ jobs:
         run: |
           node tests/rules_crosscheck.js
           node tests/solver_vs_bruteforce.js
+          node tests/save_restore.js
 
       - name: Stamp service worker version
         run: |

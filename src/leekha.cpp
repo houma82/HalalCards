@@ -853,3 +853,41 @@ EXPORT(dd_analyze) int dd_analyze(int k, int solo, int nodeLimitK, int approxDep
 
 // Call before the AI searches again after a review, so the review table is not reused.
 EXPORT(dd_done) void dd_done() { ddMode = -1; ttGen = nextGen(); }
+
+// ---------- Save and restore (undo, replay hand) ----------
+// A slot holds everything that changes during a hand, including the random state, so restoring
+// a slot and making the same choices reproduces the same bot plays.
+struct Snapshot {
+  State g;
+  u64 passed[4], dealt[4], rng;
+  float totals[4];
+  int lastTrick[4], lastLeader, dealLeader, histLen, history[52];
+};
+static const int SNAP_SLOTS = 32;
+static Snapshot snaps[SNAP_SLOTS];
+static bool snapUsed[SNAP_SLOTS];
+
+EXPORT(save_state) int save_state(int slot) {
+  if (slot < 0 || slot >= SNAP_SLOTS) return 0;
+  Snapshot& s = snaps[slot];
+  s.g = G;
+  for (int i = 0; i < 4; i++) {
+    s.passed[i] = passedMask[i]; s.dealt[i] = dealt[i]; s.totals[i] = totals[i]; s.lastTrick[i] = lastTrick[i];
+  }
+  s.rng = rngS; s.lastLeader = lastLeader; s.dealLeader = dealLeader; s.histLen = histLen;
+  for (int i = 0; i < 52; i++) s.history[i] = history[i];
+  snapUsed[slot] = true;
+  return 1;
+}
+
+EXPORT(load_state) int load_state(int slot) {
+  if (slot < 0 || slot >= SNAP_SLOTS || !snapUsed[slot]) return 0;
+  const Snapshot& s = snaps[slot];
+  G = s.g;
+  for (int i = 0; i < 4; i++) {
+    passedMask[i] = s.passed[i]; dealt[i] = s.dealt[i]; totals[i] = s.totals[i]; lastTrick[i] = s.lastTrick[i];
+  }
+  rngS = s.rng; lastLeader = s.lastLeader; dealLeader = s.dealLeader; histLen = s.histLen;
+  for (int i = 0; i < 52; i++) history[i] = s.history[i];
+  return 1;
+}
