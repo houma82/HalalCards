@@ -208,6 +208,7 @@ select { font: inherit; padding: 4px 6px; border-radius: 6px; border: 1px solid 
 @media (max-width: 560px) { .rv-board { grid-template-columns: 1fr 1fr; grid-template-areas: "top top" "left right" "mid mid" "bottom bottom"; } }
 .banner { display: flex; gap: 10px; align-items: center; justify-content: space-between; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; margin-bottom: 8px; font-size: 14px; }
 .banner[hidden] { display: none; }
+.banner-btns { display: flex; gap: 8px; flex: none; }
 .m-only { display: none; }
 button, .card { touch-action: manipulation; }
 /* Phone portrait: the table and your hand fill one screen, the side panels sit below. */
@@ -220,7 +221,7 @@ button, .card { touch-action: manipulation; }
   .table { padding: 6px; border-radius: 14px; }
   .felt {
     grid-template-columns: 66px 1fr 66px; padding: 6px;
-    height: calc(100dvh - 262px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    height: calc(100dvh - 262px - var(--banner-h, 0px) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
     min-height: 300px;
   }
   .seat { padding: 4px 2px; gap: 1px; }
@@ -363,6 +364,7 @@ button, .card { touch-action: manipulation; }
       <legend>Display</legend>
       <div class="row">Animation speed <select name="speed" id="selSpeed"></select></div>
       <small class="hint">Changes right away, without starting a new game.</small>
+      <div class="row"><button type="button" class="btn" id="btnInstall" hidden>Install app</button></div>
     </fieldset>
     <div class="dlg-actions">
       <button class="btn" value="cancel">Cancel</button>
@@ -1124,6 +1126,7 @@ function wire() {
   $('btnHint').onclick = showHint;
   $('btnHintM').onclick = showHint;
   $('btnUndo').onclick = undo;
+  $('btnInstall').onclick = () => { $('dlgSettings').close('cancel'); installApp(); };
   $('btnReplay').onclick = replayHand;
   $('btnHandUndo').onclick = undo;
   $('btnHandReplay').onclick = replayHand;
@@ -1160,20 +1163,47 @@ function wire() {
   });
 }
 
-function showBanner(text, action, fn) {
+function showBanner(text, action, fn, dismiss, onDismiss) {
   const b = $('banner');
   b.innerHTML = '';
   const span = document.createElement('span');
   span.textContent = text;
-  const btn = document.createElement('button');
-  btn.className = 'btn';
-  btn.textContent = action;
-  btn.onclick = () => { b.hidden = true; fn(); };
-  b.append(span, btn);
+  const btns = document.createElement('span');
+  btns.className = 'banner-btns';
+  const add = (label, cb, primary) => {
+    const btn = document.createElement('button');
+    btn.className = 'btn' + (primary ? ' primary' : '');
+    btn.textContent = label;
+    btn.onclick = () => { hideBanner(); cb(); };
+    btns.append(btn);
+  };
+  if (dismiss) add(dismiss, onDismiss || (() => {}));
+  add(action, fn, !!dismiss);
+  b.append(span, btns);
   b.hidden = false;
+  bannerSpace();
+}
+function hideBanner() { $('banner').hidden = true; bannerSpace(); }
+// On phones the table shrinks by the banner's height so your hand stays on screen.
+function bannerSpace() {
+  const b = $('banner');
+  const h = b.hidden ? 0 : b.offsetHeight + parseFloat(getComputedStyle(b).marginBottom);
+  document.documentElement.style.setProperty('--banner-h', h + 'px');
+}
+
+// Android and desktop Chrome: offer our own install button instead of waiting for the browser's.
+let installPrompt = null;
+async function installApp() {
+  if (!installPrompt) return;
+  const p = installPrompt;
+  installPrompt = null;
+  $('btnInstall').hidden = true;
+  p.prompt();
+  await p.userChoice.catch(() => {});
 }
 
 function setupPwa() {
+  window.addEventListener('resize', bannerSpace);
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('sw.js').then(reg => {
       const offer = w => showBanner('A new version of Leekha is ready.', 'Update', () => w.postMessage('skipWaiting'));
@@ -1190,6 +1220,22 @@ function setupPwa() {
       if (!reloading) { reloading = true; location.reload(); }
     });
   }
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();
+    installPrompt = e;
+    $('btnInstall').hidden = false;
+    let dismissed = false;
+    try { dismissed = localStorage.getItem('leekha-install-dismissed') === '1'; } catch (err) {}
+    if (!dismissed && $('banner').hidden)
+      showBanner('Install Leekha to play offline.', 'Install', installApp, 'Not now', () => {
+        try { localStorage.setItem('leekha-install-dismissed', '1'); } catch (err) {}
+      });
+  });
+  window.addEventListener('appinstalled', () => {
+    installPrompt = null;
+    $('btnInstall').hidden = true;
+    hideBanner();
+  });
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
   const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   let dismissed = false;

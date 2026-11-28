@@ -9,7 +9,7 @@ Offline card game app for Leekha, the Lebanese Hearts variant, with computer pla
 
 - `src/leekha.cpp`: rules engine, AI, solver, review. Freestanding C++ (no libc, no allocation), compiled to WebAssembly.
 - `web/`: the deployable site. `index.html` (all UI, CSS and JS in one file), `engine-worker.js`, `leekha.wasm` (built from `src/`, not committed), `sw.js`, `manifest.webmanifest`, icons.
-- `scripts/build.sh`: builds `web/leekha.wasm`. `scripts/make_icons.py`: regenerates the icons.
+- `scripts/build.sh`: builds `web/leekha.wasm`. `scripts/make_icons.py`: regenerates the icons. `scripts/make_screenshots.js`: regenerates the manifest screenshots.
 - `tests/`: Node tests that load `web/leekha.wasm` directly, plus a Playwright PWA test. They were written during prototyping, so expect to tidy them.
 
 `.github/workflows/deploy.yml` runs on every push to `main`: it builds the engine with clang 17, runs the engine tests, stamps `VERSION` in `sw.js`, and deploys `web/` to GitHub Pages.
@@ -74,7 +74,8 @@ Single file, plus `engine-worker.js`, which loads the engine in a Web Worker. Th
 ## PWA
 
 - `sw.js` is cache-first over a fixed file list. The repository copy says `leekha-dev`; the deploy workflow replaces it with `leekha-<commit>-<run>` so every deploy reaches installed copies. A waiting worker triggers the "A new version of Leekha is ready" banner; tapping Update activates it and reloads.
-- iPhone shows a one-time "Add to Home Screen" hint. Android has no custom install button yet (planned).
+- iPhone shows a one-time "Add to Home Screen" hint. Chrome and Android catch `beforeinstallprompt` and show an Install banner ("Not now" is remembered under `leekha-install-dismissed`) plus an Install app button in the settings dialog. On phones the table shrinks by the banner's height (`--banner-h`).
+- The manifest has two screenshots for the install dialog. Regenerate them with `node --experimental-websocket scripts/make_screenshots.js` (headless Chrome, Node built-ins only). They are not in the offline cache.
 - No external requests: system fonts only.
 
 ## Findings from prototyping
