@@ -135,10 +135,16 @@ h1 small { font-size: 14px; font-weight: 500; color: var(--muted); margin-left: 
 .hand .card:hover:not(:disabled) { transform: translateY(-6px); }
 .hand .card.sel, .hand .card.sel:hover:not(:disabled) { transform: translateY(-18px); box-shadow: 0 0 0 3px var(--accent); }
 .hand .card.raised, .hand .card.raised:hover:not(:disabled) { transform: translateY(-22px); box-shadow: 0 0 0 3px var(--glow), 0 8px 16px rgba(0,0,0,.35); }
-.hand .card.recv { box-shadow: 0 0 0 3px var(--glow); }
+.hand .card.recv { box-shadow: 0 0 0 3px var(--glow), 0 0 14px 3px var(--glow); }
 .hand .card.hinted { transform: translateY(-14px); box-shadow: 0 0 0 3px var(--glow), 0 6px 14px rgba(0,0,0,.35); }
-.hand .card:disabled { opacity: .42; cursor: default; }
-.hand .card.idle:disabled { opacity: 1; }
+.hand .card:disabled { opacity: .2; filter: saturate(.3); cursor: default; }
+.hand .card.idle:disabled { opacity: 1; filter: none; }
+.hand .card.raised { z-index: 1; }
+.recv-panel { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 2; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; text-align: center; box-shadow: 0 8px 24px rgba(0,0,0,.35); width: max-content; max-width: 92%; }
+.recv-panel[hidden] { display: none; }
+.recv-panel .recv-cards { display: flex; gap: 8px; justify-content: center; margin: 8px 0 12px; }
+.recv-panel .card { --w: 58px; }
+.recv-panel .recv-title { font-weight: 600; }
 @media (max-width: 560px) { .hand .card { --w: calc((100vw - 40px) / 7.2); margin-left: calc(var(--w) * -0.42); } }
 .actions { display: flex; justify-content: center; align-items: center; gap: 10px; min-height: 42px; flex-wrap: wrap; }
 .msg { font-size: 14px; color: var(--muted); }
@@ -247,12 +253,20 @@ button, .card { touch-action: manipulation; }
   .hand .card:hover:not(:disabled) { transform: none; }
   .hand .card.sel, .hand .card.sel:hover:not(:disabled) { transform: translateY(-16px); }
   .hand .card.raised, .hand .card.raised:hover:not(:disabled) { transform: translateY(-20px); }
+  .recv-panel .card { --w: 50px; }
   .actions { min-height: 38px; gap: 8px; }
   .actions .msg { font-size: 13px; text-align: center; }
   .m-only { display: inline-flex; }
   .coach-msg.m-only { display: block; width: 100%; text-align: center; margin-top: 0; font-size: 13px; }
   .coach-msg.m-only:empty { display: none; }
   #btnHint { display: none; }
+}
+/* Phone held upright: the hand wraps into two rows of up to 7 cards, and the table gives up one row's height. */
+@media (max-width: 600px) and (orientation: portrait) {
+  :root { --cw: calc((100vw - 40px) / 7); }
+  .felt { height: calc(100dvh - 262px - var(--cw) * 1.42 - 8px - var(--banner-h, 0px) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
+  .hand { flex-wrap: wrap; gap: 8px 4px; align-content: flex-start; padding-top: 20px; min-height: calc(var(--cw) * 2.84 + 30px); }
+  .hand .card { --w: var(--cw); margin-left: 0; }
 }
 /* Four-colour deck: green clubs, yellow diamonds, blue spades, red hearts. */
 .s0 { --suit: #2f8f4e; --suit-ink: #ffffff; }
@@ -294,6 +308,11 @@ button, .card { touch-action: manipulation; }
           <div class="slot bottom" id="slot0"></div><div class="slot right" id="slot1"></div>
           <div class="slot top" id="slot2"></div><div class="slot left" id="slot3"></div>
           <div class="status" id="status"></div>
+          <div class="recv-panel" id="recvPanel" hidden>
+            <div class="recv-title" id="recvTitle"></div>
+            <div class="recv-cards" id="recvCards"></div>
+            <button class="btn primary" id="btnStartPlay">Start playing</button>
+          </div>
         </div>
       </div></div>
       <div class="handwrap">
@@ -364,9 +383,13 @@ button, .card { touch-action: manipulation; }
       <div class="row"><span style="min-width:110px">Ziad (left)</span><select name="style3"></select></div>
     </fieldset>
     <fieldset>
-      <legend>Display</legend>
+      <legend>Play and display</legend>
       <div class="row">Animation speed <select name="speed" id="selSpeed"></select></div>
-      <small class="hint">Changes right away, without starting a new game.</small>
+      <label class="opt"><input type="checkbox" name="autoForced" id="chkAutoForced"><span>Play forced cards automatically</span>
+        <small>When only one of your cards can be played, it plays itself.</small></label>
+      <label class="opt"><input type="checkbox" name="stopAtPoints" id="chkStopAtPoints"><span>End the hand when all points are taken</span>
+        <small>Once all 36 points are taken, the rest of the hand can't change the score.</small></label>
+      <small class="hint">These change right away, without starting a new game.</small>
       <div class="row"><button type="button" class="btn" id="btnInstall" hidden>Install app</button></div>
     </fieldset>
     <div class="dlg-actions">
@@ -464,6 +487,7 @@ const list = async (fn, ...args) => (await eng(fn, ...args)).list;
 
 const S = {
   settings: { mode: 'team', passRestrict: true, queenFirst: true, avoid: true, difficulty: 'normal', speed: 'normal',
+              autoForced: false, stopAtPoints: false,
               styles: [null, 'steady', 'loyal', 'gambler'] },
   totals: [0, 0, 0, 0], lastHand: [0, 0, 0, 0], dealer: 0, handNo: 0,
   phase: 'idle', selected: new Set(), received: new Set(), botPasses: [],
@@ -552,9 +576,18 @@ async function confirmPass() {
   S.selected.clear();
   S.alts = [];
   setCoach('');
-  S.phase = 'play';
+  // Play waits until you've seen what you were passed.
+  S.phase = 'received';
   S.log.push(`${NAMES[3]} passed you ${got.map(label).join(', ')}.`);
-  setMsg(`${NAMES[3]} passed you ${got.map(label).join(', ')}.`);
+  setMsg(`${NAMES[3]} passed you ${got.map(label).join(', ')}. They're highlighted in your hand.`);
+  render('');
+  $('btnStartPlay').focus();
+}
+
+function startPlay() {
+  if (S.phase !== 'received') return;
+  S.phase = 'play';
+  setMsg('');
   render();
   runBots();
 }
@@ -562,7 +595,7 @@ async function confirmPass() {
 async function runBots() {
   if (S.busy) return;
   S.busy = true;
-  while (S.phase === 'play' && V.tricksDone < 13) {
+  while (S.phase === 'play' && !handOver()) {
     const t = V.turn;
     if (t === 0) break;
     render(`${NAMES[t]} is thinking…`);
@@ -570,8 +603,27 @@ async function runBots() {
     await doPlay(card);
   }
   S.busy = false;
-  if (S.phase === 'play' && V.tricksDone >= 13) endHand();
-  else render(V.turn === 0 ? 'Your turn.' : '');
+  if (S.phase === 'play' && handOver()) endHand();
+  else {
+    render(V.turn === 0 ? 'Your turn.' : '');
+    maybeAutoPlay();
+  }
+}
+
+// The hand is over after 13 tricks, or, with the setting on, once all 36 points are taken.
+function handOver() {
+  if (V.tricksDone >= 13) return true;
+  return !!S.settings.stopAtPoints && V.trick.length === 0 && V.pts.reduce((a, b) => a + b, 0) === 36;
+}
+
+async function maybeAutoPlay() {
+  if (!S.settings.autoForced || S.phase !== 'play' || S.busy || V.turn !== 0 || V.legal.length !== 1) return;
+  const card = V.legal[0], hand = S.handNo, at = V.histLen;
+  render(`Only ${label(card)} can be played.`);
+  await sleep(450 * pace() + 150);
+  // Skip if anything moved on meanwhile (you played, undid, or started a new hand).
+  if (S.handNo !== hand || V.histLen !== at || S.busy || S.phase !== 'play' || V.turn !== 0) return;
+  humanPlay(card);
 }
 
 async function doPlay(card) {
@@ -693,7 +745,9 @@ const canReplay = () => !S.busy && S.undo.length > 0 && (S.phase === 'play' || S
 async function undo() {
   if (!canUndo()) return;
   // The bottom point is the start of passing: undoing your first card goes back there.
-  const p = S.undo.length > 1 ? S.undo.pop() : S.undo[0];
+  // Forced cards are skipped: going back to a turn with one legal card would just replay it.
+  let p = S.undo.length > 1 ? S.undo.pop() : S.undo[0];
+  while (p.forced) p = S.undo.length > 1 ? S.undo.pop() : S.undo[0]; // the bottom point (passing) is never forced
   S.busy = true;
   $('dlgHand').close();
   await restorePoint(p);
@@ -721,7 +775,7 @@ async function humanPlay(card) {
   S.busy = true;
   const slot = 2 + V.tricksDone; // slot 1 is the start of passing, 2 to 14 your plays
   await call('save_state', slot);
-  S.undo.push(undoPoint('play', slot));
+  S.undo.push({ ...undoPoint('play', slot), forced: legal.length === 1 });
   if ($('chkFlag').checked && legal.length > 1) {
     const pairs = await list('analyze', 0, 700);
     const n = pairs.length / 2;
@@ -740,7 +794,7 @@ async function humanPlay(card) {
   setMsg('');
   await doPlay(card);
   S.busy = false;
-  if (V.tricksDone >= 13) endHand();
+  if (handOver()) endHand();
   else runBots();
 }
 
@@ -801,6 +855,7 @@ function gameOutcome() {
 
 function endHand() {
   S.phase = 'handEnd';
+  if (V.tricksDone < 13) S.log.push(`All 36 points were taken after trick ${V.tricksDone}, so the hand ends there.`);
   const pts = V.pts.slice();
   S.lastHand = pts;
   for (let s = 0; s < 4; s++) S.totals[s] += pts[s];
@@ -1060,6 +1115,14 @@ function render(status) {
     V.trick.forEach((c, i) => $('slot' + ((V.leader + i) % 4)).appendChild(cardEl(c)));
   }
   if (status !== undefined) $('status').textContent = status;
+  const rp = $('recvPanel');
+  rp.hidden = S.phase !== 'received';
+  if (!rp.hidden) {
+    $('recvTitle').textContent = `${NAMES[3]} passed you`;
+    const rc = $('recvCards');
+    rc.innerHTML = '';
+    for (const c of [...S.received].sort((a, b) => sortKey(a) - sortKey(b))) rc.appendChild(cardEl(c));
+  }
 
   // Your hand
   const hand = V.hand.slice().sort((a, b) => sortKey(a) - sortKey(b));
@@ -1145,6 +1208,8 @@ function openSettings() {
   f.difficulty.value = st.difficulty;
   f.speed.innerHTML = Object.entries(SPEEDS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
   f.speed.value = SPEEDS[st.speed] ? st.speed : 'normal';
+  f.autoForced.checked = !!st.autoForced;
+  f.stopAtPoints.checked = !!st.stopAtPoints;
   for (let s = 1; s < 4; s++) {
     const sel = f['style' + s];
     sel.innerHTML = Object.entries(STYLES).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
@@ -1160,6 +1225,9 @@ function wire() {
   document.addEventListener('click', e => { if (!e.target.closest('[data-card]')) lowerCard(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') lowerCard(); });
   $('selSpeed').onchange = e => { S.settings.speed = e.target.value; saveSettings(); };
+  $('chkAutoForced').onchange = e => { S.settings.autoForced = e.target.checked; saveSettings(); maybeAutoPlay(); };
+  $('chkStopAtPoints').onchange = e => { S.settings.stopAtPoints = e.target.checked; saveSettings(); };
+  $('btnStartPlay').onclick = startPlay;
   $('btnPass').onclick = confirmPass;
   $('btnHint').onclick = showHint;
   $('btnHintM').onclick = showHint;
