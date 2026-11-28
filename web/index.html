@@ -452,7 +452,13 @@ const STYLES = {
   loyal:   { label: 'Team player', ws: 0.8, wp: 1.6, wo: 0.5, risk: 0 },
   loner:   { label: 'Lone wolf',   ws: 1,   wp: 0,   wo: 0.5, risk: 0 },
 };
-const DIFF = { easy: { sims: 40, noise: 0.22 }, normal: { sims: 300, noise: 0.03 }, hard: { sims: 1500, noise: 0 } };
+// passSims: samples while choosing a pass. Below 32 the engine uses the passing rule of thumb instead
+// of simulating; simulated passing measured +1.27 points per hand at Normal (2026-11-29).
+const DIFF = {
+  easy: { sims: 40, noise: 0.22, passSims: 20 },
+  normal: { sims: 300, noise: 0.03, passSims: 1500 },
+  hard: { sims: 1500, noise: 0, passSims: 1500 },
+};
 
 const suitOf = c => Math.floor(c / 13), rankOf = c => c % 13;
 const isLeekha = c => c === QS || c === TD;
@@ -543,8 +549,7 @@ async function startHand() {
   S.hintCard = null; S.alts = []; S.shownTrick = null; S.raised = null;
   S.phase = 'dealing';
   render('Dealing…');
-  // Hard bots simulate their passes; the others use the passing rule of thumb.
-  if (S.settings.difficulty !== 'hard') await setBots(20);
+  await setBots((DIFF[S.settings.difficulty] || DIFF.normal).passSims);
   S.botPasses = [0];
   for (let s = 1; s < 4; s++) S.botPasses.push(await call('ai_pass', s));
   await setBots();

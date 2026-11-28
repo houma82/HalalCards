@@ -15,7 +15,7 @@ const BATCH = 20;
 const SPRT_STEP = 200;
 const STYLE = { ws: 1, wp: 1, wo: 0.5, risk: 0 }; // the page's Steady style
 const LEVELS = {
-  normal: { sims: 300, noise: 0.03, passSims: 20, solver: 0 },
+  normal: { sims: 300, noise: 0.03, passSims: 1500, solver: 0 },
   hard: { sims: 1500, noise: 0, passSims: 1500, solver: 0 },
 };
 const OPT_KEYS = ['sims', 'noise', 'passSims', 'solver', 'ws', 'wp', 'wo', 'risk'];
