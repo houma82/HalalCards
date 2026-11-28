@@ -84,7 +84,7 @@ Single file, plus `engine-worker.js`, which loads the engine in a Web Worker. Th
 - The rules engine matched an independent JavaScript implementation across 300 hands and all rule combinations. The solver matched brute-force minimax on 340 endgame positions.
 - Strength: Normal bots take about 10 points per hand against 26 for a heuristic-only player; Hard beat Easy 13 to 23 points per hand.
 - No measurable gain from the exact solver in playouts (+0.9 ± 1.0 points per hand, slightly worse) or from simulated passing (-0.3 ± 1.0), in duplicate matches over 120 deals. Likely causes: perfect-information bias in the solver and paranoid opponent modeling. Better playout heuristics and a larger test harness come before more search.
-- Tournament harness validation (2026-11-29, Normal, 12 threads on an M-series Mac, about 100 deals a second): self-play with independent random streams gave intervals of -0.37 to +0.26 (tune) and -0.17 to +0.47 (confirm) points per hand over 4000 deals each; the per-deal standard deviation is about 10.3 points per hand. Normal against Easy settings: +7.2 points per hand (6.7 to 7.7) over 2000 deals. SPRT accepted that gap after 200 deals and rejected self-play after 5600. Results are identical on 1 and 8 threads.
+- Tournament harness validation (2026-11-29, Normal, 12 threads on an M-series Mac, about 100 deals a second): self-play with independent random streams gave intervals of -0.37 to +0.26 (tune) and -0.17 to +0.47 (confirm) points per hand over 4000 deals each; the per-deal standard deviation is about 10.3 points per hand. Normal against Easy settings: +7.2 points per hand (6.7 to 7.7) over 2000 deals. SPRT accepted that gap after 200 deals and rejected self-play after 5600. Results are identical on 1 and 8 threads. Shared-stream mode, checked with an engine that plays the same strategy but draws one extra random number per move: +0.04 (-0.15 to +0.24) over 10000 tune deals and -0.23 (-0.45 to -0.01) over 8000 confirm deals, pooled about -0.08 plus or minus 0.15, so no bias; the second interval is the expected occasional 1-in-20 miss.
 - Exact double dummy solves are feasible for roughly the last 8 to 10 tricks; earlier positions use the approximate mode (1 to 3 seconds per position).
 
 ## Bot strength experiments
@@ -97,7 +97,7 @@ Rules for trustworthy results:
 - Test at Normal; rerun promising changes with `--level hard`.
 - Keep the `--json` record of any result a decision is based on.
 
-Both engines continue the deal's random stream by default (common random numbers), which lowers the noise in real comparisons; an engine against itself therefore scores exactly 0 on every deal. `--independent-rng` gives each side its own stream, for checking the statistics with self-play. Engine builds are cached in `.tournament/` (git-ignored) by commit and by source hash.
+Both engines continue the deal's random stream by default, so an engine against itself scores exactly 0 on every deal. This only lowers the noise for changes that leave the bots' use of random numbers almost untouched (a small persona tweak); once the two sides draw differently, the noise is the same as with independent streams, and no bias was found either way. `--independent-rng` gives each side its own stream, for checking the statistics with self-play. Engine builds are cached in `.tournament/` (git-ignored) by commit and by source hash.
 
 ## Roadmap
 

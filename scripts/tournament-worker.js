@@ -23,7 +23,8 @@ function describe({ W, out }) {
   const hands = [0, 1, 2, 3].map(s => out(W.hand_list(s)).join(','));
   const trick = [];
   for (let i = 0, n = W.get_trick_len(); i < n; i++) trick.push(W.get_trick_card(i));
-  return `hands ${hands.join(' | ')}; trick ${trick.join(',') || 'empty'}; turn ${W.get_turn()}; tricks ${W.get_tricks_done()}`;
+  const pts = [0, 1, 2, 3].map(s => W.get_hand_pts(s)).join(',');
+  return `hands ${hands.join(' | ')}; trick ${trick.join(',') || 'empty'}; turn ${W.get_turn()}; tricks ${W.get_tricks_done()}; points ${pts}; queen ${W.get_qs_taker()}`;
 }
 
 function checkSync(k, step) {

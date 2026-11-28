@@ -55,8 +55,31 @@ try {
   assert.strictEqual(s.status, 1, s.stdout + s.stderr);
   assert.match(s.stderr, /deal \d+: engines out of sync after dealing/);
 
+  // A candidate that scores differently stays in step on cards but must still stop: points are checked too.
+  const scoring = path.join(tmp, 'scoring');
+  for (const d of ['src', 'scripts']) fs.cpSync(path.join(ROOT, d), path.join(scoring, d), { recursive: true });
+  const cpp2 = path.join(scoring, 'src', 'leekha.cpp');
+  const ten = 'c == TD ? 10 :';
+  assert.ok(fs.readFileSync(cpp2, 'utf8').includes(ten), 'card points not found; update this test');
+  fs.writeFileSync(cpp2, fs.readFileSync(cpp2, 'utf8').replace(ten, 'c == TD ? 9 :'));
+  fs.mkdirSync(path.join(scoring, 'web'));
+  execFileSync('sh', [path.join(scoring, 'scripts', 'build.sh')], { stdio: 'ignore' });
+  const sc = run('--base-wasm', WASM, '--cand-wasm', path.join(scoring, 'web', 'leekha.wasm'), '--deals', '20', '--threads', '2');
+  assert.strictEqual(sc.status, 1, 'scoring change not caught: ' + sc.stdout);
+  assert.match(sc.stderr, /out of sync/);
+
+  // After a sequential stop the spread is not a confidence interval, so it must not be reported as one.
+  const js = path.join(tmp, 's.json');
+  const sp = run('--base-wasm', WASM, '--cand-wasm', WASM, '--base-opts', 'sims=40,noise=0.22', '--sprt', '--threads', '4', '--json', js);
+  assert.strictEqual(sp.status, 0, sp.stderr);
+  assert.doesNotMatch(sp.stdout, /95% interval/);
+  assert.match(sp.stdout, /not a confidence interval/);
+  const sj = JSON.parse(fs.readFileSync(js));
+  assert.ok(!('lo' in sj.summary) && !('hi' in sj.summary), 'SPRT record should not carry an interval');
+  assert.strictEqual(sj.perDeal.length, sj.sprt.deals);
+
   // Option errors exit 2 without a stack trace.
-  for (const args of [['--deals', 'x'], ['--base', 'no-such-ref-xyz'], ['--cand-opts', 'sims'], ['--alpha', '0.7'], ['--frobnicate']]) {
+  for (const args of [['--deals', 'x'], ['--base', 'no-such-ref-xyz'], ['--cand-opts', 'sims'], ['--alpha', '0.7'], ['--frobnicate'], ['--sprt', '--max-deals', '500']]) {
     const r = run(...args);
     assert.strictEqual(r.status, 2, `${args.join(' ')}: ${r.stderr}`);
     assert.doesNotMatch(r.stderr, /at .*\.js:\d+/);

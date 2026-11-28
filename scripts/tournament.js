@@ -90,7 +90,10 @@ function parseArgs(argv) {
       case '--h1': a.h1 = Number(val()); if (!(a.h1 > 0)) throw new UsageError('--h1 must be a positive number'); break;
       case '--alpha': a.alpha = rate('--alpha', val()); break;
       case '--beta': a.beta = rate('--beta', val()); break;
-      case '--max-deals': a.maxDeals = int('--max-deals', val(), SPRT_STEP); break;
+      case '--max-deals':
+        a.maxDeals = int('--max-deals', val(), SPRT_STEP);
+        if (a.maxDeals % SPRT_STEP) throw new UsageError(`--max-deals must be a multiple of ${SPRT_STEP}, since the test is checked every ${SPRT_STEP} deals`);
+        break;
       case '--set': a.set = val(); if (a.set !== 'tune' && a.set !== 'confirm') throw new UsageError('--set must be tune or confirm'); break;
       case '--threads': a.threads = int('--threads', val(), 1); break;
       case '--json': a.json = val(); break;
@@ -238,7 +241,11 @@ function report(a, base, cand, run, started) {
     '',
     `Result over ${run.perDeal.length} deals (${hands} hands per side):`,
     `  candidate takes ${candPtsPerHand.toFixed(2)} points per hand, baseline ${basePtsPerHand.toFixed(2)}`,
-    `  gain ${fmt(summary.mean)} points per hand, 95% interval ${fmt(summary.lo)} to ${fmt(summary.hi)}`,
+    // After a sequential stop the mean is biased toward the side that ended the test and the usual
+    // interval loses its coverage, so SPRT runs report the estimate without one.
+    run.sprt
+      ? `  gain ${fmt(summary.mean)} points per hand (estimate after a sequential stop, not a confidence interval)`
+      : `  gain ${fmt(summary.mean)} points per hand, 95% interval ${fmt(summary.lo)} to ${fmt(summary.hi)}`,
   ];
   if (run.sprt) lines.push(`  SPRT: LLR ${run.sprt.llr.toFixed(2)}, bounds ${run.sprt.bounds.lower.toFixed(2)} and ${run.sprt.bounds.upper.toFixed(2)}, H1 gain ${a.h1}`);
   lines.push(`  verdict: ${verdict}`);
@@ -254,7 +261,7 @@ function report(a, base, cand, run, started) {
       base: { label: base.label, commit: base.commit, dirty: base.dirty, sha256: base.sha256, cfg: base.cfg },
       cand: { label: cand.label, commit: cand.commit, dirty: cand.dirty, sha256: cand.sha256, cfg: cand.cfg },
       selfTest: base.sha256 === cand.sha256 && JSON.stringify(base.cfg) === JSON.stringify(cand.cfg),
-      summary, verdict, sprt: run.sprt, candPtsPerHand, basePtsPerHand, perDeal: run.perDeal,
+      summary: run.sprt ? { n: summary.n, mean: summary.mean, sd: summary.sd } : summary, verdict, sprt: run.sprt, candPtsPerHand, basePtsPerHand, perDeal: run.perDeal,
     };
     fs.writeFileSync(a.json, JSON.stringify(record, null, 1) + '\n');
     console.log(`  record written to ${a.json}`);
