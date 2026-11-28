@@ -9,7 +9,7 @@ Offline card game app for Leekha, the Lebanese Hearts variant, with computer pla
 
 - `src/leekha.cpp`: rules engine, AI, solver, review. Freestanding C++ (no libc, no allocation), compiled to WebAssembly.
 - `web/`: the deployable site. `index.html` (all UI, CSS and JS in one file), `engine-worker.js`, `leekha.wasm` (built from `src/`, not committed), `sw.js`, `manifest.webmanifest`, icons.
-- `scripts/build.sh`: builds `web/leekha.wasm`. `scripts/make_icons.py`: regenerates the icons. `scripts/make_screenshots.js`: regenerates the manifest screenshots.
+- `scripts/build.sh`: builds `web/leekha.wasm`. `scripts/make_icons.py`: regenerates the icons. `scripts/make_screenshots.js`: regenerates the manifest screenshots. `scripts/tournament.js` (with `tournament-worker.js` and `tournament-stats.js`): compares two engine builds on duplicate deals.
 - `tests/`: Node tests that load `web/leekha.wasm` directly, plus a Playwright PWA test. They were written during prototyping, so expect to tidy them.
 
 `.github/workflows/deploy.yml` runs on every push to `main`: it builds the engine with clang 17, runs the engine tests, stamps `VERSION` in `sw.js`, and deploys `web/` to GitHub Pages.
@@ -52,11 +52,11 @@ Key parts:
 - Exact solver (`alphaBeta`): alpha-beta over single plays, transposition table at trick boundaries (Zobrist hash kept incrementally in `State.hash`), equivalent-card pruning (`reduceEquivalent`), and a bound from remaining points. An approximate mode looks `approxDepth` tricks ahead, then estimates with a playout that switches to an exact solve at 12 cards.
 - Passing: heuristic danger scores (`topPasses`), or simulation of the 8 best candidates (`simulatePasses`) when the persona has enough `sims`. The page only lets Hard bots simulate.
 - Review: the deal after passing and every play are recorded. `dd_analyze(k, solo, nodeLimitK, approxDepth)` replays to position k and returns (card, value*10, status) triples, status 0 exact, 1 approximate, 2 unknown. The value is your team's final points (partnership) or your own (individual) with all hands visible.
-- Exports (all `extern "C"`, results in the static `OUT` buffer at `out_ptr()`): init, set_options, set_persona, set_solver, set_totals, start_hand, hand_list, ai_pass, pass_analyze, valid_pass, apply_passes, get_turn, get_trick_len, get_trick_card, get_leader, get_tricks_done, get_hand_pts, get_qs_taker, last_trick_card, last_trick_leader, legal_list, play, ai_move, analyze, dealt_list, deal_leader, history_len, history_card, dd_analyze, dd_done, save_state, load_state (32 slots holding the full hand state including the random state; used for undo and replay).
+- Exports (all `extern "C"`, results in the static `OUT` buffer at `out_ptr()`): init, set_options, set_persona, set_solver, set_totals, start_hand, hand_list, ai_pass, pass_analyze, valid_pass, apply_passes, get_turn, get_trick_len, get_trick_card, get_leader, get_tricks_done, get_hand_pts, get_qs_taker, last_trick_card, last_trick_leader, legal_list, play, ai_move, analyze, dealt_list, deal_leader, history_len, history_card, dd_analyze, dd_done, save_state, load_state (32 slots holding the full hand state including the random state; used for undo and replay), set_seed (reseeds only the random stream; used by the tournament harness).
 
 Build: `sh scripts/build.sh` (any clang with the wasm32 target plus lld works; on macOS, Apple clang with Homebrew's `lld`). Run it after cloning: the tests and local preview need `web/leekha.wasm`. The module has no imports. CI uses clang 17; other versions produce different bytes with the same behavior.
 
-Tests: `node tests/rules_crosscheck.js`, `node tests/solver_vs_bruteforce.js` and `node tests/save_restore.js` (seconds each, non-zero exit on failure).
+Tests: `node tests/rules_crosscheck.js`, `node tests/solver_vs_bruteforce.js` and `node tests/save_restore.js`, `node tests/tournament_stats.js` and `node tests/tournament_runs.js` (seconds each, non-zero exit on failure; the last needs clang with lld).
 
 ## Page (`web/index.html`)
 
@@ -84,6 +84,18 @@ Single file, plus `engine-worker.js`, which loads the engine in a Web Worker. Th
 - Strength: Normal bots take about 10 points per hand against 26 for a heuristic-only player; Hard beat Easy 13 to 23 points per hand.
 - No measurable gain from the exact solver in playouts (+0.9 ± 1.0 points per hand, slightly worse) or from simulated passing (-0.3 ± 1.0), in duplicate matches over 120 deals. Likely causes: perfect-information bias in the solver and paranoid opponent modeling. Better playout heuristics and a larger test harness come before more search.
 - Exact double dummy solves are feasible for roughly the last 8 to 10 tricks; earlier positions use the approximate mode (1 to 3 seconds per position).
+
+## Bot strength experiments
+
+`node scripts/tournament.js` compares the engine in the working tree (candidate) with `HEAD` (baseline) on duplicate deals: every deal is played twice with the teams swapped, and both engines get every pass and play and are checked to agree after each step, so a candidate that changes a rule or the dealing stops the run. It reports the gain in points per hand saved by the candidate (positive is better) with a 95% interval. `--help` lists the options. Design: `docs/superpowers/specs/2026-11-28-tournament-harness-design.md`.
+
+Rules for trustworthy results:
+- Decide the run length before starting. A fixed run (`--deals`, default 10000, about plus or minus 0.2 points per hand) shows no estimate until it ends; don't stop it early because a number looked good. To stop as soon as the answer is clear, use `--sprt`, which tests for a gain of at least `--h1` (default 0.25) with 5% error rates.
+- Develop against the default `tune` deals. Before committing a change, confirm it once with `--set confirm`, which uses deals the change was never tuned on.
+- Test at Normal; rerun promising changes with `--level hard`.
+- Keep the `--json` record of any result a decision is based on.
+
+Both engines continue the deal's random stream by default (common random numbers), which lowers the noise in real comparisons; an engine against itself therefore scores exactly 0 on every deal. `--independent-rng` gives each side its own stream, for checking the statistics with self-play. Engine builds are cached in `.tournament/` (git-ignored) by commit and by source hash.
 
 ## Roadmap
 
