@@ -1,0 +1,1027 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Leekha</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#4a2f1b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Leekha">
+<style>
+:root {
+  color-scheme: light;
+  --bg: #e9e2d4;
+  --ink: #241a12;
+  --muted: #6b5a49;
+  --panel: #f6f1e7;
+  --line: #d6cab4;
+  --accent: #2f5d47;
+  --accent-ink: #f6f1e7;
+  --warn: #9a3b17;
+  --table: #6a4528;
+  --table-dark: #4a2f1b;
+  --inlay: #e4d9c3;
+  --table-ink: #f3ead9;
+  --card: #fffdf8;
+  --card-ink: #1d1a17;
+  --card-red: #b3262e;
+  --back: #2f5d47;
+  --glow: #f0c46a;
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #17110c; --ink: #efe6d6; --muted: #a99886; --panel: #221912; --line: #3d2f23;
+    --accent: #6fae8b; --accent-ink: #11241a; --warn: #f08a5d;
+    --table: #57381f; --table-dark: #352213; --inlay: #c9bba2; --table-ink: #f3ead9;
+    --card: #f4efe6; --back: #3d7058; --glow: #f0c46a;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #17110c; --ink: #efe6d6; --muted: #a99886; --panel: #221912; --line: #3d2f23;
+  --accent: #6fae8b; --accent-ink: #11241a; --warn: #f08a5d;
+  --table: #57381f; --table-dark: #352213; --inlay: #c9bba2; --table-ink: #f3ead9;
+  --card: #f4efe6; --back: #3d7058; --glow: #f0c46a;
+}
+*, *::before, *::after { box-sizing: inherit; }
+html { scroll-padding-top: env(safe-area-inset-top, 0px); }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 15px/1.45 "Rubik", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--glow); outline-offset: 2px; }
+
+.app { max-width: 1180px; margin: 0 auto; padding: 14px 16px 28px; }
+header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+h1 { font-family: "Reem Kufi", "Rubik", sans-serif; font-weight: 700; font-size: 30px; margin: 0 auto 0 0; letter-spacing: 0.01em; }
+h1 small { font-size: 14px; font-weight: 500; color: var(--muted); margin-left: 8px; font-family: "Rubik", sans-serif; }
+.btn { border: 1px solid var(--line); background: var(--panel); padding: 8px 14px; border-radius: 8px; cursor: pointer; }
+.btn:hover { border-color: var(--muted); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+.btn:disabled { opacity: .45; cursor: default; }
+
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+@media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+
+/* The table: walnut with a mother-of-pearl inlay band, like a tawleh board. */
+.table {
+  position: relative; border-radius: 18px; padding: 10px;
+  background:
+    repeating-linear-gradient(45deg, var(--inlay) 0 6px, transparent 6px 12px),
+    var(--table-dark);
+}
+.felt {
+  position: relative; border-radius: 12px; min-height: 430px;
+  background: radial-gradient(ellipse at 50% 45%, var(--table) 0%, var(--table-dark) 120%);
+  color: var(--table-ink);
+  display: grid;
+  grid-template-columns: 120px 1fr 120px;
+  grid-template-rows: auto 1fr auto;
+  grid-template-areas: "tl top tr" "left center right" "bl bottom br";
+  padding: 12px;
+}
+@media (max-width: 560px) { .felt { grid-template-columns: 76px 1fr 76px; min-height: 360px; padding: 8px; } }
+
+.seat { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 3px; padding: 6px; border-radius: 10px; }
+.seat.top { grid-area: top; } .seat.left { grid-area: left; } .seat.right { grid-area: right; } .seat.bottom { grid-area: bottom; }
+.seat .name { font-family: "Reem Kufi", "Rubik", sans-serif; font-weight: 700; font-size: 18px; display: flex; align-items: center; gap: 6px; }
+.seat .meta { font-size: 12.5px; opacity: .85; }
+.seat .score { font-size: 13px; }
+.seat .score b { font-size: 16px; }
+.seat.turn { box-shadow: 0 0 0 2px var(--glow) inset; }
+.chip { font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 99px; background: var(--table-ink); color: var(--table-dark); }
+.chip.partner { background: transparent; border: 1px solid var(--table-ink); color: var(--table-ink); }
+.backs { display: flex; margin-top: 2px; }
+.backs i { width: 12px; height: 18px; border-radius: 2px; background: var(--back); border: 1px solid var(--table-ink); margin-left: -6px; opacity: .9; }
+.backs i:first-child { margin-left: 0; }
+@media (max-width: 560px) { .seat .name { font-size: 15px; } .backs { display: none; } }
+
+.center { grid-area: center; position: relative; min-height: 220px; }
+.slot { position: absolute; transform: translate(-50%, -50%); transition: opacity .2s; }
+.slot.bottom { left: 50%; top: 72%; } .slot.top { left: 50%; top: 28%; }
+.slot.left { left: 26%; top: 50%; } .slot.right { left: 74%; top: 50%; }
+.slot.win .card { box-shadow: 0 0 0 3px var(--glow); }
+.status { position: absolute; left: 50%; bottom: -4px; transform: translateX(-50%); font-size: 13.5px; white-space: nowrap; opacity: .9; }
+
+.card {
+  --w: 62px;
+  width: var(--w); height: calc(var(--w) * 1.42); border-radius: 7px;
+  background: var(--card); color: var(--card-ink);
+  border: 1px solid rgba(0,0,0,.25); box-shadow: 0 1px 2px rgba(0,0,0,.3);
+  position: relative; display: inline-block; padding: 0; flex: none;
+  font-family: "Rubik", sans-serif;
+}
+.card.red { color: var(--card-red); }
+.card .r { position: absolute; top: 4px; left: 6px; font-weight: 600; font-size: calc(var(--w) * .27); line-height: 1; }
+.card .s1 { position: absolute; top: calc(var(--w) * .32); left: 6px; font-size: calc(var(--w) * .22); line-height: 1; }
+.card .s { position: absolute; right: 6px; bottom: 4px; font-size: calc(var(--w) * .5); line-height: 1; }
+.card.leekha::after { content: ""; position: absolute; inset: 3px; border-radius: 5px; border: 1.5px dashed var(--card-red); pointer-events: none; opacity: .7; }
+@media (max-width: 560px) { .card { --w: 48px; } }
+
+.handwrap { margin-top: 14px; }
+.hand { display: flex; justify-content: center; flex-wrap: nowrap; padding: 22px 4px 6px; overflow-x: auto; }
+.hand .card { --w: 70px; margin-left: -14px; cursor: pointer; transition: transform .12s, opacity .12s; }
+.hand .card:first-child { margin-left: 0; }
+.hand .card:hover:not(:disabled) { transform: translateY(-6px); }
+.hand .card.sel { transform: translateY(-18px); box-shadow: 0 0 0 3px var(--accent); }
+.hand .card.recv { box-shadow: 0 0 0 3px var(--glow); }
+.hand .card.hinted { transform: translateY(-14px); box-shadow: 0 0 0 3px var(--glow), 0 6px 14px rgba(0,0,0,.35); }
+.hand .card:disabled { opacity: .42; cursor: default; }
+.hand .card.idle:disabled { opacity: 1; }
+@media (max-width: 560px) { .hand .card { --w: calc((100vw - 40px) / 7.2); margin-left: calc(var(--w) * -0.42); } }
+.actions { display: flex; justify-content: center; align-items: center; gap: 10px; min-height: 42px; flex-wrap: wrap; }
+.msg { font-size: 14px; color: var(--muted); }
+.msg.err { color: var(--warn); }
+
+aside { display: grid; gap: 14px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+.panel h2 { font-family: "Reem Kufi", "Rubik", sans-serif; font-size: 17px; margin: 0 0 8px; font-weight: 700; }
+.coach-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.toggle { display: flex; gap: 6px; align-items: center; font-size: 13.5px; }
+.coach-msg { font-size: 13.5px; margin-top: 8px; min-height: 1.4em; }
+.coach-msg.warn { color: var(--warn); }
+.alts { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 4px; }
+.alts li { display: grid; grid-template-columns: minmax(44px, auto) 1fr 54px; align-items: center; gap: 8px; font-size: 13px; }
+.alts .bar { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.alts .bar span { display: block; height: 100%; background: var(--accent); }
+.alts .lbl { font-weight: 600; }
+.alts .lbl.red { color: var(--card-red); }
+.scores { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.scores td { padding: 3px 0; }
+.scores td:last-child, .scores td:nth-child(2) { text-align: right; font-variant-numeric: tabular-nums; }
+.scores tr.lose td { color: var(--warn); font-weight: 600; }
+.grid { display: grid; grid-template-columns: 18px repeat(13, 1fr); gap: 2px; font-size: 11px; text-align: center; }
+.grid .h { font-weight: 600; }
+.grid .h.red { color: var(--card-red); }
+.grid .c { padding: 2px 0; border-radius: 3px; background: color-mix(in srgb, var(--line) 60%, transparent); }
+.grid .c.gone { opacity: .28; background: transparent; }
+.grid .c.lk { outline: 1px dashed var(--card-red); }
+.log { font-size: 12.5px; color: var(--muted); max-height: 140px; overflow-y: auto; display: grid; gap: 2px; }
+
+dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--ink); padding: 18px 20px; max-width: min(520px, 92vw); }
+dialog::backdrop { background: rgba(10, 6, 3, .55); }
+dialog h3 { font-family: "Reem Kufi", "Rubik", sans-serif; margin: 0 0 10px; font-size: 22px; }
+fieldset { border: 1px solid var(--line); border-radius: 10px; margin: 0 0 12px; padding: 8px 12px 10px; }
+legend { font-weight: 600; padding: 0 4px; }
+.opt { display: grid; grid-template-columns: 20px 1fr; gap: 4px 8px; margin: 6px 0; font-size: 14px; }
+.opt small { grid-column: 2; color: var(--muted); font-size: 12.5px; }
+.row { display: flex; gap: 10px; align-items: center; margin: 6px 0; font-size: 14px; flex-wrap: wrap; }
+select { font: inherit; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+.dlg-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.result { font-size: 16px; margin: 4px 0 10px; }
+.fatal { padding: 24px; text-align: center; color: var(--warn); }
+#dlgReview { max-width: min(820px, 96vw); width: 820px; }
+.rv-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.rv-top h3 { margin: 0 auto 0 0; }
+.rv-step { font-size: 14px; color: var(--muted); min-width: 130px; text-align: center; }
+.rv-board { display: grid; grid-template-columns: 1fr 1.1fr 1fr; grid-template-areas: ". top ." "left mid right" ". bottom ."; gap: 8px; background: var(--table-dark); color: var(--table-ink); border-radius: 12px; padding: 10px; }
+.rv-seat { font-size: 13.5px; line-height: 1.5; padding: 6px 8px; border-radius: 8px; }
+.rv-seat.mover { box-shadow: 0 0 0 2px var(--glow) inset; }
+.rv-seat b { font-family: "Reem Kufi", "Rubik", sans-serif; font-size: 15px; display: block; }
+.rv-seat .red { color: #ff9a9a; }
+.rv-seat .next { text-decoration: underline 2px var(--glow); text-underline-offset: 3px; font-weight: 600; }
+.rv-mid { grid-area: mid; display: grid; grid-template-columns: repeat(3, auto); grid-template-areas: ". t ." "l . r" ". b ."; justify-content: center; align-items: center; gap: 2px 6px; font-weight: 600; font-size: 16px; }
+.rv-mid .red { color: #ff9a9a; }
+.rv-info { margin-top: 10px; font-size: 14px; }
+.rv-info .note { color: var(--muted); font-size: 12.5px; margin-top: 6px; }
+.rv-alts { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 3px; font-size: 13.5px; }
+.rv-alts li { display: grid; grid-template-columns: 48px 1fr auto; gap: 8px; }
+.rv-alts .tag { color: var(--muted); }
+.rv-alts li.played { font-weight: 600; }
+.rv-alts .red { color: var(--card-red); }
+.rv-mistakes { margin-top: 10px; font-size: 13.5px; display: grid; gap: 4px; }
+.rv-mistakes button { text-align: left; border: 1px solid var(--line); background: var(--bg); border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+.cost { color: var(--warn); }
+@media (max-width: 560px) { .rv-board { grid-template-columns: 1fr 1fr; grid-template-areas: "top top" "left right" "mid mid" "bottom bottom"; } }
+.banner { display: flex; gap: 10px; align-items: center; justify-content: space-between; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; margin-bottom: 8px; font-size: 14px; }
+.banner[hidden] { display: none; }
+.m-only { display: none; }
+button, .card { touch-action: manipulation; }
+/* Phone portrait: the table and your hand fill one screen, the side panels sit below. */
+@media (max-width: 600px) {
+  .app { padding: 6px 8px 16px; }
+  header { flex-wrap: nowrap; gap: 6px; margin-bottom: 6px; }
+  h1 { font-size: 22px; }
+  h1 small { display: none; }
+  header .btn { padding: 6px 10px; font-size: 13px; white-space: nowrap; }
+  .table { padding: 6px; border-radius: 14px; }
+  .felt {
+    grid-template-columns: 66px 1fr 66px; padding: 6px;
+    height: calc(100dvh - 262px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    min-height: 300px;
+  }
+  .seat { padding: 4px 2px; gap: 1px; }
+  .seat .name { font-size: 14px; gap: 4px; }
+  .seat .meta { font-size: 11px; line-height: 1.25; }
+  .seat .score { font-size: 11.5px; }
+  .seat .score b { font-size: 14px; }
+  .chip { font-size: 10px; padding: 0 5px; }
+  .center { min-height: 0; }
+  .slot .card { --w: 46px; }
+  .slot.left { left: 22%; } .slot.right { left: 78%; }
+  .slot.top { top: 24%; } .slot.bottom { top: 70%; }
+  .status { font-size: 12.5px; bottom: 0; }
+  .handwrap { margin-top: 4px; }
+  .hand { padding: 20px 0 2px; overflow: visible; justify-content: center; }
+  .hand .card {
+    --w: calc((100vw - 24px) / 6.2);
+    margin-left: min(4px, calc((100vw - 24px - var(--w)) / max(var(--n, 13) - 1, 1) - var(--w)));
+  }
+  .hand .card:hover:not(:disabled) { transform: none; }
+  .hand .card.sel { transform: translateY(-16px); }
+  .actions { min-height: 38px; gap: 8px; }
+  .actions .msg { font-size: 13px; text-align: center; }
+  .m-only { display: inline-flex; }
+  .coach-msg.m-only { display: block; width: 100%; text-align: center; margin-top: 0; font-size: 13px; }
+  .coach-msg.m-only:empty { display: none; }
+  #btnHint { display: none; }
+}
+/* Four-colour deck: green clubs, yellow diamonds, blue spades, red hearts. */
+.s0 { --suit: #2f8f4e; --suit-ink: #ffffff; }
+.s1 { --suit: #f2c230; --suit-ink: #3b2a00; }
+.s2 { --suit: #2563c9; --suit-ink: #ffffff; }
+.s3 { --suit: #d13b3b; --suit-ink: #ffffff; }
+.card { background: var(--suit); color: var(--suit-ink); border: 2px solid rgba(255,255,255,.9); box-shadow: 0 0 0 1px rgba(0,0,0,.35), 0 1px 3px rgba(0,0,0,.35); }
+.card .r { top: 4px; left: 6px; font-weight: 700; font-size: calc(var(--w) * .25); }
+.card .lks { position: absolute; top: calc(var(--w) * .31); left: 5px; font-size: calc(var(--w) * .2); line-height: 1; }
+.card .big { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center; font-weight: 800; font-size: calc(var(--w) * .6); line-height: 1; letter-spacing: -0.04em; text-shadow: 0 2px 0 rgba(0,0,0,.15); }
+.card .r2 { position: absolute; right: 6px; bottom: 4px; font-weight: 700; font-size: calc(var(--w) * .25); line-height: 1; }
+.card .big.two { font-size: calc(var(--w) * .44); letter-spacing: -0.06em; }
+.card .lkb { position: absolute; left: 50%; bottom: 7%; transform: translateX(-50%); background: #1b1b1b; color: #ffd54a; font-size: calc(var(--w) * .15); font-weight: 700; padding: 1px 6px; border-radius: 99px; white-space: nowrap; }
+.card.leekha::after { border: 2px dashed var(--suit-ink); opacity: .85; }
+.cc { display: inline-block; min-width: 1.75em; text-align: center; padding: 0 4px; border-radius: 4px; background: var(--suit); color: var(--suit-ink); font-weight: 700; font-size: .92em; line-height: 1.45; margin: 1px 2px 1px 0; }
+.cc.lk::after { content: "★"; margin-left: 1px; }
+.cc.next { box-shadow: 0 0 0 2px var(--glow); }
+.dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: var(--suit); vertical-align: middle; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>Leekha <small>prototype</small></h1>
+    <button class="btn" id="btnSettings">Rules and players</button>
+    <button class="btn" id="btnNew">New game</button>
+  </header>
+  <div class="banner" id="banner" role="status" hidden></div>
+  <div id="fatal"></div>
+  <div class="layout" id="main">
+    <section>
+      <div class="table"><div class="felt" id="felt">
+        <div class="seat top" id="seat2"></div>
+        <div class="seat left" id="seat3"></div>
+        <div class="seat right" id="seat1"></div>
+        <div class="seat bottom" id="seat0"></div>
+        <div class="center" id="center">
+          <div class="slot bottom" id="slot0"></div><div class="slot right" id="slot1"></div>
+          <div class="slot top" id="slot2"></div><div class="slot left" id="slot3"></div>
+          <div class="status" id="status"></div>
+        </div>
+      </div></div>
+      <div class="handwrap">
+        <div class="hand" id="hand"></div>
+        <div class="actions">
+          <button class="btn primary" id="btnPass" hidden>Pass 3 cards</button>
+          <span class="msg" id="msg" role="status" aria-live="polite"></span>
+          <button class="btn m-only" id="btnHintM">Hint</button>
+          <div class="coach-msg m-only" id="coachMsgM"></div>
+        </div>
+      </div>
+    </section>
+    <aside>
+      <div class="panel">
+        <h2>Coach</h2>
+        <div class="coach-row">
+          <button class="btn" id="btnHint">Show best play</button>
+          <label class="toggle"><input type="checkbox" id="chkFlag" checked> Flag my mistakes</label>
+        </div>
+        <div class="coach-msg" id="coachMsg"></div>
+        <ul class="alts" id="alts"></ul>
+      </div>
+      <div class="panel">
+        <h2>Scores</h2>
+        <table class="scores" id="scores"></table>
+      </div>
+      <div class="panel">
+        <h2>Cards played</h2>
+        <div class="grid" id="grid"></div>
+      </div>
+      <div class="panel">
+        <h2>This hand</h2>
+        <div class="log" id="log"></div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<dialog id="dlgSettings">
+  <form method="dialog" id="formSettings">
+    <h3>Rules and players</h3>
+    <fieldset>
+      <legend>Game</legend>
+      <div class="row">
+        <label><input type="radio" name="mode" value="team" checked> Partnership</label>
+        <label><input type="radio" name="mode" value="solo"> Individual</label>
+      </div>
+      <label class="opt"><input type="checkbox" name="passRestrict" checked><span>Pass restriction</span>
+        <small>You can’t empty a color by passing, unless every card you pass from it is a leekha or higher.</small></label>
+      <label class="opt"><input type="checkbox" name="queenFirst" checked><span>Queen first</span>
+        <small>Holding both leekhas and out of the color led, you must play the blue 12.</small></label>
+      <label class="opt"><input type="checkbox" name="avoid" checked><span>Avoid taking a leekha</span>
+        <small>If a leekha is in the trick and you can play under the winning card, you must.</small></label>
+    </fieldset>
+    <fieldset>
+      <legend>Computer players</legend>
+      <div class="row">Strength
+        <select name="difficulty">
+          <option value="easy">Easy</option>
+          <option value="normal" selected>Normal</option>
+          <option value="hard">Hard</option>
+        </select>
+      </div>
+      <div class="row"><span style="min-width:110px">Rami (right)</span><select name="style1"></select></div>
+      <div class="row"><span style="min-width:110px">Nada (across)</span><select name="style2"></select></div>
+      <div class="row"><span style="min-width:110px">Ziad (left)</span><select name="style3"></select></div>
+    </fieldset>
+    <div class="dlg-actions">
+      <button class="btn" value="cancel">Cancel</button>
+      <button class="btn primary" value="apply">Start new game</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlgHand">
+  <h3 id="handTitle">Hand over</h3>
+  <div class="result" id="handResult"></div>
+  <table class="scores" id="handTable"></table>
+  <div class="dlg-actions"><button class="btn" id="btnReview">Review hand</button><button class="btn primary" id="btnNext">Next hand</button></div>
+</dialog>
+
+<dialog id="dlgReview">
+  <div class="rv-top">
+    <h3>Hand review</h3>
+    <button class="btn" id="rvFirst" aria-label="Start of hand">⏮</button>
+    <button class="btn" id="rvPrev" aria-label="Previous card">◀</button>
+    <span class="rv-step" id="rvStep"></span>
+    <button class="btn" id="rvNext" aria-label="Next card">▶</button>
+    <button class="btn" id="rvLast" aria-label="End of hand">⏭</button>
+  </div>
+  <div class="rv-board">
+    <div class="rv-seat" id="rvSeat2" style="grid-area: top"></div>
+    <div class="rv-seat" id="rvSeat3" style="grid-area: left"></div>
+    <div class="rv-mid" id="rvMid"></div>
+    <div class="rv-seat" id="rvSeat1" style="grid-area: right"></div>
+    <div class="rv-seat" id="rvSeat0" style="grid-area: bottom"></div>
+  </div>
+  <div class="rv-info" id="rvInfo"></div>
+  <ul class="rv-alts" id="rvAlts"></ul>
+  <div class="rv-mistakes" id="rvMistakes"></div>
+  <div class="dlg-actions">
+    <button class="btn" id="rvScan">Find my costly plays</button>
+    <button class="btn primary" id="rvClose">Back to scores</button>
+  </div>
+</dialog>
+
+<script>
+
+const COLORS = ['green', 'yellow', 'blue', 'red']; // clubs, diamonds, spades, hearts
+const RANKS = ['2','3','4','5','6','7','8','9','10','11','12','13','1']; // 1 is the ace, the highest card
+const QS = 36, TD = 21;
+const NAMES = ['You', 'Rami', 'Nada', 'Ziad'];
+const POS = ['bottom', 'right', 'top', 'left'];
+const DISPLAY_SUIT_ORDER = [2, 3, 0, 1]; // spades, hearts, clubs, diamonds: colours alternate
+const STYLES = {
+  steady:  { label: 'Steady',      ws: 1,   wp: 1,   wo: 0.5, risk: 0 },
+  careful: { label: 'Careful',     ws: 1,   wp: 1,   wo: 0.3, risk: -0.6 },
+  gambler: { label: 'Gambler',     ws: 1,   wp: 1,   wo: 0.8, risk: 0.6 },
+  loyal:   { label: 'Team player', ws: 0.8, wp: 1.6, wo: 0.5, risk: 0 },
+  loner:   { label: 'Lone wolf',   ws: 1,   wp: 0,   wo: 0.5, risk: 0 },
+};
+const DIFF = { easy: { sims: 40, noise: 0.22 }, normal: { sims: 300, noise: 0.03 }, hard: { sims: 1500, noise: 0 } };
+
+const suitOf = c => Math.floor(c / 13), rankOf = c => c % 13;
+const isLeekha = c => c === QS || c === TD;
+const label = c => `${COLORS[suitOf(c)]} ${RANKS[rankOf(c)]}`;
+const longName = label;
+const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+const chip = (c, extra = '') => `<span class="cc s${suitOf(c)}${isLeekha(c) ? ' lk' : ''}${extra}" title="${label(c)}">${RANKS[rankOf(c)]}</span>`;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const $ = id => document.getElementById(id);
+
+let W = null;
+const out = n => Array.from(new Int32Array(W.memory.buffer, W.out_ptr(), 128).slice(0, n));
+
+const S = {
+  settings: { mode: 'team', passRestrict: true, queenFirst: true, avoid: true, difficulty: 'normal',
+              styles: [null, 'steady', 'loyal', 'gambler'] },
+  totals: [0, 0, 0, 0], lastHand: [0, 0, 0, 0], dealer: 0, handNo: 0,
+  phase: 'idle', selected: new Set(), received: new Set(), botPasses: [],
+  busy: false, played: new Set(), log: [], hintCard: null, alts: [], shownTrick: null, gameOver: null,
+};
+
+function loadSettings() {
+  try {
+    const raw = localStorage.getItem('leekha-settings');
+    if (raw) Object.assign(S.settings, JSON.parse(raw));
+  } catch (e) {}
+}
+function saveSettings() {
+  try { localStorage.setItem('leekha-settings', JSON.stringify(S.settings)); } catch (e) {}
+}
+
+function team() { return S.settings.mode === 'team'; }
+
+function setBots(simsOverride) {
+  const st = S.settings, d = DIFF[st.difficulty] || DIFF.normal;
+  for (let s = 1; s < 4; s++) {
+    const p = STYLES[st.styles[s]] || STYLES.steady;
+    W.set_persona(s, simsOverride || d.sims, d.noise, p.ws, p.wp, p.wo, p.risk);
+  }
+}
+
+function pushEngineSettings() {
+  const st = S.settings;
+  W.set_options(team() ? 1 : 0, st.passRestrict ? 1 : 0, st.queenFirst ? 1 : 0, st.avoid ? 1 : 0);
+  W.set_solver(0, 200); // card play uses heuristic playouts: the endgame solver showed no strength gain
+  setBots();
+  W.set_persona(0, 1200, 0, 1, 1, 0.5, 0); // coach evaluates your seat with a neutral style
+}
+
+function newGame() {
+  pushEngineSettings();
+  S.totals = [0, 0, 0, 0];
+  S.lastHand = [0, 0, 0, 0];
+  S.handNo = 0;
+  S.gameOver = null;
+  S.dealer = Math.floor(Math.random() * 4);
+  startHand();
+}
+
+function startHand() {
+  S.handNo++;
+  W.set_totals(...S.totals);
+  W.start_hand(S.dealer);
+  S.played.clear(); S.log = []; S.selected.clear(); S.received.clear();
+  S.hintCard = null; S.alts = []; S.shownTrick = null;
+  // Hard bots simulate their passes; the others use the passing rule of thumb.
+  if (S.settings.difficulty !== 'hard') setBots(20);
+  S.botPasses = [0, 1, 2, 3].map(s => (s === 0 ? 0 : W.ai_pass(s)));
+  setBots();
+  S.phase = 'pass';
+  setCoach('');
+  setMsg(`Pick 3 cards to pass to ${NAMES[1]}.`);
+  render();
+}
+
+function unpack(p) { return [p & 63, (p >> 8) & 63, (p >> 16) & 63]; }
+
+function confirmPass() {
+  if (S.phase !== 'pass' || S.selected.size !== 3) return;
+  const cs = [...S.selected];
+  if (!W.valid_pass(0, ...cs)) {
+    setMsg('That pass would empty a color. Only leekhas and higher (blue 12, 13, 1, or yellow 10 to 1) can empty a color.', true);
+    return;
+  }
+  const mine = cs[0] | (cs[1] << 8) | (cs[2] << 16);
+  W.apply_passes(mine, S.botPasses[1], S.botPasses[2], S.botPasses[3]);
+  const got = unpack(S.botPasses[3]);
+  S.received = new Set(got);
+  S.selected.clear();
+  S.alts = [];
+  setCoach('');
+  S.phase = 'play';
+  S.log.push(`${NAMES[3]} passed you ${got.map(label).join(', ')}.`);
+  setMsg(`${NAMES[3]} passed you ${got.map(label).join(', ')}.`);
+  render();
+  runBots();
+}
+
+async function runBots() {
+  if (S.busy) return;
+  S.busy = true;
+  while (S.phase === 'play' && W.get_tricks_done() < 13) {
+    const t = W.get_turn();
+    if (t === 0) break;
+    render(`${NAMES[t]} is thinking…`);
+    await sleep(420);
+    const card = W.ai_move(t);
+    await doPlay(card);
+  }
+  S.busy = false;
+  if (S.phase === 'play' && W.get_tricks_done() >= 13) endHand();
+  else render(W.get_turn() === 0 ? 'Your turn.' : '');
+}
+
+async function doPlay(card) {
+  const seat = W.get_turn();
+  const r = W.play(card);
+  if (r === -2) return false;
+  S.played.add(card);
+  if (r >= 0) {
+    const cards = [0, 1, 2, 3].map(i => W.last_trick_card(i));
+    const leader = W.last_trick_leader();
+    const pts = cards.reduce((a, c) => a + (c === QS ? 13 : c === TD ? 10 : suitOf(c) === 3 ? 1 : 0), 0);
+    S.shownTrick = { cards, leader, winner: r };
+    const n = W.get_tricks_done();
+    S.log.push(`Trick ${n}: ${NAMES[leader]} led ${label(cards[0])}. ${NAMES[r]} took it${pts ? ` (+${pts})` : ''}.`);
+    render(`${r === 0 ? 'You take' : NAMES[r] + ' takes'} the trick${pts ? `, +${pts}` : ''}.`);
+    await sleep(1150);
+    S.shownTrick = null;
+  } else if (seat !== 0) {
+    render();
+  }
+  return true;
+}
+
+async function humanPlay(card) {
+  if (S.phase !== 'play' || S.busy || W.get_turn() !== 0) return;
+  const legal = out(W.legal_list(0));
+  if (!legal.includes(card)) return;
+  S.busy = true;
+  if ($('chkFlag').checked && legal.length > 1) {
+    const n = W.analyze(0, 700);
+    const pairs = out(n * 2);
+    let best = pairs[0], bestScore = pairs[1], mine = 0;
+    for (let i = 0; i < n; i++) {
+      const c = pairs[2 * i], s = pairs[2 * i + 1];
+      if (s > bestScore) { best = c; bestScore = s; }
+      if (c === card) mine = s;
+    }
+    const delta = (bestScore - mine) / 100;
+    if (best !== card && delta >= 1.5) setCoach(`${cap(label(best))} was stronger here, about ${delta.toFixed(1)} points better on average.`, true);
+    else setCoach('');
+  } else setCoach('');
+  S.received.clear();
+  S.hintCard = null; S.alts = [];
+  setMsg('');
+  await doPlay(card);
+  S.busy = false;
+  if (W.get_tricks_done() >= 13) endHand();
+  else runBots();
+}
+
+function showHint() {
+  if (S.phase === 'pass') {
+    const n = W.pass_analyze(0, 200);
+    const o = out(2 * n);
+    const alts = [];
+    for (let i = 0; i < n; i++) alts.push({ p: o[2 * i], s: o[2 * i + 1] / 100 });
+    alts.sort((a, b) => b.s - a.s);
+    S.alts = alts.map(a => ({ cards: unpack(a.p), s: a.s }));
+    const best = unpack(alts[0].p);
+    S.selected = new Set(best);
+    setCoach(`Suggested pass: ${best.map(label).join(', ')}. It’s selected for you.`);
+    setMsg(`Pass ${best.map(label).join(', ')} to ${NAMES[1]}?`);
+    render();
+    return;
+  }
+  if (S.phase !== 'play' || S.busy || W.get_turn() !== 0) { setCoach('Wait for your turn.'); return; }
+  const n = W.analyze(0, 1500);
+  const pairs = out(n * 2);
+  const alts = [];
+  for (let i = 0; i < n; i++) alts.push({ c: pairs[2 * i], s: pairs[2 * i + 1] / 100 });
+  alts.sort((a, b) => b.s - a.s);
+  S.alts = alts;
+  S.hintCard = alts[0].c;
+  setCoach(n === 1 ? `${cap(label(alts[0].c))} is your only legal card.` : `Best play: ${longName(alts[0].c)}.`);
+  render();
+}
+
+function gameOutcome() {
+  const t = S.totals, max = Math.max(...t);
+  if (max < 101) return null;
+  const top = [0, 1, 2, 3].filter(s => t[s] === max);
+  if (team()) {
+    const teams = new Set(top.map(s => s % 2));
+    let losing;
+    if (teams.size === 1) losing = [...teams][0];
+    else {
+      const a = t[0] + t[2], b = t[1] + t[3];
+      if (a === b) return { text: 'Draw. Both teams tied at the top with equal combined scores.', losers: top };
+      losing = a > b ? 0 : 1;
+    }
+    const losers = top.filter(s => s % 2 === losing);
+    return { text: losing === 0 ? `Your team loses. ${losers.map(s => NAMES[s]).join(' and ')} reached ${max}.` : `Your team wins! ${losers.map(s => NAMES[s]).join(' and ')} reached ${max}.`, losers };
+  }
+  if (top.length > 1) return { text: `Draw between ${top.map(s => NAMES[s]).join(' and ')} at ${max}.`, losers: top };
+  return { text: top[0] === 0 ? `You lose with ${max}.` : `${NAMES[top[0]]} loses with ${max}. You win!`, losers: top };
+}
+
+function endHand() {
+  S.phase = 'handEnd';
+  const pts = [0, 1, 2, 3].map(s => W.get_hand_pts(s));
+  S.lastHand = pts;
+  for (let s = 0; s < 4; s++) S.totals[s] += pts[s];
+  const q = W.get_qs_taker();
+  S.dealer = q >= 0 ? q : (S.dealer + 1) % 4;
+  S.gameOver = gameOutcome();
+  render('');
+  $('handTitle').textContent = S.gameOver ? 'Game over' : `Hand ${S.handNo} done`;
+  $('handResult').textContent = S.gameOver ? S.gameOver.text : `${NAMES[S.dealer]} took the queen of spades and deals next.`;
+  $('handTable').innerHTML = '<tr><td></td><td>Hand</td><td>Total</td></tr>' + [0, 1, 2, 3].map(s =>
+    `<tr class="${S.gameOver && S.gameOver.losers.includes(s) ? 'lose' : ''}"><td>${NAMES[s]}${team() ? (s % 2 ? '' : ' (your team)') : ''}</td><td>+${pts[s]}</td><td>${S.totals[s]}</td></tr>`).join('');
+  $('btnNext').textContent = S.gameOver ? 'New game' : 'Next hand';
+  $('dlgHand').showModal();
+}
+
+// ---------- Hand review (double dummy) ----------
+const R = { k: 0, hist: [], dealt: [], leader: 0, solo: false, cache: new Map(), scanning: false, token: 0 };
+const cardPts = c => (c === QS ? 13 : c === TD ? 10 : suitOf(c) === 3 ? 1 : 0);
+
+function openReview() {
+  $('dlgHand').close();
+  R.solo = !team();
+  R.dealt = [0, 1, 2, 3].map(s => out(W.dealt_list(s)));
+  R.hist = [];
+  for (let i = 0, n = W.history_len(); i < n; i++) R.hist.push(W.history_card(i));
+  R.leader = W.deal_leader();
+  R.cache = new Map();
+  R.scanning = false;
+  R.k = 0;
+  $('rvMistakes').innerHTML = '';
+  $('rvScan').disabled = false;
+  $('dlgReview').showModal();
+  reviewGo(0);
+}
+
+function closeReview() {
+  R.scanning = false;
+  R.token++;
+  $('dlgReview').close();
+  W.dd_done();
+  $('dlgHand').showModal();
+}
+
+function trickWinner(trick, leader) {
+  const led = suitOf(trick[0]);
+  let wi = 0;
+  trick.forEach((c, i) => { if (suitOf(c) === led && rankOf(c) > rankOf(trick[wi])) wi = i; });
+  return (leader + wi) % 4;
+}
+
+function replay(k) {
+  const hands = R.dealt.map(h => new Set(h));
+  let trick = [], leader = R.leader, turn = leader;
+  const pts = [0, 0, 0, 0];
+  for (let i = 0; i < k; i++) {
+    const c = R.hist[i];
+    hands[turn].delete(c);
+    trick.push(c);
+    if (trick.length === 4) {
+      const w = trickWinner(trick, leader);
+      pts[w] += trick.reduce((a, x) => a + cardPts(x), 0);
+      trick = []; leader = w; turn = w;
+    } else turn = (turn + 1) % 4;
+  }
+  return { hands, trick, leader, turn, pts };
+}
+
+function ddAt(k) {
+  if (R.cache.has(k)) return R.cache.get(k);
+  const n = W.dd_analyze(k, R.solo ? 1 : 0, 1500, 1);
+  const o = out(3 * n);
+  const a = [];
+  for (let i = 0; i < n; i++) a.push({ c: o[3 * i], v: o[3 * i + 1] / 10, st: o[3 * i + 2] });
+  R.cache.set(k, a);
+  return a;
+}
+
+// Partnership: your team wants fewer points, so seats 0 and 2 minimize. Individual: you minimize.
+const minimizes = turn => (R.solo ? turn === 0 : turn % 2 === 0);
+const fmtV = a => (a.st === 2 ? '?' : a.st === 1 ? '≈' + Math.round(a.v) : String(a.v));
+const cardSpan = c => chip(c);
+
+function lossOf(alts, card, turn) {
+  const known = alts.filter(a => a.st !== 2);
+  const mine = alts.find(a => a.c === card);
+  if (!known.length || !mine || mine.st === 2) return null;
+  const vals = known.map(a => a.v);
+  const best = minimizes(turn) ? Math.min(...vals) : Math.max(...vals);
+  return { best, loss: minimizes(turn) ? mine.v - best : best - mine.v, approx: known.some(a => a.st === 1) };
+}
+
+function reviewGo(k) {
+  k = Math.max(0, Math.min(R.hist.length, k));
+  R.k = k;
+  const token = ++R.token;
+  const pos = replay(k);
+  const next = k < R.hist.length ? R.hist[k] : -1;
+
+  for (let s = 0; s < 4; s++) {
+    let rows = '';
+    for (const su of DISPLAY_SUIT_ORDER) {
+      const cs = [...pos.hands[s]].filter(c => suitOf(c) === su).sort((a, b) => rankOf(b) - rankOf(a));
+      rows += `<div><span class="dot s${su}"></span> ${cs.length ? cs.map(c => chip(c, c === next ? ' next' : '')).join('') : '–'}</div>`;
+    }
+    const el = $('rvSeat' + s);
+    el.className = 'rv-seat' + (next >= 0 && pos.turn === s ? ' mover' : '');
+    el.innerHTML = `<b>${NAMES[s]}${team() && s === 2 ? ' (partner)' : ''}</b>${rows}`;
+  }
+  const areas = ['b', 'r', 't', 'l'];
+  $('rvMid').innerHTML = pos.trick.map((c, i) => `<span style="grid-area:${areas[(pos.leader + i) % 4]}">${cardSpan(c)}</span>`).join('');
+
+  const done = k >= R.hist.length;
+  $('rvStep').textContent = done ? 'End of hand' : `Trick ${Math.floor(k / 4) + 1}, card ${(k % 4) + 1}`;
+  $('rvFirst').disabled = $('rvPrev').disabled = k === 0;
+  $('rvNext').disabled = $('rvLast').disabled = done;
+  $('rvAlts').innerHTML = '';
+
+  const who = R.solo ? 'you end' : 'your team ends';
+  if (done) {
+    const p = R.solo ? pos.pts[0] : pos.pts[0] + pos.pts[2];
+    $('rvInfo').innerHTML = `${R.solo ? 'You' : 'Your team'} finished the hand with ${p} points.`;
+    return;
+  }
+  if (!R.cache.has(k)) $('rvInfo').innerHTML = `${NAMES[pos.turn]} to play. Solving with all hands visible…`;
+  setTimeout(() => {
+    if (token !== R.token) return;
+    const alts = ddAt(k);
+    if (token !== R.token) return;
+    const res = lossOf(alts, next, pos.turn);
+    let info = `${NAMES[pos.turn]} to play.`;
+    if (res) info += ` With perfect play from here, ${who} with ${res.approx ? 'about ' + Math.round(res.best) : res.best} points.`;
+    if (res && res.loss >= (res.approx ? 3 : 0.5)) {
+      const side = R.solo ? 'you' : (pos.turn % 2 === 0 ? 'your team' : 'their team');
+      if (!R.solo || pos.turn === 0)
+        info += ` <span class="cost">${NAMES[pos.turn]} played ${label(next)}, which costs ${side} ${res.approx ? 'about ' : ''}${Math.round(res.loss)} point${Math.round(res.loss) === 1 ? '' : 's'}.</span>`;
+    }
+    if (alts.some(a => a.st === 1)) info += '<div class="note">≈ marks estimates: this early in the hand an exact solve takes too long, so the engine looks one trick ahead and plays the rest out, solving the last tricks exactly.</div>';
+    if (alts.some(a => a.st === 2)) info += '<div class="note">? marks cards the engine ran out of time on.</div>';
+    $('rvInfo').innerHTML = info;
+    const sorted = alts.slice().sort((a, b) => (a.st === 2) - (b.st === 2) || (minimizes(pos.turn) ? a.v - b.v : b.v - a.v));
+    $('rvAlts').innerHTML = sorted.map(a => {
+      const tags = [];
+      if (a.c === next) tags.push('played');
+      if (res && a.st !== 2 && Math.abs(a.v - res.best) < 0.05) tags.push('best');
+      return `<li class="${a.c === next ? 'played' : ''}">${cardSpan(a.c)}<span>${R.solo ? 'you' : 'your team'}: ${fmtV(a)}</span><span class="tag">${tags.join(', ')}</span></li>`;
+    }).join('');
+  }, 30);
+}
+
+async function scanMistakes() {
+  if (R.scanning) return;
+  R.scanning = true;
+  $('rvScan').disabled = true;
+  const ks = [];
+  for (let k = 0; k < R.hist.length; k++) {
+    const p = replay(k);
+    if (p.turn === 0) ks.push({ k, turn: p.turn });
+  }
+  ks.reverse(); // late positions solve fastest
+  const found = [];
+  const box = $('rvMistakes');
+  for (let i = 0; i < ks.length; i++) {
+    if (!R.scanning) return;
+    box.innerHTML = `<div class="msg">Checking your plays: ${i + 1} of ${ks.length}…</div>`;
+    await sleep(20);
+    if (!R.scanning) return;
+    const { k, turn } = ks[i];
+    const res = lossOf(ddAt(k), R.hist[k], turn);
+    if (res && res.loss >= (res.approx ? 3 : 0.5)) found.push({ k, loss: res.loss, approx: res.approx });
+  }
+  R.scanning = false;
+  found.sort((a, b) => a.k - b.k);
+  box.innerHTML = found.length
+    ? `<div>${found.length} of your plays cost points with perfect play:</div>` + found.map(f =>
+        `<button type="button" data-k="${f.k}">Trick ${Math.floor(f.k / 4) + 1}: you played ${label(R.hist[f.k])}, costing ${f.approx ? 'about ' : ''}${Math.round(f.loss)}</button>`).join('')
+    : '<div>None of your plays lost points against perfect play.</div>';
+  box.querySelectorAll('button').forEach(b => { b.onclick = () => reviewGo(+b.dataset.k); });
+}
+
+function setMsg(t, err) { const m = $('msg'); m.textContent = t; m.className = 'msg' + (err ? ' err' : ''); }
+function setCoach(t, warn) {
+  const m = $('coachMsg'); m.textContent = t; m.className = 'coach-msg' + (warn ? ' warn' : '');
+  const mm = $('coachMsgM'); mm.textContent = t; mm.className = 'coach-msg m-only' + (warn ? ' warn' : '');
+}
+
+function cardEl(c, tag = 'div') {
+  const el = document.createElement(tag);
+  const n = RANKS[rankOf(c)];
+  el.className = `card s${suitOf(c)}` + (isLeekha(c) ? ' leekha' : '');
+  el.innerHTML = `<span class="r">${n}</span>${isLeekha(c) ? '<span class="lks">★</span>' : ''}<span class="big${n.length > 1 ? ' two' : ''}">${n}</span><span class="r2">${n}</span>` +
+    (isLeekha(c) ? `<span class="lkb">★ ${c === QS ? 13 : 10}</span>` : '');
+  el.setAttribute('aria-label', longName(c));
+  return el;
+}
+
+function sortKey(c) { return DISPLAY_SUIT_ORDER.indexOf(suitOf(c)) * 13 + rankOf(c); }
+
+function render(status) {
+  if (!W) return;
+  const playing = S.phase === 'play';
+  const turn = playing ? W.get_turn() : -1;
+
+  for (let s = 0; s < 4; s++) {
+    const el = $('seat' + s);
+    const count = W.hand_list(s);
+    const style = s === 0 ? '' : (STYLES[S.settings.styles[s]] || STYLES.steady).label;
+    const partner = team() && s === 2;
+    el.className = `seat ${POS[s]}${turn === s ? ' turn' : ''}`;
+    el.innerHTML = `
+      <div class="name">${NAMES[s]}${S.dealer === s ? ' <span class="chip" title="Dealer">D</span>' : ''}${partner ? ' <span class="chip partner">partner</span>' : ''}</div>
+      ${s === 0 ? '' : `<div class="meta">${style}</div>`}
+      <div class="score"><b>${S.totals[s]}</b> total</div>
+      ${S.phase !== 'pass' ? `<div class="meta">+${W.get_hand_pts(s)} this hand</div>` : ''}
+      ${s === 0 ? '' : `<div class="backs">${'<i></i>'.repeat(count)}</div>`}`;
+  }
+
+  // Trick in the middle
+  for (let s = 0; s < 4; s++) { $('slot' + s).innerHTML = ''; $('slot' + s).className = `slot ${POS[s]}`; }
+  if (S.shownTrick) {
+    const { cards, leader, winner } = S.shownTrick;
+    cards.forEach((c, i) => { const seat = (leader + i) % 4; $('slot' + seat).appendChild(cardEl(c)); });
+    $('slot' + winner).classList.add('win');
+  } else if (playing) {
+    const len = W.get_trick_len(), leader = W.get_leader();
+    for (let i = 0; i < len; i++) $('slot' + ((leader + i) % 4)).appendChild(cardEl(W.get_trick_card(i)));
+  }
+  if (status !== undefined) $('status').textContent = status;
+
+  // Your hand
+  const hand = out(W.hand_list(0)).sort((a, b) => sortKey(a) - sortKey(b));
+  const legal = playing && turn === 0 && !S.busy ? new Set(out(W.legal_list(0))) : null;
+  const handEl = $('hand');
+  handEl.innerHTML = '';
+  handEl.style.setProperty('--n', hand.length);
+  for (const c of hand) {
+    const b = cardEl(c, 'button');
+    b.type = 'button';
+    if (S.phase === 'pass') {
+      if (S.selected.has(c)) b.classList.add('sel');
+      b.onclick = () => {
+        if (S.selected.has(c)) S.selected.delete(c);
+        else if (S.selected.size < 3) S.selected.add(c);
+        setMsg(S.selected.size === 3 ? `Pass ${[...S.selected].map(label).join(', ')} to ${NAMES[1]}?` : `Pick ${3 - S.selected.size} more to pass to ${NAMES[1]}.`);
+        render();
+      };
+    } else if (legal) {
+      if (!legal.has(c)) b.disabled = true;
+      b.onclick = () => humanPlay(c);
+    } else {
+      b.disabled = true; b.classList.add('idle');
+    }
+    if (S.received.has(c)) b.classList.add('recv');
+    if (S.hintCard === c) b.classList.add('hinted');
+    handEl.appendChild(b);
+  }
+  const pb = $('btnPass');
+  pb.hidden = S.phase !== 'pass';
+  pb.disabled = S.selected.size !== 3;
+  pb.textContent = `Pass to ${NAMES[1]}`;
+
+  // Coach alternatives
+  const alts = $('alts');
+  alts.innerHTML = '';
+  if (S.alts.length > 1) {
+    const best = S.alts[0].s, worst = S.alts[S.alts.length - 1].s, span = Math.max(0.01, best - worst);
+    for (const a of S.alts.slice(0, 7)) {
+      const li = document.createElement('li');
+      const d = best - a.s;
+      li.innerHTML = `<span class="lbl">${a.cards ? a.cards.map(x => chip(x)).join('') : chip(a.c)}</span><span class="bar"><span style="width:${Math.max(4, 100 - (d / span) * 96)}%"></span></span><span>${d < 0.05 ? 'best' : '−' + d.toFixed(1)}</span>`;
+      alts.appendChild(li);
+    }
+  }
+
+  // Scores
+  const rows = [0, 1, 2, 3].map(s => `<tr><td>${NAMES[s]}</td><td>${S.lastHand[s] ? '+' + S.lastHand[s] : ''}</td><td>${S.totals[s]}</td></tr>`).join('');
+  const teamRow = team() ? `<tr><td colspan="2" style="text-align:left;color:var(--muted)">Your team / theirs</td><td>${S.totals[0] + S.totals[2]} / ${S.totals[1] + S.totals[3]}</td></tr>` : '';
+  $('scores').innerHTML = `<tr><td style="color:var(--muted)">Game to 101</td><td style="color:var(--muted)">Last</td><td style="color:var(--muted)">Total</td></tr>${rows}${teamRow}`;
+
+  // Cards played grid
+  const g = $('grid');
+  let html = '';
+  for (const s of DISPLAY_SUIT_ORDER) {
+    html += `<div class="h"><span class="dot s${s}"></span></div>`;
+    for (let r = 12; r >= 0; r--) {
+      const c = s * 13 + r;
+      html += `<div class="c${S.played.has(c) ? ' gone' : ''}${c === QS || c === TD ? ' lk' : ''}">${RANKS[r]}</div>`;
+    }
+  }
+  g.innerHTML = html;
+
+  $('log').innerHTML = S.log.map(l => `<div>${l}</div>`).join('');
+  $('log').scrollTop = 1e6;
+}
+
+function openSettings() {
+  const f = $('formSettings'), st = S.settings;
+  f.mode.value = st.mode;
+  f.passRestrict.checked = st.passRestrict;
+  f.queenFirst.checked = st.queenFirst;
+  f.avoid.checked = st.avoid;
+  f.difficulty.value = st.difficulty;
+  for (let s = 1; s < 4; s++) {
+    const sel = f['style' + s];
+    sel.innerHTML = Object.entries(STYLES).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
+    sel.value = st.styles[s];
+  }
+  $('dlgSettings').showModal();
+}
+
+function wire() {
+  $('btnPass').onclick = confirmPass;
+  $('btnHint').onclick = showHint;
+  $('btnHintM').onclick = showHint;
+  $('btnSettings').onclick = openSettings;
+  $('btnNew').onclick = () => { if (!S.busy) newGame(); };
+  $('btnReview').onclick = openReview;
+  $('rvClose').onclick = closeReview;
+  $('dlgReview').addEventListener('cancel', e => { e.preventDefault(); closeReview(); });
+  $('rvFirst').onclick = () => reviewGo(0);
+  $('rvPrev').onclick = () => reviewGo(R.k - 1);
+  $('rvNext').onclick = () => reviewGo(R.k + 1);
+  $('rvLast').onclick = () => reviewGo(R.hist.length);
+  $('rvScan').onclick = scanMistakes;
+  document.addEventListener('keydown', e => {
+    if (!$('dlgReview').open) return;
+    if (e.key === 'ArrowLeft') reviewGo(R.k - 1);
+    if (e.key === 'ArrowRight') reviewGo(R.k + 1);
+  });
+  $('btnNext').onclick = () => {
+    $('dlgHand').close();
+    if (S.gameOver) newGame(); else startHand();
+  };
+  $('dlgSettings').addEventListener('close', () => {
+    if ($('dlgSettings').returnValue !== 'apply') return;
+    const f = $('formSettings');
+    Object.assign(S.settings, {
+      mode: f.mode.value, passRestrict: f.passRestrict.checked, queenFirst: f.queenFirst.checked,
+      avoid: f.avoid.checked, difficulty: f.difficulty.value,
+      styles: [null, f.style1.value, f.style2.value, f.style3.value],
+    });
+    saveSettings();
+    if (!S.busy) newGame();
+  });
+}
+
+function showBanner(text, action, fn) {
+  const b = $('banner');
+  b.innerHTML = '';
+  const span = document.createElement('span');
+  span.textContent = text;
+  const btn = document.createElement('button');
+  btn.className = 'btn';
+  btn.textContent = action;
+  btn.onclick = () => { b.hidden = true; fn(); };
+  b.append(span, btn);
+  b.hidden = false;
+}
+
+function setupPwa() {
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    navigator.serviceWorker.register('sw.js').then(reg => {
+      const offer = w => showBanner('A new version of Leekha is ready.', 'Update', () => w.postMessage('skipWaiting'));
+      if (reg.waiting && navigator.serviceWorker.controller) offer(reg.waiting);
+      reg.addEventListener('updatefound', () => {
+        const w = reg.installing;
+        w.addEventListener('statechange', () => {
+          if (w.state === 'installed' && navigator.serviceWorker.controller) offer(w);
+        });
+      });
+    }).catch(() => {});
+    let reloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!reloading) { reloading = true; location.reload(); }
+    });
+  }
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  let dismissed = false;
+  try { dismissed = localStorage.getItem('leekha-ios-hint') === '1'; } catch (e) {}
+  if (ios && !standalone && !dismissed)
+    showBanner('To install, tap Share, then “Add to Home Screen”.', 'Got it', () => {
+      try { localStorage.setItem('leekha-ios-hint', '1'); } catch (e) {}
+    });
+}
+
+async function boot() {
+  setupPwa();
+  try {
+    const res = await fetch('leekha.wasm');
+    if (!res.ok) throw new Error(`leekha.wasm returned ${res.status}`);
+    const { instance } = await WebAssembly.instantiate(await res.arrayBuffer(), {});
+    W = instance.exports;
+  } catch (e) {
+    $('main').hidden = true;
+    $('fatal').innerHTML = `<p class="fatal">The game engine couldn’t start (${String(e && e.message || e)}). Check your connection and reload the page.</p>`;
+    return;
+  }
+  W.init((Math.random() * 4294967295) >>> 0);
+  loadSettings();
+  wire();
+  newGame();
+}
+boot();
+</script>
+</body>
+</html>
