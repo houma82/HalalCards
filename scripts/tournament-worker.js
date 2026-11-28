@@ -48,6 +48,11 @@ function playGame(k, candParity) {
     W.start_hand(k % 4);
   }
   checkSync(k, 'dealing');
+  // By default both engines continue the dealing seed's random stream (common random numbers, which
+  // makes small differences easier to detect). Independent streams are for checking the statistics.
+  if (workerData.independentRng)
+    for (const side of ['cand', 'base'])
+      eng[side].W.set_seed(dealSeed(k) ^ (side === 'cand' ? 0x6a09e667 : 0xbb67ae85) ^ (candParity ? 0x3c6ef372 : 0));
 
   const packs = [];
   for (let s = 0; s < 4; s++) {

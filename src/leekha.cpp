@@ -628,6 +628,14 @@ EXPORT(init) void init(u32 seed) {
   initZobrist();
 }
 
+// Reseeds only the random stream: the hand in play, personas and hash keys are untouched.
+// The tournament harness uses it to give each side its own random stream after dealing.
+EXPORT(set_seed) void set_seed(u32 seed) {
+  rngS = 0x9E3779B97F4A7C15ull ^ ((u64)seed * 0xD1B54A32D192ED03ull);
+  if (!rngS) rngS = 1;
+  for (int i = 0; i < 8; i++) rnd();
+}
+
 EXPORT(set_options) void set_options(int partnership, int passRestrict, int queenFirst, int avoidLeekha) {
   g_opts = {partnership, passRestrict, queenFirst, avoidLeekha};
 }
