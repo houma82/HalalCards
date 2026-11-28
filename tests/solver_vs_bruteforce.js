@@ -17,7 +17,7 @@ function mm(h,trick,leader,turn,o,solo){
   else v=mm(nh,nt,leader,(turn+1)%4,o,solo);
   best=mini?Math.min(best,v):Math.max(best,v);}
  return best;}
-W.init(99); let mism=0, checks=0;
+W.init(99); W.set_solver(0,200); let mism=0, checks=0;
 for(let g=0; g<24; g++){
  const o={p:g%2?0:1, pr:1, qf:(g>>1)%2, avoid:(g>>2)%2}; const solo=!o.p;
  W.set_options(o.p,o.pr,o.qf,o.avoid); for(let s=0;s<4;s++) W.set_persona(s,60,0,1,1,.5,0); W.set_totals(0,0,0,0);
@@ -39,7 +39,7 @@ for(let g=0; g<24; g++){
  }
 }
 console.log({checks,mism});
-process.exit(0);
+process.exit(mism?1:0);
 // full-hand DD timing
 for(const solo of [0,1]){ let t=Date.now(); let n=W.dd_analyze(0,solo,30000); const pr=OUT(2*n); console.log('dd k=0 solo',solo,'ms',Date.now()-t, pr.filter((_,i)=>i%2).join(','));
  t=Date.now(); let tot=0; for(let k=0;k<52;k++){ tot+=W.dd_analyze(k,solo,30000);} console.log('all 52 positions ms',Date.now()-t); }

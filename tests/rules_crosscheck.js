@@ -17,7 +17,7 @@ function refLegal(hand,trick,opts){ // independent reference implementation
   return hand.slice();
 }
 const list=n=>Array.from(OUT().slice(0,n));
-W.init(12345);
+W.init(12345); W.set_solver(0,200); // pure heuristic playouts, as the page uses
 let hands=0, mismatches=0, badPts=0, teamPts=[0,0];
 const t0=Date.now();
 for(let g=0; g<300; g++){
@@ -48,6 +48,7 @@ for(let g=0; g<300; g++){
   hands++;
 }
 console.log({hands,mismatches,badPts,teamPts,ms:Date.now()-t0});
+if(mismatches||badPts) process.exitCode=1;
 // timing for a hard decision at start of hand
 W.set_options(1,1,1,1); for(let s=0;s<4;s++) W.set_persona(s,1500,0,1,1,0.5,0);
 W.start_hand(0); W.apply_passes(...[0,1,2,3].map(s=>W.ai_pass(s)));

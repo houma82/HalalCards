@@ -1,12 +1,14 @@
 # Browser test of the PWA: service worker, offline start, update banner.
 # Setup: mkdir -p /tmp/site && cp -r web /tmp/site/Leekha && (cd /tmp/site && python3 -m http.server 8765 &)
-# Needs: pip playwright + chromium. It bumps and restores VERSION in /tmp/site/Leekha/sw.js.
-import asyncio
+# Needs: pip playwright + chromium. It rewrites VERSION in /tmp/site/Leekha/sw.js and restores it afterwards.
+import asyncio, re
 from playwright.async_api import async_playwright
 URL='http://localhost:8765/Leekha/'
 SW='/tmp/site/Leekha/sw.js'
+ORIG=open(SW).read()
+def set_version(v): open(SW,'w').write(re.sub(r"const VERSION = '[^']*'", f"const VERSION = '{v}'", ORIG))
 async def main():
-    t=open(SW).read(); open(SW,'w').write(t.replace('leekha-v2','leekha-v1'))
+    set_version('leekha-test-1')
     async with async_playwright() as p:
         b = await p.chromium.launch()
         ctx = await b.new_context(viewport={'width':390,'height':844})
@@ -23,7 +25,7 @@ async def main():
         await pg.reload(); await pg.wait_for_timeout(1200)
         print('offline ok:', repr(await pg.inner_text('#fatal')), len(await pg.query_selector_all('#hand .card')))
         await ctx.set_offline(False)
-        t=open(SW).read(); open(SW,'w').write(t.replace('leekha-v1','leekha-v2'))
+        set_version('leekha-test-2')
         await pg.reload()
         await pg.wait_for_selector('#banner:not([hidden])', timeout=10000)
         print('banner:', await pg.inner_text('#banner'))
@@ -33,5 +35,5 @@ async def main():
         print('after update:', await pg.evaluate("caches.keys()"), 'cards', len(await pg.query_selector_all('#hand .card')))
         print('errors', errs)
         await b.close()
-    t=open(SW).read(); open(SW,'w').write(t.replace('leekha-v2','leekha-v1'))
+    open(SW,'w').write(ORIG)
 asyncio.run(main())
