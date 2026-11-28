@@ -173,6 +173,7 @@ dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--p
 dialog::backdrop { background: rgba(10, 6, 3, .55); }
 dialog h3 { font-family: "Reem Kufi", "Rubik", sans-serif; margin: 0 0 10px; font-size: 22px; }
 fieldset { border: 1px solid var(--line); border-radius: 10px; margin: 0 0 12px; padding: 8px 12px 10px; }
+fieldset .hint { color: var(--muted); font-size: 12.5px; }
 legend { font-weight: 600; padding: 0 4px; }
 .opt { display: grid; grid-template-columns: 20px 1fr; gap: 4px 8px; margin: 6px 0; font-size: 14px; }
 .opt small { grid-column: 2; color: var(--muted); font-size: 12.5px; }
@@ -355,6 +356,11 @@ button, .card { touch-action: manipulation; }
       <div class="row"><span style="min-width:110px">Nada (across)</span><select name="style2"></select></div>
       <div class="row"><span style="min-width:110px">Ziad (left)</span><select name="style3"></select></div>
     </fieldset>
+    <fieldset>
+      <legend>Display</legend>
+      <div class="row">Animation speed <select name="speed" id="selSpeed"></select></div>
+      <small class="hint">Changes right away, without starting a new game.</small>
+    </fieldset>
     <div class="dlg-actions">
       <button class="btn" value="cancel">Cancel</button>
       <button class="btn primary" value="apply">Start new game</button>
@@ -443,7 +449,7 @@ const call = async (fn, ...args) => (await eng(fn, ...args)).r;
 const list = async (fn, ...args) => (await eng(fn, ...args)).list;
 
 const S = {
-  settings: { mode: 'team', passRestrict: true, queenFirst: true, avoid: true, difficulty: 'normal',
+  settings: { mode: 'team', passRestrict: true, queenFirst: true, avoid: true, difficulty: 'normal', speed: 'normal',
               styles: [null, 'steady', 'loyal', 'gambler'] },
   totals: [0, 0, 0, 0], lastHand: [0, 0, 0, 0], dealer: 0, handNo: 0,
   phase: 'idle', selected: new Set(), received: new Set(), botPasses: [],
@@ -543,7 +549,7 @@ async function runBots() {
     const t = V.turn;
     if (t === 0) break;
     render(`${NAMES[t]} is thinking…`);
-    const [card] = await Promise.all([call('ai_move', t), sleep(420)]);
+    const [card] = await Promise.all([call('ai_move', t), sleep(420 * pace())]);
     await doPlay(card);
   }
   S.busy = false;
@@ -553,6 +559,7 @@ async function runBots() {
 
 async function doPlay(card) {
   const seat = V.turn;
+  const from = sourceRect(seat, card);
   const r = await call('play', card);
   if (r === -2) return false;
   S.played.add(card);
@@ -564,12 +571,69 @@ async function doPlay(card) {
     const n = V.tricksDone;
     S.log.push(`Trick ${n}: ${NAMES[leader]} led ${label(cards[0])}. ${NAMES[r]} took it${pts ? ` (+${pts})` : ''}.`);
     render(`${r === 0 ? 'You take' : NAMES[r] + ' takes'} the trick${pts ? `, +${pts}` : ''}.`);
-    await sleep(1150);
+    await flyIn(seat, from);
+    await sleep(1150 * pace());
+    await sweepTo(r);
     S.shownTrick = null;
-  } else if (seat !== 0) {
+  } else {
     render();
+    await flyIn(seat, from);
   }
   return true;
+}
+
+// ---------- Animations ----------
+// Speed scales card movement and the pauses between plays. Off keeps short pauses but no movement.
+const SPEEDS = {
+  slow: { label: 'Slow', move: 1.6, pace: 1.5 },
+  normal: { label: 'Normal', move: 1, pace: 1 },
+  fast: { label: 'Fast', move: 0.55, pace: 0.55 },
+  off: { label: 'Off', move: 0, pace: 0.45 },
+};
+const speed = () => SPEEDS[S.settings.speed] || SPEEDS.normal;
+const pace = () => speed().pace;
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+function sourceRect(seat, card) {
+  const el = seat === 0 ? document.querySelector(`#hand [data-card="${card}"]`) : $('seat' + seat);
+  return el ? el.getBoundingClientRect() : null;
+}
+function centerOf(r) { return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
+function settle(anim) { return anim.finished.catch(() => {}); }
+
+async function flyIn(seat, from) {
+  const el = $('slot' + seat).firstElementChild;
+  const m = speed().move;
+  if (!el || !from || !m) return;
+  if (reducedMotion.matches) {
+    await settle(el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150 * m }));
+    return;
+  }
+  const to = el.getBoundingClientRect(), a = centerOf(from), b = centerOf(to);
+  // Your card keeps its size from the hand; bot cards start small at the seat.
+  const k = seat === 0 ? from.width / to.width : 0.45;
+  await settle(el.animate([
+    { transform: `translate(${a.x - b.x}px, ${a.y - b.y}px) scale(${k})`, opacity: seat === 0 ? 1 : 0.4 },
+    { transform: 'none', opacity: 1 },
+  ], { duration: 280 * m, easing: 'cubic-bezier(.2,.7,.3,1)' }));
+}
+
+async function sweepTo(winner) {
+  const m = speed().move;
+  if (!m) return;
+  const cards = [0, 1, 2, 3].map(s => $('slot' + s).firstElementChild).filter(Boolean);
+  if (reducedMotion.matches) {
+    await Promise.all(cards.map(el => settle(el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150 * m, fill: 'forwards' }))));
+    return;
+  }
+  const t = centerOf($('seat' + winner).getBoundingClientRect());
+  await Promise.all(cards.map((el, i) => {
+    const c = centerOf(el.getBoundingClientRect());
+    return settle(el.animate([
+      { transform: 'none', opacity: 1 },
+      { transform: `translate(${t.x - c.x}px, ${t.y - c.y}px) scale(.35)`, opacity: 0 },
+    ], { duration: 380 * m, delay: i * 25 * m, easing: 'cubic-bezier(.5,0,.75,.4)', fill: 'forwards' }));
+  }));
 }
 
 // Mouse: one click plays. Touch, pen and keyboard: the first tap raises the card, a second plays it.
@@ -980,6 +1044,8 @@ function openSettings() {
   f.queenFirst.checked = st.queenFirst;
   f.avoid.checked = st.avoid;
   f.difficulty.value = st.difficulty;
+  f.speed.innerHTML = Object.entries(SPEEDS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
+  f.speed.value = SPEEDS[st.speed] ? st.speed : 'normal';
   for (let s = 1; s < 4; s++) {
     const sel = f['style' + s];
     sel.innerHTML = Object.entries(STYLES).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
@@ -994,6 +1060,7 @@ function wire() {
   // A tap re-renders the hand, so the clicked button may already be detached: match it by its data.
   document.addEventListener('click', e => { if (!e.target.closest('[data-card]')) lowerCard(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') lowerCard(); });
+  $('selSpeed').onchange = e => { S.settings.speed = e.target.value; saveSettings(); };
   $('btnPass').onclick = confirmPass;
   $('btnHint').onclick = showHint;
   $('btnHintM').onclick = showHint;

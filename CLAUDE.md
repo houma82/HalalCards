@@ -66,6 +66,7 @@ Single file, plus `engine-worker.js`, which loads the engine in a Web Worker. Th
 - Coach: "Show best play" ranks your legal cards (or simulates passes during passing and preselects the best); "Flag my mistakes" warns when your card was at least 1.5 points worse than the best.
 - Hand review dialog: step through the hand with all hands visible, double dummy values per card, and a "Find my costly plays" scan.
 - Playing a card: a mouse click plays it; touch, pen and keyboard raise it first (`S.raised`) and play on a second tap. Tapping elsewhere or Escape lowers it.
+- Animations (`flyIn`, `sweepTo`) use the Web Animations API: a played card flies from your hand or the bot's seat into the trick, and a finished trick sweeps to the winner. The animation speed setting (`SPEEDS`: slow, normal, fast, off) scales the movement and the pauses between plays and applies without a new game. With reduced motion, cards fade instead of moving.
 - Layout: desktop two columns; phone portrait fits the table and hand on one screen (media query at 600px).
 - Settings persist in localStorage under `leekha-settings`.
 
