@@ -65,6 +65,7 @@ Single file, plus `engine-worker.js`, which loads the engine in a Web Worker. Th
 - Difficulty: Easy 40 samples with 22% random moves, Normal 300 and 3%, Hard 1500 and 0. Styles: Steady, Careful, Gambler, Team player, Lone wolf (`STYLES`).
 - Coach: "Show best play" ranks your legal cards (or simulates passes during passing and preselects the best); "Flag my mistakes" warns when your card was at least 1.5 points worse than the best.
 - Hand review dialog: step through the hand with all hands visible, double dummy values per card, and a "Find my costly plays" scan.
+- Playing a card: a mouse click plays it; touch, pen and keyboard raise it first (`S.raised`) and play on a second tap. Tapping elsewhere or Escape lowers it.
 - Layout: desktop two columns; phone portrait fits the table and hand on one screen (media query at 600px).
 - Settings persist in localStorage under `leekha-settings`.
 

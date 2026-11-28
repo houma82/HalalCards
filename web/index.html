@@ -133,7 +133,8 @@ h1 small { font-size: 14px; font-weight: 500; color: var(--muted); margin-left: 
 .hand .card { --w: 70px; margin-left: -14px; cursor: pointer; transition: transform .12s, opacity .12s; }
 .hand .card:first-child { margin-left: 0; }
 .hand .card:hover:not(:disabled) { transform: translateY(-6px); }
-.hand .card.sel { transform: translateY(-18px); box-shadow: 0 0 0 3px var(--accent); }
+.hand .card.sel, .hand .card.sel:hover:not(:disabled) { transform: translateY(-18px); box-shadow: 0 0 0 3px var(--accent); }
+.hand .card.raised, .hand .card.raised:hover:not(:disabled) { transform: translateY(-22px); box-shadow: 0 0 0 3px var(--glow), 0 8px 16px rgba(0,0,0,.35); }
 .hand .card.recv { box-shadow: 0 0 0 3px var(--glow); }
 .hand .card.hinted { transform: translateY(-14px); box-shadow: 0 0 0 3px var(--glow), 0 6px 14px rgba(0,0,0,.35); }
 .hand .card:disabled { opacity: .42; cursor: default; }
@@ -238,7 +239,8 @@ button, .card { touch-action: manipulation; }
     margin-left: min(4px, calc((100vw - 24px - var(--w)) / max(var(--n, 13) - 1, 1) - var(--w)));
   }
   .hand .card:hover:not(:disabled) { transform: none; }
-  .hand .card.sel { transform: translateY(-16px); }
+  .hand .card.sel, .hand .card.sel:hover:not(:disabled) { transform: translateY(-16px); }
+  .hand .card.raised, .hand .card.raised:hover:not(:disabled) { transform: translateY(-20px); }
   .actions { min-height: 38px; gap: 8px; }
   .actions .msg { font-size: 13px; text-align: center; }
   .m-only { display: inline-flex; }
@@ -445,7 +447,7 @@ const S = {
               styles: [null, 'steady', 'loyal', 'gambler'] },
   totals: [0, 0, 0, 0], lastHand: [0, 0, 0, 0], dealer: 0, handNo: 0,
   phase: 'idle', selected: new Set(), received: new Set(), botPasses: [],
-  busy: false, played: new Set(), log: [], hintCard: null, alts: [], shownTrick: null, gameOver: null,
+  busy: false, raised: null, played: new Set(), log: [], hintCard: null, alts: [], shownTrick: null, gameOver: null,
 };
 
 function loadSettings() {
@@ -493,7 +495,7 @@ async function startHand() {
   await call('set_totals', ...S.totals);
   await call('start_hand', S.dealer);
   S.played.clear(); S.log = []; S.selected.clear(); S.received.clear();
-  S.hintCard = null; S.alts = []; S.shownTrick = null;
+  S.hintCard = null; S.alts = []; S.shownTrick = null; S.raised = null;
   S.phase = 'dealing';
   render('Dealing…');
   // Hard bots simulate their passes; the others use the passing rule of thumb.
@@ -570,8 +572,25 @@ async function doPlay(card) {
   return true;
 }
 
+// Mouse: one click plays. Touch, pen and keyboard: the first tap raises the card, a second plays it.
+let lastPointer = 'mouse';
+function tapCard(card, e) {
+  const direct = lastPointer === 'mouse' && e.detail > 0;
+  if (direct || S.raised === card) { humanPlay(card); return; }
+  S.raised = card;
+  setMsg(`Tap ${label(card)} again to play it.`);
+  render();
+}
+function lowerCard() {
+  if (S.raised === null) return;
+  S.raised = null;
+  setMsg('');
+  render();
+}
+
 async function humanPlay(card) {
   if (S.phase !== 'play' || S.busy || V.turn !== 0) return;
+  S.raised = null;
   const legal = V.legal;
   if (!legal.includes(card)) return;
   S.busy = true;
@@ -901,13 +920,19 @@ function render(status) {
       };
     } else if (legal) {
       if (!legal.has(c)) b.disabled = true;
-      b.onclick = () => humanPlay(c);
+      b.onclick = e => tapCard(c, e);
+      if (S.raised === c) { b.classList.add('raised'); b.setAttribute('aria-pressed', 'true'); }
     } else {
       b.disabled = true; b.classList.add('idle');
     }
     if (S.received.has(c)) b.classList.add('recv');
     if (S.hintCard === c) b.classList.add('hinted');
+    b.dataset.card = c;
     handEl.appendChild(b);
+  }
+  if (S.raised !== null && document.activeElement === document.body && lastPointer === 'keyboard') {
+    const rb = handEl.querySelector(`[data-card="${S.raised}"]`);
+    if (rb) rb.focus();
   }
   const pb = $('btnPass');
   pb.hidden = S.phase !== 'pass';
@@ -964,6 +989,11 @@ function openSettings() {
 }
 
 function wire() {
+  document.addEventListener('pointerdown', e => { lastPointer = e.pointerType || 'mouse'; }, true);
+  document.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') lastPointer = 'keyboard'; }, true);
+  // A tap re-renders the hand, so the clicked button may already be detached: match it by its data.
+  document.addEventListener('click', e => { if (!e.target.closest('[data-card]')) lowerCard(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') lowerCard(); });
   $('btnPass').onclick = confirmPass;
   $('btnHint').onclick = showHint;
   $('btnHintM').onclick = showHint;
