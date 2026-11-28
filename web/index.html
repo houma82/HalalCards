@@ -1215,8 +1215,10 @@ function setupPwa() {
         });
       });
     }).catch(() => {});
-    let reloading = false;
+    // Reload when an update replaces the worker, but not when the first install takes control.
+    let controlled = !!navigator.serviceWorker.controller, reloading = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!controlled) { controlled = true; return; }
       if (!reloading) { reloading = true; location.reload(); }
     });
   }
