@@ -418,8 +418,27 @@ const chip = (c, extra = '') => `<span class="cc s${suitOf(c)}${isLeekha(c) ? ' 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const $ = id => document.getElementById(id);
 
-let W = null;
-const out = n => Array.from(new Int32Array(W.memory.buffer, W.out_ptr(), 128).slice(0, n));
+// The engine runs in a Web Worker. eng() calls one export; V is the latest table snapshot.
+let worker = null, V = null, seq = 0;
+const pending = new Map();
+function eng(fn, ...args) {
+  return new Promise((resolve, reject) => {
+    const id = ++seq;
+    pending.set(id, { resolve, reject });
+    worker.postMessage({ id, fn, args });
+  });
+}
+function onEngineMessage(e) {
+  const { id, error, r, list, view } = e.data;
+  const p = pending.get(id);
+  pending.delete(id);
+  if (!p) return;
+  if (error) { p.reject(new Error(error)); return; }
+  V = view;
+  p.resolve({ r, list });
+}
+const call = async (fn, ...args) => (await eng(fn, ...args)).r;
+const list = async (fn, ...args) => (await eng(fn, ...args)).list;
 
 const S = {
   settings: { mode: 'team', passRestrict: true, queenFirst: true, avoid: true, difficulty: 'normal',
@@ -441,59 +460,68 @@ function saveSettings() {
 
 function team() { return S.settings.mode === 'team'; }
 
-function setBots(simsOverride) {
+async function setBots(simsOverride) {
   const st = S.settings, d = DIFF[st.difficulty] || DIFF.normal;
   for (let s = 1; s < 4; s++) {
     const p = STYLES[st.styles[s]] || STYLES.steady;
-    W.set_persona(s, simsOverride || d.sims, d.noise, p.ws, p.wp, p.wo, p.risk);
+    await call('set_persona', s, simsOverride || d.sims, d.noise, p.ws, p.wp, p.wo, p.risk);
   }
 }
 
-function pushEngineSettings() {
+async function pushEngineSettings() {
   const st = S.settings;
-  W.set_options(team() ? 1 : 0, st.passRestrict ? 1 : 0, st.queenFirst ? 1 : 0, st.avoid ? 1 : 0);
-  W.set_solver(0, 200); // card play uses heuristic playouts: the endgame solver showed no strength gain
-  setBots();
-  W.set_persona(0, 1200, 0, 1, 1, 0.5, 0); // coach evaluates your seat with a neutral style
+  await call('set_options', team() ? 1 : 0, st.passRestrict ? 1 : 0, st.queenFirst ? 1 : 0, st.avoid ? 1 : 0);
+  await call('set_solver', 0, 200); // card play uses heuristic playouts: the endgame solver showed no strength gain
+  await setBots();
+  await call('set_persona', 0, 1200, 0, 1, 1, 0.5, 0); // coach evaluates your seat with a neutral style
 }
 
-function newGame() {
-  pushEngineSettings();
+async function newGame() {
+  S.busy = true;
+  await pushEngineSettings();
   S.totals = [0, 0, 0, 0];
   S.lastHand = [0, 0, 0, 0];
   S.handNo = 0;
   S.gameOver = null;
   S.dealer = Math.floor(Math.random() * 4);
-  startHand();
+  await startHand();
 }
 
-function startHand() {
+async function startHand() {
+  S.busy = true;
   S.handNo++;
-  W.set_totals(...S.totals);
-  W.start_hand(S.dealer);
+  await call('set_totals', ...S.totals);
+  await call('start_hand', S.dealer);
   S.played.clear(); S.log = []; S.selected.clear(); S.received.clear();
   S.hintCard = null; S.alts = []; S.shownTrick = null;
+  S.phase = 'dealing';
+  render('Dealing…');
   // Hard bots simulate their passes; the others use the passing rule of thumb.
-  if (S.settings.difficulty !== 'hard') setBots(20);
-  S.botPasses = [0, 1, 2, 3].map(s => (s === 0 ? 0 : W.ai_pass(s)));
-  setBots();
+  if (S.settings.difficulty !== 'hard') await setBots(20);
+  S.botPasses = [0];
+  for (let s = 1; s < 4; s++) S.botPasses.push(await call('ai_pass', s));
+  await setBots();
+  S.busy = false;
   S.phase = 'pass';
   setCoach('');
   setMsg(`Pick 3 cards to pass to ${NAMES[1]}.`);
-  render();
+  render('');
 }
 
 function unpack(p) { return [p & 63, (p >> 8) & 63, (p >> 16) & 63]; }
 
-function confirmPass() {
-  if (S.phase !== 'pass' || S.selected.size !== 3) return;
+async function confirmPass() {
+  if (S.phase !== 'pass' || S.busy || S.selected.size !== 3) return;
   const cs = [...S.selected];
-  if (!W.valid_pass(0, ...cs)) {
+  S.busy = true;
+  if (!(await call('valid_pass', 0, ...cs))) {
+    S.busy = false;
     setMsg('That pass would empty a color. Only leekhas and higher (blue 12, 13, 1, or yellow 10 to 1) can empty a color.', true);
     return;
   }
   const mine = cs[0] | (cs[1] << 8) | (cs[2] << 16);
-  W.apply_passes(mine, S.botPasses[1], S.botPasses[2], S.botPasses[3]);
+  await call('apply_passes', mine, S.botPasses[1], S.botPasses[2], S.botPasses[3]);
+  S.busy = false;
   const got = unpack(S.botPasses[3]);
   S.received = new Set(got);
   S.selected.clear();
@@ -509,30 +537,29 @@ function confirmPass() {
 async function runBots() {
   if (S.busy) return;
   S.busy = true;
-  while (S.phase === 'play' && W.get_tricks_done() < 13) {
-    const t = W.get_turn();
+  while (S.phase === 'play' && V.tricksDone < 13) {
+    const t = V.turn;
     if (t === 0) break;
     render(`${NAMES[t]} is thinking…`);
-    await sleep(420);
-    const card = W.ai_move(t);
+    const [card] = await Promise.all([call('ai_move', t), sleep(420)]);
     await doPlay(card);
   }
   S.busy = false;
-  if (S.phase === 'play' && W.get_tricks_done() >= 13) endHand();
-  else render(W.get_turn() === 0 ? 'Your turn.' : '');
+  if (S.phase === 'play' && V.tricksDone >= 13) endHand();
+  else render(V.turn === 0 ? 'Your turn.' : '');
 }
 
 async function doPlay(card) {
-  const seat = W.get_turn();
-  const r = W.play(card);
+  const seat = V.turn;
+  const r = await call('play', card);
   if (r === -2) return false;
   S.played.add(card);
   if (r >= 0) {
-    const cards = [0, 1, 2, 3].map(i => W.last_trick_card(i));
-    const leader = W.last_trick_leader();
+    const cards = V.lastTrick.slice();
+    const leader = V.lastLeader;
     const pts = cards.reduce((a, c) => a + (c === QS ? 13 : c === TD ? 10 : suitOf(c) === 3 ? 1 : 0), 0);
     S.shownTrick = { cards, leader, winner: r };
-    const n = W.get_tricks_done();
+    const n = V.tricksDone;
     S.log.push(`Trick ${n}: ${NAMES[leader]} led ${label(cards[0])}. ${NAMES[r]} took it${pts ? ` (+${pts})` : ''}.`);
     render(`${r === 0 ? 'You take' : NAMES[r] + ' takes'} the trick${pts ? `, +${pts}` : ''}.`);
     await sleep(1150);
@@ -544,13 +571,13 @@ async function doPlay(card) {
 }
 
 async function humanPlay(card) {
-  if (S.phase !== 'play' || S.busy || W.get_turn() !== 0) return;
-  const legal = out(W.legal_list(0));
+  if (S.phase !== 'play' || S.busy || V.turn !== 0) return;
+  const legal = V.legal;
   if (!legal.includes(card)) return;
   S.busy = true;
   if ($('chkFlag').checked && legal.length > 1) {
-    const n = W.analyze(0, 700);
-    const pairs = out(n * 2);
+    const pairs = await list('analyze', 0, 700);
+    const n = pairs.length / 2;
     let best = pairs[0], bestScore = pairs[1], mine = 0;
     for (let i = 0; i < n; i++) {
       const c = pairs[2 * i], s = pairs[2 * i + 1];
@@ -566,14 +593,18 @@ async function humanPlay(card) {
   setMsg('');
   await doPlay(card);
   S.busy = false;
-  if (W.get_tricks_done() >= 13) endHand();
+  if (V.tricksDone >= 13) endHand();
   else runBots();
 }
 
-function showHint() {
+async function showHint() {
+  if (S.busy) { setCoach('Wait for your turn.'); return; }
   if (S.phase === 'pass') {
-    const n = W.pass_analyze(0, 200);
-    const o = out(2 * n);
+    S.busy = true;
+    setCoach('Thinking…');
+    const o = await list('pass_analyze', 0, 200);
+    S.busy = false;
+    const n = o.length / 2;
     const alts = [];
     for (let i = 0; i < n; i++) alts.push({ p: o[2 * i], s: o[2 * i + 1] / 100 });
     alts.sort((a, b) => b.s - a.s);
@@ -585,9 +616,13 @@ function showHint() {
     render();
     return;
   }
-  if (S.phase !== 'play' || S.busy || W.get_turn() !== 0) { setCoach('Wait for your turn.'); return; }
-  const n = W.analyze(0, 1500);
-  const pairs = out(n * 2);
+  if (S.phase !== 'play' || V.turn !== 0) { setCoach('Wait for your turn.'); return; }
+  S.busy = true;
+  setCoach('Thinking…');
+  render();
+  const pairs = await list('analyze', 0, 1500);
+  S.busy = false;
+  const n = pairs.length / 2;
   const alts = [];
   for (let i = 0; i < n; i++) alts.push({ c: pairs[2 * i], s: pairs[2 * i + 1] / 100 });
   alts.sort((a, b) => b.s - a.s);
@@ -619,10 +654,10 @@ function gameOutcome() {
 
 function endHand() {
   S.phase = 'handEnd';
-  const pts = [0, 1, 2, 3].map(s => W.get_hand_pts(s));
+  const pts = V.pts.slice();
   S.lastHand = pts;
   for (let s = 0; s < 4; s++) S.totals[s] += pts[s];
-  const q = W.get_qs_taker();
+  const q = V.qsTaker;
   S.dealer = q >= 0 ? q : (S.dealer + 1) % 4;
   S.gameOver = gameOutcome();
   render('');
@@ -638,13 +673,14 @@ function endHand() {
 const R = { k: 0, hist: [], dealt: [], leader: 0, solo: false, cache: new Map(), scanning: false, token: 0 };
 const cardPts = c => (c === QS ? 13 : c === TD ? 10 : suitOf(c) === 3 ? 1 : 0);
 
-function openReview() {
+async function openReview() {
   $('dlgHand').close();
   R.solo = !team();
-  R.dealt = [0, 1, 2, 3].map(s => out(W.dealt_list(s)));
+  R.dealt = [];
+  for (let s = 0; s < 4; s++) R.dealt.push(await list('dealt_list', s));
   R.hist = [];
-  for (let i = 0, n = W.history_len(); i < n; i++) R.hist.push(W.history_card(i));
-  R.leader = W.deal_leader();
+  for (let i = 0, n = V.histLen; i < n; i++) R.hist.push(await call('history_card', i));
+  R.leader = await call('deal_leader');
   R.cache = new Map();
   R.scanning = false;
   R.k = 0;
@@ -658,7 +694,7 @@ function closeReview() {
   R.scanning = false;
   R.token++;
   $('dlgReview').close();
-  W.dd_done();
+  call('dd_done');
   $('dlgHand').showModal();
 }
 
@@ -686,10 +722,10 @@ function replay(k) {
   return { hands, trick, leader, turn, pts };
 }
 
-function ddAt(k) {
+async function ddAt(k) {
   if (R.cache.has(k)) return R.cache.get(k);
-  const n = W.dd_analyze(k, R.solo ? 1 : 0, 1500, 1);
-  const o = out(3 * n);
+  const o = await list('dd_analyze', k, R.solo ? 1 : 0, 1500, 1);
+  const n = o.length / 3;
   const a = [];
   for (let i = 0; i < n; i++) a.push({ c: o[3 * i], v: o[3 * i + 1] / 10, st: o[3 * i + 2] });
   R.cache.set(k, a);
@@ -743,9 +779,9 @@ function reviewGo(k) {
     return;
   }
   if (!R.cache.has(k)) $('rvInfo').innerHTML = `${NAMES[pos.turn]} to play. Solving with all hands visible…`;
-  setTimeout(() => {
+  setTimeout(async () => {
     if (token !== R.token) return;
-    const alts = ddAt(k);
+    const alts = await ddAt(k);
     if (token !== R.token) return;
     const res = lossOf(alts, next, pos.turn);
     let info = `${NAMES[pos.turn]} to play.`;
@@ -786,7 +822,7 @@ async function scanMistakes() {
     await sleep(20);
     if (!R.scanning) return;
     const { k, turn } = ks[i];
-    const res = lossOf(ddAt(k), R.hist[k], turn);
+    const res = lossOf(await ddAt(k), R.hist[k], turn);
     if (res && res.loss >= (res.approx ? 3 : 0.5)) found.push({ k, loss: res.loss, approx: res.approx });
   }
   R.scanning = false;
@@ -817,13 +853,13 @@ function cardEl(c, tag = 'div') {
 function sortKey(c) { return DISPLAY_SUIT_ORDER.indexOf(suitOf(c)) * 13 + rankOf(c); }
 
 function render(status) {
-  if (!W) return;
+  if (!V) return;
   const playing = S.phase === 'play';
-  const turn = playing ? W.get_turn() : -1;
+  const turn = playing ? V.turn : -1;
 
   for (let s = 0; s < 4; s++) {
     const el = $('seat' + s);
-    const count = W.hand_list(s);
+    const count = V.counts[s];
     const style = s === 0 ? '' : (STYLES[S.settings.styles[s]] || STYLES.steady).label;
     const partner = team() && s === 2;
     el.className = `seat ${POS[s]}${turn === s ? ' turn' : ''}`;
@@ -831,7 +867,7 @@ function render(status) {
       <div class="name">${NAMES[s]}${S.dealer === s ? ' <span class="chip" title="Dealer">D</span>' : ''}${partner ? ' <span class="chip partner">partner</span>' : ''}</div>
       ${s === 0 ? '' : `<div class="meta">${style}</div>`}
       <div class="score"><b>${S.totals[s]}</b> total</div>
-      ${S.phase !== 'pass' ? `<div class="meta">+${W.get_hand_pts(s)} this hand</div>` : ''}
+      ${S.phase === 'play' || S.phase === 'handEnd' ? `<div class="meta">+${V.pts[s]} this hand</div>` : ''}
       ${s === 0 ? '' : `<div class="backs">${'<i></i>'.repeat(count)}</div>`}`;
   }
 
@@ -842,21 +878,20 @@ function render(status) {
     cards.forEach((c, i) => { const seat = (leader + i) % 4; $('slot' + seat).appendChild(cardEl(c)); });
     $('slot' + winner).classList.add('win');
   } else if (playing) {
-    const len = W.get_trick_len(), leader = W.get_leader();
-    for (let i = 0; i < len; i++) $('slot' + ((leader + i) % 4)).appendChild(cardEl(W.get_trick_card(i)));
+    V.trick.forEach((c, i) => $('slot' + ((V.leader + i) % 4)).appendChild(cardEl(c)));
   }
   if (status !== undefined) $('status').textContent = status;
 
   // Your hand
-  const hand = out(W.hand_list(0)).sort((a, b) => sortKey(a) - sortKey(b));
-  const legal = playing && turn === 0 && !S.busy ? new Set(out(W.legal_list(0))) : null;
+  const hand = V.hand.slice().sort((a, b) => sortKey(a) - sortKey(b));
+  const legal = playing && turn === 0 && !S.busy ? new Set(V.legal) : null;
   const handEl = $('hand');
   handEl.innerHTML = '';
   handEl.style.setProperty('--n', hand.length);
   for (const c of hand) {
     const b = cardEl(c, 'button');
     b.type = 'button';
-    if (S.phase === 'pass') {
+    if (S.phase === 'pass' && !S.busy) {
       if (S.selected.has(c)) b.classList.add('sel');
       b.onclick = () => {
         if (S.selected.has(c)) S.selected.delete(c);
@@ -876,7 +911,7 @@ function render(status) {
   }
   const pb = $('btnPass');
   pb.hidden = S.phase !== 'pass';
-  pb.disabled = S.selected.size !== 3;
+  pb.disabled = S.selected.size !== 3 || S.busy;
   pb.textContent = `Pass to ${NAMES[1]}`;
 
   // Coach alternatives
@@ -1007,16 +1042,14 @@ function setupPwa() {
 async function boot() {
   setupPwa();
   try {
-    const res = await fetch('leekha.wasm');
-    if (!res.ok) throw new Error(`leekha.wasm returned ${res.status}`);
-    const { instance } = await WebAssembly.instantiate(await res.arrayBuffer(), {});
-    W = instance.exports;
+    worker = new Worker('engine-worker.js');
+    worker.onmessage = onEngineMessage;
+    await call('init', (Math.random() * 4294967295) >>> 0);
   } catch (e) {
     $('main').hidden = true;
     $('fatal').innerHTML = `<p class="fatal">The game engine couldn’t start (${String(e && e.message || e)}). Check your connection and reload the page.</p>`;
     return;
   }
-  W.init((Math.random() * 4294967295) >>> 0);
   loadSettings();
   wire();
   newGame();

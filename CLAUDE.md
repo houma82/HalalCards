@@ -8,7 +8,7 @@ Offline card game app for Leekha, the Lebanese Hearts variant, with computer pla
 ## Repository layout
 
 - `src/leekha.cpp`: rules engine, AI, solver, review. Freestanding C++ (no libc, no allocation), compiled to WebAssembly.
-- `web/`: the deployable site. `index.html` (all UI, CSS and JS in one file), `leekha.wasm` (built from `src/`, not committed), `sw.js`, `manifest.webmanifest`, icons.
+- `web/`: the deployable site. `index.html` (all UI, CSS and JS in one file), `engine-worker.js`, `leekha.wasm` (built from `src/`, not committed), `sw.js`, `manifest.webmanifest`, icons.
 - `scripts/build.sh`: builds `web/leekha.wasm`. `scripts/make_icons.py`: regenerates the icons.
 - `tests/`: Node tests that load `web/leekha.wasm` directly, plus a Playwright PWA test. They were written during prototyping, so expect to tidy them.
 
@@ -60,7 +60,7 @@ Tests: `node tests/rules_crosscheck.js`, `node tests/solver_vs_bruteforce.js` an
 
 ## Page (`web/index.html`)
 
-Single file. The engine runs on the main thread (moving it to a Web Worker is a planned task).
+Single file, plus `engine-worker.js`, which loads the engine in a Web Worker. The page calls exports with `call(fn, ...args)` or `list(fn, ...args)` (for exports that write OUT); every reply updates `V`, a snapshot of the table (turn, trick, hand, legal cards, points, last trick), and `render()` reads only `V`. `S.busy` blocks input while a call that changes the game is running.
 - Seats: 0 You (bottom), 1 Rami (right), 2 Nada (across, partner), 3 Ziad (left).
 - Difficulty: Easy 40 samples with 22% random moves, Normal 300 and 3%, Hard 1500 and 0. Styles: Steady, Careful, Gambler, Team player, Lone wolf (`STYLES`).
 - Coach: "Show best play" ranks your legal cards (or simulates passes during passing and preselects the best); "Flag my mistakes" warns when your card was at least 1.5 points worse than the best.

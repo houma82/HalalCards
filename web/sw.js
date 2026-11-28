@@ -1,7 +1,7 @@
 // A new VERSION on each deploy makes installed copies show the update prompt.
 const VERSION = 'leekha-dev'; // replaced with a unique value by the deploy workflow
 const FILES = [
-  './', './index.html', './leekha.wasm', './manifest.webmanifest',
+  './', './index.html', './engine-worker.js', './leekha.wasm', './manifest.webmanifest',
   './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png',
 ];
 
