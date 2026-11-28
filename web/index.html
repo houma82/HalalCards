@@ -180,6 +180,7 @@ legend { font-weight: 600; padding: 0 4px; }
 .row { display: flex; gap: 10px; align-items: center; margin: 6px 0; font-size: 14px; flex-wrap: wrap; }
 select { font: inherit; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
 .dlg-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.dlg-actions.wrap { flex-wrap: wrap; }
 .result { font-size: 16px; margin: 4px 0 10px; }
 .fatal { padding: 24px; text-align: center; color: var(--warn); }
 #dlgReview { max-width: min(820px, 96vw); width: 820px; }
@@ -296,6 +297,8 @@ button, .card { touch-action: manipulation; }
         <div class="actions">
           <button class="btn primary" id="btnPass" hidden>Pass 3 cards</button>
           <span class="msg" id="msg" role="status" aria-live="polite"></span>
+          <button class="btn" id="btnUndo" hidden>Undo</button>
+          <button class="btn" id="btnReplay" hidden>Replay hand</button>
           <button class="btn m-only" id="btnHintM">Hint</button>
           <div class="coach-msg m-only" id="coachMsgM"></div>
         </div>
@@ -372,7 +375,12 @@ button, .card { touch-action: manipulation; }
   <h3 id="handTitle">Hand over</h3>
   <div class="result" id="handResult"></div>
   <table class="scores" id="handTable"></table>
-  <div class="dlg-actions"><button class="btn" id="btnReview">Review hand</button><button class="btn primary" id="btnNext">Next hand</button></div>
+  <div class="dlg-actions wrap">
+    <button class="btn" id="btnHandUndo">Undo last card</button>
+    <button class="btn" id="btnHandReplay">Replay hand</button>
+    <button class="btn" id="btnReview">Review hand</button>
+    <button class="btn primary" id="btnNext">Next hand</button>
+  </div>
 </dialog>
 
 <dialog id="dlgReview">
@@ -453,7 +461,7 @@ const S = {
               styles: [null, 'steady', 'loyal', 'gambler'] },
   totals: [0, 0, 0, 0], lastHand: [0, 0, 0, 0], dealer: 0, handNo: 0,
   phase: 'idle', selected: new Set(), received: new Set(), botPasses: [],
-  busy: false, raised: null, played: new Set(), log: [], hintCard: null, alts: [], shownTrick: null, gameOver: null,
+  busy: false, raised: null, undo: [], played: new Set(), log: [], hintCard: null, alts: [], shownTrick: null, gameOver: null,
 };
 
 function loadSettings() {
@@ -509,6 +517,8 @@ async function startHand() {
   S.botPasses = [0];
   for (let s = 1; s < 4; s++) S.botPasses.push(await call('ai_pass', s));
   await setBots();
+  await call('save_state', 1);
+  S.undo = [undoPoint('pass', 1)];
   S.busy = false;
   S.phase = 'pass';
   setCoach('');
@@ -652,12 +662,58 @@ function lowerCard() {
   render();
 }
 
+// ---------- Undo and replay ----------
+// Each undo point pairs an engine save slot with the page state at that moment.
+function undoPoint(phase, slot) {
+  return {
+    phase, slot, totals: S.totals.slice(), lastHand: S.lastHand.slice(), dealer: S.dealer, handNo: S.handNo,
+    played: [...S.played], log: S.log.slice(), received: [...S.received], botPasses: S.botPasses.slice(),
+  };
+}
+async function restorePoint(p) {
+  await call('load_state', p.slot);
+  Object.assign(S, {
+    phase: p.phase, totals: p.totals.slice(), lastHand: p.lastHand.slice(), dealer: p.dealer, handNo: p.handNo,
+    played: new Set(p.played), log: p.log.slice(), received: new Set(p.received), botPasses: p.botPasses.slice(),
+    gameOver: null, selected: new Set(), hintCard: null, alts: [], shownTrick: null, raised: null,
+  });
+  setCoach('');
+}
+const canUndo = () => !S.busy && S.undo.length > 0 && (S.phase === 'handEnd' || (S.phase === 'play' && V.turn === 0));
+const canReplay = () => !S.busy && S.undo.length > 0 && (S.phase === 'play' || S.phase === 'handEnd');
+
+async function undo() {
+  if (!canUndo()) return;
+  // The bottom point is the start of passing: undoing your first card goes back there.
+  const p = S.undo.length > 1 ? S.undo.pop() : S.undo[0];
+  S.busy = true;
+  $('dlgHand').close();
+  await restorePoint(p);
+  S.busy = false;
+  setMsg(p.phase === 'pass' ? `Back to passing. Pick 3 cards to pass to ${NAMES[1]}.` : 'Took back your last card.');
+  render(p.phase === 'pass' ? '' : 'Your turn.');
+}
+
+async function replayHand() {
+  if (!canReplay()) return;
+  S.busy = true;
+  $('dlgHand').close();
+  S.undo.length = 1;
+  await restorePoint(S.undo[0]);
+  S.busy = false;
+  setMsg(`Replaying this hand. Pick 3 cards to pass to ${NAMES[1]}.`);
+  render('');
+}
+
 async function humanPlay(card) {
   if (S.phase !== 'play' || S.busy || V.turn !== 0) return;
   S.raised = null;
   const legal = V.legal;
   if (!legal.includes(card)) return;
   S.busy = true;
+  const slot = 2 + V.tricksDone; // slot 1 is the start of passing, 2 to 14 your plays
+  await call('save_state', slot);
+  S.undo.push(undoPoint('play', slot));
   if ($('chkFlag').checked && legal.length > 1) {
     const pairs = await list('analyze', 0, 700);
     const n = pairs.length / 2;
@@ -998,6 +1054,9 @@ function render(status) {
     const rb = handEl.querySelector(`[data-card="${S.raised}"]`);
     if (rb) rb.focus();
   }
+  $('btnUndo').hidden = $('btnReplay').hidden = S.phase !== 'play';
+  $('btnUndo').disabled = !canUndo();
+  $('btnReplay').disabled = !canReplay();
   const pb = $('btnPass');
   pb.hidden = S.phase !== 'pass';
   pb.disabled = S.selected.size !== 3 || S.busy;
@@ -1064,11 +1123,16 @@ function wire() {
   $('btnPass').onclick = confirmPass;
   $('btnHint').onclick = showHint;
   $('btnHintM').onclick = showHint;
+  $('btnUndo').onclick = undo;
+  $('btnReplay').onclick = replayHand;
+  $('btnHandUndo').onclick = undo;
+  $('btnHandReplay').onclick = replayHand;
   $('btnSettings').onclick = openSettings;
   $('btnNew').onclick = () => { if (!S.busy) newGame(); };
   $('btnReview').onclick = openReview;
   $('rvClose').onclick = closeReview;
   $('dlgReview').addEventListener('cancel', e => { e.preventDefault(); closeReview(); });
+  $('dlgHand').addEventListener('cancel', e => e.preventDefault()); // the hand needs a choice to go on
   $('rvFirst').onclick = () => reviewGo(0);
   $('rvPrev').onclick = () => reviewGo(R.k - 1);
   $('rvNext').onclick = () => reviewGo(R.k + 1);

@@ -67,6 +67,7 @@ Single file, plus `engine-worker.js`, which loads the engine in a Web Worker. Th
 - Hand review dialog: step through the hand with all hands visible, double dummy values per card, and a "Find my costly plays" scan.
 - Playing a card: a mouse click plays it; touch, pen and keyboard raise it first (`S.raised`) and play on a second tap. Tapping elsewhere or Escape lowers it.
 - Animations (`flyIn`, `sweepTo`) use the Web Animations API: a played card flies from your hand or the bot's seat into the trick, and a finished trick sweeps to the winner. The animation speed setting (`SPEEDS`: slow, normal, fast, off) scales the movement and the pauses between plays and applies without a new game. With reduced motion, cards fade instead of moving.
+- Undo and replay (`S.undo`): engine slot 1 is saved when passing starts and slot 2 + trick number before each of your plays, each paired with the page state (`undoPoint`). Undo takes back your last card with the bot cards after it, back to passing at most; Replay hand restores slot 1 with the scores from the start of the hand. Both work from the end-of-hand dialog too. Bots replay the same cards if you do, unless the coach ran in between (it uses the same random state).
 - Layout: desktop two columns; phone portrait fits the table and hand on one screen (media query at 600px).
 - Settings persist in localStorage under `leekha-settings`.
 
