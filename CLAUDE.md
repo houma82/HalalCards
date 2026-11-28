@@ -84,7 +84,6 @@ Single file. The engine runs on the main thread (moving it to a Web Worker is a 
 ## Roadmap
 
 Now:
-1. Project setup: GitHub Action that builds the engine and deploys `web/` to Pages (switch the Pages source from the branch to GitHub Actions), with `VERSION` in `sw.js` stamped automatically per build. Move the built files out of the repository root once the Action deploys.
-2. Play experience: tap to raise a card and tap again to play; animations for cards moving to the trick and the trick sweeping to the winner; undo and replay hand; the engine in a Web Worker so the UI never freezes; an Android install button via `beforeinstallprompt`, plus manifest screenshots.
+1. Play experience: tap to raise a card and tap again to play; animations for cards moving to the trick and the trick sweeping to the winner; undo and replay hand; the engine in a Web Worker so the UI never freezes; an Android install button via `beforeinstallprompt`, plus manifest screenshots.
 
 Later: a proper tournament harness and better playout heuristics for bot strength, an Arabic right-to-left interface, the games 400 and Tarneeb, statistics, multiplayer.

@@ -31,11 +31,6 @@ jobs:
       - name: Build engine
         run: sh scripts/build.sh
 
-      # Diagnostic only: shows whether CI reproduces the wasm the site shipped before this workflow.
-      - name: Compare with previously shipped engine
-        if: hashFiles('leekha.wasm') != ''
-        run: cmp web/leekha.wasm leekha.wasm && echo "identical to shipped leekha.wasm" || true
-
       - name: Test engine
         run: |
           node tests/rules_crosscheck.js
