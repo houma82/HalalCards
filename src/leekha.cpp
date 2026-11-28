@@ -1,0 +1,855 @@
+// Leekha engine + simulation AI. Freestanding C++ compiled to wasm32 (no libc).
+// Cards: c = suit*13 + rank. Suits: 0 clubs, 1 diamonds, 2 spades, 3 hearts. Rank 0 = 2 ... 12 = A.
+// Seats 0..3 in play order (counterclockwise). Partners: 0+2, 1+3. Each seat passes to seat+1.
+
+typedef unsigned long long u64;
+typedef unsigned int u32;
+
+#define EXPORT(name) extern "C" __attribute__((export_name(#name)))
+
+static const int QS = 36;  // queen of spades
+static const int TD = 21;  // ten of diamonds
+static const u64 ALL = (1ull << 52) - 1;
+static const u64 LEEKHAS = (1ull << QS) | (1ull << TD);
+
+static inline u64 bit(int c) { return 1ull << c; }
+static inline int suitOf(int c) { return c / 13; }
+static inline int rankOf(int c) { return c % 13; }
+static inline u64 suitMask(int s) { return 0x1FFFull << (13 * s); }
+static inline int popc(u64 x) { return __builtin_popcountll(x); }
+static inline int lowestBit(u64 x) { return __builtin_ctzll(x); }
+static inline int highestBit(u64 x) { return 63 - __builtin_clzll(x); }
+static inline u64 belowMask(int c) { return ((1ull << rankOf(c)) - 1) << (13 * suitOf(c)); }
+static inline int cardPts(int c) { return c == QS ? 13 : c == TD ? 10 : (c >= 39 ? 1 : 0); }
+
+struct Opts { int partnership, passRestrict, queenFirst, avoidLeekha; };
+static Opts g_opts = {1, 1, 1, 1};
+
+struct State {
+  u64 hand[4];
+  u64 excl[4];   // cards each seat has publicly shown it cannot hold
+  u64 played;
+  int trick[4];
+  int trickLen, leader, turn, tricksDone, qsTaker;
+  int pts[4];
+  u64 hash;      // Zobrist hash of the cards still in hands
+};
+
+static u64 zob[4][52];
+static void rehash(State& st) {
+  st.hash = 0;
+  for (int s = 0; s < 4; s++)
+    for (u64 m = st.hand[s]; m; m &= m - 1) st.hash ^= zob[s][__builtin_ctzll(m)];
+}
+
+struct Persona { int sims; float noise, ws, wp, wo, risk; };
+
+static State G;
+static u64 passedMask[4];  // cards seat s passed to seat s+1 this hand
+static float totals[4];
+static Persona personas[4];
+static int lastTrick[4];
+static int lastLeader;
+static int OUT[128];
+
+// ---------- RNG ----------
+static u64 rngS = 0x9E3779B97F4A7C15ull;
+static inline u64 rnd() { rngS ^= rngS << 13; rngS ^= rngS >> 7; rngS ^= rngS << 17; return rngS; }
+static inline int rndInt(int n) { return (int)((rnd() >> 33) % (u64)n); }
+static inline float rndF() { return (float)(rnd() >> 40) / 16777216.0f; }
+static int nthBit(u64 m, int k) { while (k--) m &= m - 1; return lowestBit(m); }
+static int randomFromMask(u64 m) { return nthBit(m, rndInt(popc(m))); }
+
+// ---------- Rules ----------
+static int trickWinIdx(const State& st) {
+  int led = suitOf(st.trick[0]), best = 0;
+  for (int i = 1; i < st.trickLen; i++) {
+    int c = st.trick[i];
+    if (suitOf(c) == led && rankOf(c) > rankOf(st.trick[best])) best = i;
+  }
+  return best;
+}
+
+static bool trickHasLeekha(const State& st) {
+  for (int i = 0; i < st.trickLen; i++)
+    if (st.trick[i] == QS || st.trick[i] == TD) return true;
+  return false;
+}
+
+static u64 legalMask(const State& st, int p) {
+  u64 h = st.hand[p];
+  if (st.trickLen == 0) return h;
+  int led = suitOf(st.trick[0]);
+  int win = st.trick[trickWinIdx(st)];
+  u64 follow = h & suitMask(led);
+  if (follow) {
+    // Forced leekha: someone else already beats it in its own suit.
+    if (led == 2 && (h & bit(QS)) && rankOf(win) > rankOf(QS)) return bit(QS);
+    if (led == 1 && (h & bit(TD)) && rankOf(win) > rankOf(TD)) return bit(TD);
+    if (g_opts.avoidLeekha && trickHasLeekha(st)) {
+      u64 lower = follow & belowMask(win);
+      if (lower) return lower;
+    }
+    return follow;
+  }
+  u64 lk = h & LEEKHAS;
+  if (lk) {
+    if (g_opts.queenFirst && (lk & bit(QS))) return bit(QS);
+    return lk;
+  }
+  return h;
+}
+
+// Public inference: what a play proves the player does not hold.
+static void inferPlay(State& st, int p, int c) {
+  if (st.trickLen == 0) return;
+  int led = suitOf(st.trick[0]);
+  int win = st.trick[trickWinIdx(st)];
+  u64& ex = st.excl[p];
+  if (suitOf(c) != led) {
+    ex |= suitMask(led);
+    if (!(bit(c) & LEEKHAS)) ex |= LEEKHAS;
+    else if (c == TD && g_opts.queenFirst) ex |= bit(QS);
+  } else {
+    if (led == 2 && rankOf(win) > rankOf(QS) && c != QS) ex |= bit(QS);
+    if (led == 1 && rankOf(win) > rankOf(TD) && c != TD) ex |= bit(TD);
+    if (g_opts.avoidLeekha && trickHasLeekha(st) && rankOf(c) > rankOf(win)) ex |= belowMask(win);
+  }
+}
+
+static int applyMove(State& st, int c) {
+  int p = st.turn;
+  inferPlay(st, p, c);
+  st.hand[p] &= ~bit(c);
+  st.hash ^= zob[p][c];
+  st.played |= bit(c);
+  st.trick[st.trickLen++] = c;
+  if (st.trickLen < 4) { st.turn = (p + 1) & 3; return -1; }
+  int w = (st.leader + trickWinIdx(st)) & 3;
+  int sum = 0;
+  for (int i = 0; i < 4; i++) {
+    sum += cardPts(st.trick[i]);
+    if (st.trick[i] == QS) st.qsTaker = w;
+  }
+  st.pts[w] += sum;
+  st.trickLen = 0;
+  st.leader = w;
+  st.turn = w;
+  st.tricksDone++;
+  return w;
+}
+
+static bool validPass(u64 h, u64 pm) {
+  if (popc(pm) != 3 || (pm & ~h)) return false;
+  if (!g_opts.passRestrict) return true;
+  for (int s = 0; s < 4; s++) {
+    u64 inS = h & suitMask(s), pS = pm & suitMask(s);
+    if (inS && pS == inS) {
+      if (s == 0 || s == 3) return false;
+      int th = (s == 2) ? rankOf(QS) : rankOf(TD);
+      for (u64 m = pS; m; m &= m - 1)
+        if (rankOf(lowestBit(m)) < th) return false;
+    }
+  }
+  return true;
+}
+
+// ---------- Rollout policy (fast heuristic) ----------
+static int policyMove(const State& st, int p) {
+  u64 L = legalMask(st, p);
+  if (popc(L) == 1) return lowestBit(L);
+  if ((rnd() & 15) == 0) return randomFromMask(L);
+
+  if (st.trickLen == 0) {
+    int best = -1, bestKey = 1 << 30;
+    for (u64 m = L; m; m &= m - 1) {
+      int c = lowestBit(m);
+      int key = rankOf(c) * 4 + (suitOf(c) == 3 ? 6 : 0) + ((bit(c) & LEEKHAS) ? 100 : 0) + rndInt(4);
+      if (key < bestKey) { bestKey = key; best = c; }
+    }
+    return best;
+  }
+
+  int led = suitOf(st.trick[0]);
+  int winIdx = trickWinIdx(st);
+  int win = st.trick[winIdx];
+  u64 follow = L & suitMask(led);
+  if (follow) {
+    u64 under = follow & belowMask(win);
+    if (under) return highestBit(under);
+    u64 nonLk = follow & ~LEEKHAS;
+    u64 pool = nonLk ? nonLk : follow;
+    return st.trickLen == 3 ? highestBit(pool) : lowestBit(pool);
+  }
+
+  u64 lk = L & LEEKHAS;
+  if (lk) return (lk & bit(QS)) ? QS : TD;
+  bool partnerWinning = g_opts.partnership && ((st.leader + winIdx) & 3) == ((p + 2) & 3);
+  if (!partnerWinning) {
+    u64 hearts = L & suitMask(3);
+    if (hearts) return highestBit(hearts);
+  }
+  int best = -1, bk = -(1 << 30);
+  for (u64 m = L; m; m &= m - 1) {
+    int c = lowestBit(m), s = suitOf(c), r = rankOf(c);
+    int k = r * 2 + ((s == 2 && r > rankOf(QS)) ? 20 : 0) + ((s == 1 && r > rankOf(TD)) ? 10 : 0);
+    if (partnerWinning && s == 3) k -= 100;
+    if (k > bk) { bk = k; best = c; }
+  }
+  return best;
+}
+
+static void rollout(State& st) {
+  while (st.tricksDone < 13) applyMove(st, policyMove(st, st.turn));
+}
+
+// Deal the cards `me` cannot see, consistent with everything public plus what `me` passed.
+static void sampleWorld(const State& real, int me, State& out) {
+  out = real;
+  u64 unknown = ALL & ~real.played & ~real.hand[me];
+  int need[4];
+  u64 base[4] = {0, 0, 0, 0};
+  for (int s = 0; s < 4; s++) need[s] = popc(real.hand[s]);
+  need[me] = 0;
+  base[me] = real.hand[me];
+  int right = (me + 1) & 3;
+  u64 fx = passedMask[me] & unknown;
+  if (fx) { base[right] |= fx; need[right] -= popc(fx); unknown &= ~fx; }
+
+  int cards[52], n = 0;
+  for (u64 m = unknown; m; m &= m - 1) cards[n++] = lowestBit(m);
+  int order[52], cnt[52];
+
+  for (int attempt = 0; attempt < 40; attempt++) {
+    bool useExcl = attempt < 30;
+    for (int i = n - 1; i > 0; i--) { int j = rndInt(i + 1); int t = cards[i]; cards[i] = cards[j]; cards[j] = t; }
+    for (int i = 0; i < n; i++) {
+      int k = 0;
+      for (int s = 0; s < 4; s++)
+        if (s != me && need[s] > 0 && !(useExcl && (real.excl[s] & bit(cards[i])))) k++;
+      cnt[i] = k; order[i] = i;
+    }
+    for (int i = 1; i < n; i++) {  // most constrained cards first
+      int x = order[i], j = i - 1;
+      while (j >= 0 && cnt[order[j]] > cnt[x]) { order[j + 1] = order[j]; j--; }
+      order[j + 1] = x;
+    }
+    int cap[4] = {need[0], need[1], need[2], need[3]};
+    u64 a[4] = {base[0], base[1], base[2], base[3]};
+    bool ok = true;
+    for (int i = 0; i < n && ok; i++) {
+      int c = cards[order[i]];
+      int tot = 0;
+      for (int s = 0; s < 4; s++)
+        if (s != me && cap[s] > 0 && !(useExcl && (real.excl[s] & bit(c)))) tot += cap[s];
+      if (tot == 0) { ok = false; break; }
+      int r = rndInt(tot);
+      for (int s = 0; s < 4; s++) {
+        if (s == me || cap[s] <= 0 || (useExcl && (real.excl[s] & bit(c)))) continue;
+        if (r < cap[s]) { a[s] |= bit(c); cap[s]--; break; }
+        r -= cap[s];
+      }
+    }
+    if (ok) { for (int s = 0; s < 4; s++) out.hand[s] = a[s]; rehash(out); return; }
+  }
+}
+
+// ---------- Perfect-information solver ----------
+// Alpha-beta over single card plays with a linear objective: sum of sCoef[s] * points taken by s.
+// Seats whose bit is set in sMax maximize it, the others minimize it.
+// Transposition table entries are stored at trick boundaries only.
+
+static float sCoef[4];
+static int sMax;
+static long long nodes, nodeLimit;
+static bool aborted;
+static int ddMode = -1;  // which review objective the table currently holds
+
+struct TTE { u64 key; float val; unsigned short gen; unsigned char flag; signed char best; };
+static const int TT_BITS = 19;
+static TTE TT[1 << TT_BITS];
+static unsigned short ttGen = 1, genCounter = 1;
+static unsigned short nextGen() { if (++genCounter == 0) genCounter = 1; return genCounter; }
+// Approximate search: look ahead a few tricks exactly, then estimate with a playout
+// that switches to an exact solve once few cards remain.
+static bool approxMode = false;
+static int approxRoot = 0, approxDepth = 2, leafExact = 12;
+static u64 leaderKey[4];
+static const float INF = 1e30f;
+enum { TT_EXACT = 1, TT_LOWER = 2, TT_UPPER = 3 };
+
+static void initZobrist() {
+  u64 x = 0x243F6A8885A308D3ull;
+  for (int s = 0; s < 4; s++)
+    for (int c = 0; c < 52; c++) {
+      x ^= x << 13; x ^= x >> 7; x ^= x << 17;
+      zob[s][c] = x * 0x2545F4914F6CDD1Dull;
+    }
+  for (int s = 0; s < 4; s++) { x ^= x << 13; x ^= x >> 7; x ^= x << 17; leaderKey[s] = x * 0x2545F4914F6CDD1Dull; }
+}
+
+
+static inline u64 hashPos(const State& st) { return st.hash ^ leaderKey[st.leader]; }
+
+static u64 trickMaskOf(const State& st) {
+  u64 m = 0;
+  for (int i = 0; i < st.trickLen; i++) m |= bit(st.trick[i]);
+  return m;
+}
+
+// Drop cards that are interchangeable with a lower card the player keeps:
+// same suit, same point value, no leekha, and every card between them is
+// already out of play (not in the current trick) or in the same hand.
+static u64 reduceEquivalent(const State& st, int p, u64 L) {
+  u64 transparent = (st.played & ~trickMaskOf(st)) | st.hand[p];
+  u64 res = 0;
+  for (int s = 0; s < 4; s++) {
+    u64 m = L & suitMask(s);
+    int prev = -1;
+    for (; m; m &= m - 1) {
+      int c = lowestBit(m);
+      if (prev >= 0 && !((bit(c) | bit(prev)) & LEEKHAS) && cardPts(c) == cardPts(prev)) {
+        u64 between = (bit(c) - 1) & ~((bit(prev) << 1) - 1);
+        if ((between & ~transparent) == 0) continue;
+      }
+      res |= bit(c);
+      prev = c;
+    }
+  }
+  return res;
+}
+
+static int orderMoves(const State& st, int p, u64 L, int* mv, int ttBest) {
+  int key[13], n = 0;
+  int led = st.trickLen ? suitOf(st.trick[0]) : -1;
+  int win = st.trickLen ? st.trick[trickWinIdx(st)] : -1;
+  for (u64 m = L; m; m &= m - 1) {
+    int c = lowestBit(m), r = rankOf(c), k;
+    if (led < 0) k = -r * 2 - ((bit(c) & LEEKHAS) ? 40 : 0) - (suitOf(c) == 3 ? 3 : 0);
+    else if (suitOf(c) == led) k = (rankOf(c) < rankOf(win)) ? 100 + r : -r;
+    else k = cardPts(c) * 10 + r;
+    if (c == ttBest) k = 1000;
+    mv[n] = c; key[n] = k; n++;
+  }
+  for (int i = 1; i < n; i++) {
+    int c = mv[i], k = key[i], j = i - 1;
+    while (j >= 0 && key[j] < k) { mv[j + 1] = mv[j]; key[j + 1] = key[j]; j--; }
+    mv[j + 1] = c; key[j + 1] = k;
+  }
+  return n;
+}
+
+static const u64 POINT_CARDS = LEEKHAS | (0x1FFFull << 39);
+static float coefLo, coefHi;  // smallest and largest seat coefficient of the current objective
+
+static void setCoefRange() {
+  coefLo = coefHi = sCoef[0];
+  for (int s = 1; s < 4; s++) { if (sCoef[s] < coefLo) coefLo = sCoef[s]; if (sCoef[s] > coefHi) coefHi = sCoef[s]; }
+}
+
+static int pointsLeft(const State& st) {
+  u64 inHands = (st.hand[0] | st.hand[1] | st.hand[2] | st.hand[3]) & POINT_CARDS;
+  int r = popc(inHands & suitMask(3)) + ((inHands & bit(QS)) ? 13 : 0) + ((inHands & bit(TD)) ? 10 : 0);
+  for (int i = 0; i < st.trickLen; i++) r += cardPts(st.trick[i]);
+  return r;
+}
+
+static float alphaBeta(const State& st, float alpha, float beta);
+static int cardsLeft(const State& st) {
+  return popc(st.hand[0]) + popc(st.hand[1]) + popc(st.hand[2]) + popc(st.hand[3]);
+}
+static float leafValue(const State& st) {
+  State sim = st;
+  while (sim.tricksDone < 13 && cardsLeft(sim) > leafExact) applyMove(sim, policyMove(sim, sim.turn));
+  float v = 0;
+  for (int s = 0; s < 4; s++) v += sCoef[s] * (float)(sim.pts[s] - st.pts[s]);
+  if (sim.tricksDone < 13) {
+    approxMode = false;
+    v += alphaBeta(sim, -INF, INF);
+    approxMode = true;
+  }
+  return v;
+}
+
+static float alphaBeta(const State& st, float alpha, float beta) {
+  if (st.tricksDone >= 13) return 0;
+  // Every remaining point goes to some seat, which bounds the value.
+  int R = pointsLeft(st);
+  if (R == 0) return 0;
+  float lo = coefLo * (float)R, hi = coefHi * (float)R;
+  if (hi <= alpha) return hi;
+  if (lo >= beta) return lo;
+  if (++nodes > nodeLimit) { aborted = true; return 0; }
+  if (approxMode && st.trickLen == 0 && st.tricksDone - approxRoot >= approxDepth && cardsLeft(st) > leafExact)
+    return leafValue(st);
+  TTE* e = 0;
+  u64 key = 0;
+  int ttBest = -1;
+  if (st.trickLen == 0) {
+    key = hashPos(st);
+    e = &TT[key & ((1u << TT_BITS) - 1)];
+    if (e->key == key && e->gen == ttGen) {
+      ttBest = e->best;
+      if (e->flag == TT_EXACT) return e->val;
+      if (e->flag == TT_LOWER && e->val > alpha) alpha = e->val;
+      else if (e->flag == TT_UPPER && e->val < beta) beta = e->val;
+      if (alpha >= beta) return e->val;
+    }
+  }
+  float a0 = alpha, b0 = beta;
+  int p = st.turn;
+  bool isMax = (sMax >> p) & 1;
+  u64 L = reduceEquivalent(st, p, legalMask(st, p));
+  int mv[13];
+  int n = orderMoves(st, p, L, mv, ttBest);
+  float best = isMax ? -INF : INF;
+  int bestCard = mv[0];
+  for (int i = 0; i < n; i++) {
+    State ch = st;
+    int w = applyMove(ch, mv[i]);
+    float gain = (w >= 0) ? sCoef[w] * (float)(ch.pts[w] - st.pts[w]) : 0.0f;
+    float v = gain + alphaBeta(ch, alpha - gain, beta - gain);
+    if (aborted) return 0;
+    if (isMax) {
+      if (v > best) { best = v; bestCard = mv[i]; }
+      if (best > alpha) alpha = best;
+    } else {
+      if (v < best) { best = v; bestCard = mv[i]; }
+      if (best < beta) beta = best;
+    }
+    if (alpha >= beta) break;
+  }
+  if (e) {
+    e->key = key; e->val = best; e->gen = ttGen; e->best = (signed char)bestCard;
+    e->flag = best <= a0 ? TT_UPPER : (best >= b0 ? TT_LOWER : TT_EXACT);
+  }
+  return best;
+}
+
+static int solveCards = 20;           // exact solve once this many cards remain
+static long long solveNodeLimit = 200000;
+
+// Value of a playout from `sim` (already past the root move), measured from base points.
+static float playoutValue(State& sim, const int* base, int threshold) {
+  while (sim.tricksDone < 13 && cardsLeft(sim) > threshold) applyMove(sim, policyMove(sim, sim.turn));
+  float v = 0;
+  if (sim.tricksDone < 13) {
+    nodes = 0; nodeLimit = solveNodeLimit; aborted = false;
+    State keep = sim;
+    float f = alphaBeta(sim, -INF, INF);
+    if (!aborted) {
+      for (int s = 0; s < 4; s++) v += sCoef[s] * (float)(sim.pts[s] - base[s]);
+      return v + f;
+    }
+    sim = keep;
+    rollout(sim);
+  }
+  for (int s = 0; s < 4; s++) v += sCoef[s] * (float)(sim.pts[s] - base[s]);
+  return v;
+}
+
+// ---------- Decision making ----------
+static inline float marginal(float x) { return 1.0f + (x > 72.0f ? 0.24f * (x - 72.0f) : 0.0f); }
+
+// Linearize the game objective around the current scores, from `me`’s point of view.
+static void setDecisionObjective(const State& st, int me) {
+  const Persona& P = personas[me];
+  int partner = (me + 2) & 3;
+  for (int s = 0; s < 4; s++) {
+    float d = marginal(totals[s] + (float)st.pts[s]);
+    if (s == me) sCoef[s] = -P.ws * d;
+    else if (g_opts.partnership && s == partner) sCoef[s] = -P.wp * d;
+    else sCoef[s] = P.wo * d * (g_opts.partnership ? 1.0f : 0.67f);
+  }
+  sMax = (1 << me) | (g_opts.partnership ? (1 << partner) : 0);
+  setCoefRange();
+  ddMode = -1;
+  ttGen = nextGen();
+}
+
+static float U[13][2048];
+static float tmp[2048];
+static int moveList[13];
+static float moveScore[13];
+
+static void qsortF(float* a, int lo, int hi) {
+  while (lo < hi) {
+    float p = a[(lo + hi) >> 1];
+    int i = lo, j = hi;
+    while (i <= j) {
+      while (a[i] < p) i++;
+      while (a[j] > p) j--;
+      if (i <= j) { float t = a[i]; a[i] = a[j]; a[j] = t; i++; j--; }
+    }
+    if (j - lo < hi - i) { qsortF(a, lo, j); lo = i; } else { qsortF(a, i, hi); hi = j; }
+  }
+}
+
+static float aggregate(float* row, int sims, float risk) {
+  float mean = 0;
+  for (int w = 0; w < sims; w++) mean += row[w];
+  mean /= (float)sims;
+  float ar = risk < 0 ? -risk : risk;
+  if (ar < 0.001f || sims < 4) return mean;
+  int tail = sims * 3 / 10; if (tail < 1) tail = 1;
+  for (int w = 0; w < sims; w++) tmp[w] = row[w];
+  qsortF(tmp, 0, sims - 1);
+  float t = 0;
+  if (risk < 0) for (int w = 0; w < tail; w++) t += tmp[w];
+  else for (int w = sims - tail; w < sims; w++) t += tmp[w];
+  t /= (float)tail;
+  return (1 - ar) * mean + ar * t;
+}
+
+static int evaluate(const State& st, int me, int sims) {
+  u64 L = legalMask(st, me);
+  int n = 0;
+  for (u64 m = L; m; m &= m - 1) moveList[n++] = lowestBit(m);
+  if (sims < 1) sims = 1;
+  if (sims > 2048) sims = 2048;
+  setDecisionObjective(st, me);
+  State world, sim;
+  for (int w = 0; w < sims; w++) {
+    sampleWorld(st, me, world);
+    for (int i = 0; i < n; i++) {
+      sim = world;
+      applyMove(sim, moveList[i]);
+      U[i][w] = playoutValue(sim, st.pts, solveCards);
+    }
+  }
+  for (int i = 0; i < n; i++) moveScore[i] = aggregate(U[i], sims, personas[me].risk);
+  return n;
+}
+
+// ---------- Passing ----------
+static float danger(int c, u64 h) {
+  int s = suitOf(c), r = rankOf(c);
+  int nS = popc(h & suitMask(s));
+  if (s == 2) {
+    if (c == QS) return nS <= 4 ? 100.f : 10.f;
+    if (r > rankOf(QS)) return (h & bit(QS)) ? (nS <= 4 ? 70.f : 25.f) : (nS <= 3 ? 60.f : 20.f);
+    return (float)r;
+  }
+  if (s == 1) {
+    if (c == TD) return nS <= 4 ? 85.f : 12.f;
+    if (r > rankOf(TD)) return 30.f + 2.f * r;
+    return (float)r;
+  }
+  if (s == 3) return r >= 8 ? 12.f + 2.f * r : 0.8f * r;
+  return r >= 9 ? 8.f + r : 0.5f * r;
+}
+
+// Best `k` valid passes by the heuristic, best first. Returns how many were found.
+static int topPasses(u64 h, u64* outP, float* outS, int k, bool jitter) {
+  int cs[13], n = 0;
+  for (u64 m = h; m; m &= m - 1) cs[n++] = lowestBit(m);
+  float d[13];
+  for (int i = 0; i < n; i++) d[i] = danger(cs[i], h) + (jitter ? rndF() * 2.f : 0.f);
+  int found = 0;
+  for (int i = 0; i < n; i++)
+    for (int j = i + 1; j < n; j++)
+      for (int l = j + 1; l < n; l++) {
+        u64 pm = bit(cs[i]) | bit(cs[j]) | bit(cs[l]);
+        if (!validPass(h, pm)) continue;
+        float sc = d[i] + d[j] + d[l];
+        u64 rest = h & ~pm;
+        for (int s = 0; s < 3; s++)
+          if ((h & suitMask(s)) && !(rest & suitMask(s))) sc += 18.f;
+        int pos;
+        if (found < k) pos = found++;
+        else if (sc > outS[k - 1]) pos = k - 1;
+        else continue;
+        while (pos > 0 && outS[pos - 1] < sc) { outS[pos] = outS[pos - 1]; outP[pos] = outP[pos - 1]; pos--; }
+        outS[pos] = sc; outP[pos] = pm;
+      }
+  return found;
+}
+
+static u64 heuristicPass(u64 h, bool jitter) {
+  u64 p; float s;
+  return topPasses(h, &p, &s, 1, jitter) ? p : 0;
+}
+
+static const int PASS_K = 8;
+static u64 passCand[PASS_K];
+static float passScore[PASS_K];
+static float passU[PASS_K][512];
+
+// Simulate candidate passes: deal the unseen cards, let the others pass by heuristic, play it out.
+static int simulatePasses(int seat, int sims) {
+  float hs[PASS_K];
+  int k = topPasses(G.hand[seat], passCand, hs, PASS_K, false);
+  if (sims > 512) sims = 512;
+  if (k <= 1 || sims < 1) { for (int i = 0; i < k; i++) passScore[i] = -(float)i; return k; }
+  State base = G;
+  for (int s = 0; s < 4; s++) base.pts[s] = 0;
+  setDecisionObjective(base, seat);
+  int zero[4] = {0, 0, 0, 0};
+  u64 unknown = ALL & ~G.hand[seat];
+  int cards[39], n = 0;
+  for (u64 m = unknown; m; m &= m - 1) cards[n++] = lowestBit(m);
+  for (int w = 0; w < sims; w++) {
+    for (int i = n - 1; i > 0; i--) { int j = rndInt(i + 1); int t = cards[i]; cards[i] = cards[j]; cards[j] = t; }
+    u64 H[4]; H[seat] = G.hand[seat];
+    int idx = 0;
+    for (int s = 0; s < 4; s++) {
+      if (s == seat) continue;
+      H[s] = 0;
+      for (int t = 0; t < 13; t++) H[s] |= bit(cards[idx++]);
+    }
+    u64 P[4];
+    for (int s = 0; s < 4; s++) if (s != seat) P[s] = heuristicPass(H[s], true);
+    for (int c = 0; c < k; c++) {
+      P[seat] = passCand[c];
+      State sim = base;
+      for (int s = 0; s < 4; s++) sim.hand[s] = (H[s] & ~P[s]) | P[(s + 3) & 3];
+      rehash(sim);
+      passU[c][w] = playoutValue(sim, zero, 12);
+    }
+  }
+  for (int c = 0; c < k; c++) passScore[c] = aggregate(passU[c], sims, personas[seat].risk);
+  return k;
+}
+
+// ---------- Hand record for review ----------
+static u64 dealt[4];
+static int dealLeader;
+static int history[52];
+static int histLen;
+
+// ---------- Exports ----------
+EXPORT(out_ptr) int out_ptr() { return (int)(unsigned long)OUT; }
+
+EXPORT(init) void init(u32 seed) {
+  rngS = 0x9E3779B97F4A7C15ull ^ ((u64)seed * 0xD1B54A32D192ED03ull);
+  if (!rngS) rngS = 1;
+  for (int i = 0; i < 8; i++) rnd();
+  for (int s = 0; s < 4; s++) personas[s] = {300, 0.f, 1.f, 1.f, 0.5f, 0.f};
+  initZobrist();
+}
+
+EXPORT(set_options) void set_options(int partnership, int passRestrict, int queenFirst, int avoidLeekha) {
+  g_opts = {partnership, passRestrict, queenFirst, avoidLeekha};
+}
+
+EXPORT(set_persona) void set_persona(int seat, int sims, float noise, float ws, float wp, float wo, float risk) {
+  personas[seat & 3] = {sims, noise, ws, wp, wo, risk};
+}
+
+EXPORT(set_solver) void set_solver(int cards, int nodeLimitK) {
+  solveCards = cards;
+  solveNodeLimit = (long long)nodeLimitK * 1000;
+}
+
+EXPORT(set_totals) void set_totals(float a, float b, float c, float d) {
+  totals[0] = a; totals[1] = b; totals[2] = c; totals[3] = d;
+}
+
+EXPORT(start_hand) void start_hand(int dealer) {
+  int deck[52];
+  for (int i = 0; i < 52; i++) deck[i] = i;
+  for (int i = 51; i > 0; i--) { int j = rndInt(i + 1); int t = deck[i]; deck[i] = deck[j]; deck[j] = t; }
+  for (int s = 0; s < 4; s++) { G.hand[s] = 0; G.excl[s] = 0; G.pts[s] = 0; passedMask[s] = 0; }
+  for (int i = 0; i < 52; i++) G.hand[i % 4] |= bit(deck[i]);
+  G.played = 0;
+  G.trickLen = 0;
+  G.tricksDone = 0;
+  G.qsTaker = -1;
+  G.leader = G.turn = (dealer + 1) & 3;
+  rehash(G);
+  histLen = 0;
+}
+
+EXPORT(hand_list) int hand_list(int seat) {
+  int n = 0;
+  for (u64 m = G.hand[seat & 3]; m; m &= m - 1) OUT[n++] = lowestBit(m);
+  return n;
+}
+
+static int packPass(u64 pm) {
+  int out = 0, i = 0;
+  for (u64 m = pm; m; m &= m - 1, i++) out |= lowestBit(m) << (8 * i);
+  return out;
+}
+
+static int unpackPass(int packed, u64* pm) {
+  *pm = bit(packed & 63) | bit((packed >> 8) & 63) | bit((packed >> 16) & 63);
+  return popc(*pm);
+}
+
+// Choose a pass for `seat`. Simulates when the persona has enough samples, else uses the heuristic.
+EXPORT(ai_pass) int ai_pass(int seat) {
+  seat &= 3;
+  int sims = personas[seat].sims / 4;
+  if (sims < 8 || (personas[seat].noise > 0 && rndF() < personas[seat].noise))
+    return packPass(heuristicPass(G.hand[seat], true));
+  int k = simulatePasses(seat, sims);
+  int best = 0;
+  for (int i = 1; i < k; i++) if (passScore[i] > passScore[best]) best = i;
+  return packPass(passCand[best]);
+}
+
+// Writes (packed pass, score*100) pairs for the candidate passes of `seat`. Returns the count.
+EXPORT(pass_analyze) int pass_analyze(int seat, int sims) {
+  int k = simulatePasses(seat & 3, sims);
+  for (int i = 0; i < k; i++) { OUT[2 * i] = packPass(passCand[i]); OUT[2 * i + 1] = (int)(passScore[i] * 100.0f); }
+  return k;
+}
+
+EXPORT(valid_pass) int valid_pass(int seat, int a, int b, int c) {
+  u64 pm = bit(a) | bit(b) | bit(c);
+  return validPass(G.hand[seat & 3], pm) ? 1 : 0;
+}
+
+// Each argument packs three cards (c1 | c2<<8 | c3<<16). Returns 1 on success.
+EXPORT(apply_passes) int apply_passes(int p0, int p1, int p2, int p3) {
+  int packs[4] = {p0, p1, p2, p3};
+  u64 pm[4];
+  for (int s = 0; s < 4; s++)
+    if (unpackPass(packs[s], &pm[s]) != 3 || !validPass(G.hand[s], pm[s])) return 0;
+  for (int s = 0; s < 4; s++) { G.hand[s] &= ~pm[s]; passedMask[s] = pm[s]; }
+  for (int s = 0; s < 4; s++) G.hand[(s + 1) & 3] |= pm[s];
+  rehash(G);
+  for (int s = 0; s < 4; s++) dealt[s] = G.hand[s];
+  dealLeader = G.leader;
+  histLen = 0;
+  return 1;
+}
+
+EXPORT(get_turn) int get_turn() { return G.turn; }
+EXPORT(get_trick_len) int get_trick_len() { return G.trickLen; }
+EXPORT(get_trick_card) int get_trick_card(int i) { return G.trick[i & 3]; }
+EXPORT(get_leader) int get_leader() { return G.leader; }
+EXPORT(get_tricks_done) int get_tricks_done() { return G.tricksDone; }
+EXPORT(get_hand_pts) int get_hand_pts(int s) { return G.pts[s & 3]; }
+EXPORT(get_qs_taker) int get_qs_taker() { return G.qsTaker; }
+EXPORT(last_trick_card) int last_trick_card(int i) { return lastTrick[i & 3]; }
+EXPORT(last_trick_leader) int last_trick_leader() { return lastLeader; }
+
+EXPORT(legal_list) int legal_list(int seat) {
+  int n = 0;
+  for (u64 m = legalMask(G, seat & 3); m; m &= m - 1) OUT[n++] = lowestBit(m);
+  return n;
+}
+
+// Returns -2 if illegal, -1 if the trick continues, else the seat that won the trick.
+EXPORT(play) int play(int card) {
+  if (card < 0 || card > 51 || G.tricksDone >= 13) return -2;
+  if (!(legalMask(G, G.turn) & bit(card))) return -2;
+  int ld = G.leader;
+  int r = applyMove(G, card);
+  if (histLen < 52) history[histLen++] = card;
+  if (r >= 0) {
+    for (int i = 0; i < 4; i++) lastTrick[i] = G.trick[i];
+    lastLeader = ld;
+  }
+  return r;
+}
+
+EXPORT(ai_move) int ai_move(int seat) {
+  seat &= 3;
+  u64 L = legalMask(G, seat);
+  if (popc(L) == 1) return lowestBit(L);
+  const Persona& P = personas[seat];
+  if (P.noise > 0 && rndF() < P.noise) return randomFromMask(L);
+  int n = evaluate(G, seat, P.sims);
+  int best = 0;
+  for (int i = 1; i < n; i++) if (moveScore[i] > moveScore[best]) best = i;
+  return moveList[best];
+}
+
+// Writes (card, score*100) pairs into OUT for every legal move of `seat`.
+EXPORT(analyze) int analyze(int seat, int sims) {
+  int n = evaluate(G, seat & 3, sims);
+  for (int i = 0; i < n; i++) {
+    OUT[2 * i] = moveList[i];
+    OUT[2 * i + 1] = (int)(moveScore[i] * 100.0f);
+  }
+  return n;
+}
+
+// ---------- Double dummy review ----------
+EXPORT(dealt_list) int dealt_list(int seat) {
+  int n = 0;
+  for (u64 m = dealt[seat & 3]; m; m &= m - 1) OUT[n++] = lowestBit(m);
+  return n;
+}
+EXPORT(deal_leader) int deal_leader() { return dealLeader; }
+EXPORT(history_len) int history_len() { return histLen; }
+EXPORT(history_card) int history_card(int i) { return history[i]; }
+
+
+static unsigned short ddGenExact, ddGenApprox;
+
+// Replays the first k cards of the hand, then evaluates every legal card for the player to move
+// with all hands visible. Partnership: points your team (seats 0 and 2) ends the hand with when
+// both teams play perfectly. Individual: your own points, with the other three against you.
+// Each card gets an exact solve within the node budget; if that runs out and approxDepth > 0,
+// an approximate value (exact look-ahead of approxDepth tricks, then playout plus endgame solve).
+// Writes triples (card, value*10, status) with status 0 exact, 1 approximate, 2 unknown.
+EXPORT(dd_analyze) int dd_analyze(int k, int solo, int nodeLimitK, int approxDepthArg) {
+  State st;
+  for (int s = 0; s < 4; s++) { st.hand[s] = dealt[s]; st.excl[s] = 0; st.pts[s] = 0; }
+  st.played = 0; st.trickLen = 0; st.tricksDone = 0; st.qsTaker = -1;
+  st.leader = st.turn = dealLeader;
+  rehash(st);
+  if (k > histLen) k = histLen;
+  for (int i = 0; i < k; i++) applyMove(st, history[i]);
+  if (st.tricksDone >= 13) return 0;
+
+  int mode = solo ? 1 : 0;
+  if (ddMode != mode) {
+    ddMode = mode;
+    if (solo) { sCoef[0] = 1; sCoef[1] = sCoef[2] = sCoef[3] = 0; sMax = 0xE; }
+    else { sCoef[0] = sCoef[2] = 1; sCoef[1] = sCoef[3] = 0; sMax = 0xA; }
+    setCoefRange();
+    ddGenExact = nextGen();
+    ddGenApprox = nextGen();
+  }
+  int basePts = solo ? st.pts[0] : st.pts[0] + st.pts[2];
+  u64 L = legalMask(st, st.turn);
+  u64 reps = reduceEquivalent(st, st.turn, L);
+  int n = 0;
+  int repVal[52], repStat[52];
+  for (u64 m = L; m; m &= m - 1) {
+    int c = lowestBit(m);
+    int rep = c;
+    if (!(reps & bit(c))) {
+      u64 lower = reps & suitMask(suitOf(c)) & (bit(c) - 1);
+      rep = highestBit(lower);
+    }
+    if (rep == c) {
+      State ch = st;
+      int w = applyMove(ch, c);
+      float gain = (w >= 0) ? sCoef[w] * (float)(ch.pts[w] - st.pts[w]) : 0.0f;
+      ttGen = ddGenExact;
+      nodes = 0; nodeLimit = (long long)nodeLimitK * 1000; aborted = false;
+      float f = alphaBeta(ch, -INF, INF);
+      int status = 0;
+      if (aborted && approxDepthArg > 0) {
+        ttGen = ddGenApprox;
+        approxMode = true; approxRoot = ch.tricksDone; approxDepth = approxDepthArg;
+        nodes = 0; aborted = false;
+        f = alphaBeta(ch, -INF, INF);
+        approxMode = false;
+        status = 1;
+      }
+      if (aborted) status = 2;
+      float v = (float)basePts + gain + f;
+      repVal[c] = (int)(v * 10.0f + (v >= 0 ? 0.5f : -0.5f));
+      repStat[c] = status;
+    } else {
+      repVal[c] = repVal[rep];
+      repStat[c] = repStat[rep];
+    }
+    OUT[3 * n] = c;
+    OUT[3 * n + 1] = repVal[c];
+    OUT[3 * n + 2] = repStat[c];
+    n++;
+  }
+  ttGen = ddGenExact;
+  return n;
+}
+
+// Call before the AI searches again after a review, so the review table is not reused.
+EXPORT(dd_done) void dd_done() { ddMode = -1; ttGen = nextGen(); }

@@ -1,0 +1,88 @@
+# Leekha
+
+Offline card game app for Leekha, the Lebanese Hearts variant, with computer players, a coach, and a double dummy hand review. Solo project by Ali (backend developer; C++, Java, TypeScript). Installable PWA served from GitHub Pages.
+
+- Repository: https://github.com/houma82/Leekha
+- Live site: https://houma82.github.io/Leekha/ (served under the `/Leekha/` path, so all URLs in the app are relative)
+
+## Repository layout
+
+- `src/leekha.cpp`: rules engine, AI, solver, review. Freestanding C++ (no libc, no allocation), compiled to WebAssembly.
+- `web/`: the deployable site. `index.html` (all UI, CSS and JS in one file), `leekha.wasm` (built from `src/`), `sw.js`, `manifest.webmanifest`, icons.
+- `scripts/build.sh`: builds `web/leekha.wasm`. `scripts/make_icons.py`: regenerates the icons.
+- `tests/`: Node tests that load `web/leekha.wasm` directly, plus a Playwright PWA test. They were written during prototyping, so expect to tidy them.
+
+Today GitHub Pages deploys the repository root of `main`, where the built files currently sit. The first task below moves deployment to a GitHub Action that publishes `web/`.
+
+## Game rules (as implemented)
+
+52 cards, 4 players, 13 each. Points: queen of spades 13, ten of diamonds 10 (these two are the "leekhas"), each heart 1. Total 36 per hand.
+
+Core rules:
+1. Play is counterclockwise. In code, seats 0 to 3 are in play order and seat s passes to seat s+1.
+2. Every hand, each player passes 3 cards to the player on their right. No hold hand.
+3. First dealer is random; afterwards whoever took the queen of spades deals. The player to the dealer's right leads, so the dealer plays last on the first trick. Any card may be led, including hearts on trick 1, and points may be played on trick 1.
+4. Forced leekha: a player holding a leekha must play it at the first opportunity where someone else would take it: (a) when they cannot follow the suit led, or (b) when following in the leekha's own suit and a higher card of that suit is already in the trick. Applies from trick 1.
+5. Scores are kept per player. When anyone reaches 101 or more, the hand is played out and the highest score loses. In partnership mode partners keep separate scores and the losing player's team loses.
+6. Ties at the top between opponents: the team with the higher combined score loses, otherwise a draw. Individual mode: a draw.
+7. Taking all 36 points has no special effect. No doubling.
+
+Optional rules (toggles in settings, all on by default):
+- Partnership (partners sit across, seats 0+2 vs 1+3) or individual.
+- Pass restriction: you may not pass the last of your cards in a suit unless every card passed from it is a leekha or higher (Q, K, A of spades; 10 to A of diamonds). So nobody can void hearts or clubs by passing.
+- Queen first: void in the suit led and holding both leekhas, you must play the queen of spades.
+- Avoid taking a leekha: if the trick already holds a leekha and you can follow suit under the currently winning card, you must play under it, even if your partner then takes it. Leekhas only, not hearts.
+
+## Card design (UI)
+
+An original numbered four-color deck. Keep it original: do not imitate the look of commercial card games.
+- Colors: clubs green, diamonds yellow, spades blue, hearts red (CSS classes `.s0` to `.s3`).
+- Ranks shown as numbers: 2 to 10, then 11, 12, 13 for J, Q, K, and 1 for the ace, which is the highest card.
+- Leekhas (blue 12, yellow 10): dashed inner border, a star under the corner number, and a black badge with the penalty ("★ 13", "★ 10").
+- Text refers to cards as "blue 12"; compact lists use colored number chips (`chip()` in index.html).
+
+## Engine (`src/leekha.cpp`)
+
+Card encoding: `c = suit*13 + rank`, suits 0 clubs, 1 diamonds, 2 spades, 3 hearts; rank 0 is the 2, rank 12 the ace. `QS = 36`, `TD = 21`. Hands are 52-bit masks in `u64`.
+
+Key parts:
+- `legalMask`, `applyMove`, `validPass`: the rules. `inferPlay` records public inferences per seat in `excl[]` (voids, and cards a forced rule proves a player does not hold).
+- AI decisions (`evaluate`): determinization. For each sampled world (`sampleWorld`, consistent with `excl` and the cards this seat passed) and each legal card, play out the rest and score it. The objective is linear in each seat's points, with weights from the persona and a marginal cost that rises past 72 points (`setDecisionObjective`). Personas: `sims`, `noise`, `ws` (own points), `wp` (partner), `wo` (opponents), `risk` (blends the mean with the worst or best 30% of samples).
+- Playouts: `policyMove` heuristic until `solveCards` cards remain, then the exact solver. The page calls `set_solver(0, 200)`, meaning pure heuristic playouts. The engine's own default is 20, which makes tests slow; set it to 0 in tests too, or change the default.
+- Exact solver (`alphaBeta`): alpha-beta over single plays, transposition table at trick boundaries (Zobrist hash kept incrementally in `State.hash`), equivalent-card pruning (`reduceEquivalent`), and a bound from remaining points. An approximate mode looks `approxDepth` tricks ahead, then estimates with a playout that switches to an exact solve at 12 cards.
+- Passing: heuristic danger scores (`topPasses`), or simulation of the 8 best candidates (`simulatePasses`) when the persona has enough `sims`. The page only lets Hard bots simulate.
+- Review: the deal after passing and every play are recorded. `dd_analyze(k, solo, nodeLimitK, approxDepth)` replays to position k and returns (card, value*10, status) triples, status 0 exact, 1 approximate, 2 unknown. The value is your team's final points (partnership) or your own (individual) with all hands visible.
+- Exports (all `extern "C"`, results in the static `OUT` buffer at `out_ptr()`): init, set_options, set_persona, set_solver, set_totals, start_hand, hand_list, ai_pass, pass_analyze, valid_pass, apply_passes, get_turn, get_trick_len, get_trick_card, get_leader, get_tricks_done, get_hand_pts, get_qs_taker, last_trick_card, last_trick_leader, legal_list, play, ai_move, analyze, dealt_list, deal_leader, history_len, history_card, dd_analyze, dd_done.
+
+Build: `CLANG=clang-17 sh scripts/build.sh` (any clang with the wasm32 target plus lld works). The module has no imports. `build.sh` reproduces the shipped `web/leekha.wasm` byte for byte.
+
+## Page (`web/index.html`)
+
+Single file. The engine runs on the main thread (moving it to a Web Worker is a planned task).
+- Seats: 0 You (bottom), 1 Rami (right), 2 Nada (across, partner), 3 Ziad (left).
+- Difficulty: Easy 40 samples with 22% random moves, Normal 300 and 3%, Hard 1500 and 0. Styles: Steady, Careful, Gambler, Team player, Lone wolf (`STYLES`).
+- Coach: "Show best play" ranks your legal cards (or simulates passes during passing and preselects the best); "Flag my mistakes" warns when your card was at least 1.5 points worse than the best.
+- Hand review dialog: step through the hand with all hands visible, double dummy values per card, and a "Find my costly plays" scan.
+- Layout: desktop two columns; phone portrait fits the table and hand on one screen (media query at 600px).
+- Settings persist in localStorage under `leekha-settings`.
+
+## PWA
+
+- `sw.js` is cache-first over a fixed file list. Bump `VERSION` on every release, or installed copies keep the old files. A waiting worker triggers the "A new version of Leekha is ready" banner; tapping Update activates it and reloads.
+- iPhone shows a one-time "Add to Home Screen" hint. Android has no custom install button yet (planned).
+- No external requests: system fonts only.
+
+## Findings from prototyping
+
+- The rules engine matched an independent JavaScript implementation across 300 hands and all rule combinations. The solver matched brute-force minimax on 340 endgame positions.
+- Strength: Normal bots take about 10 points per hand against 26 for a heuristic-only player; Hard beat Easy 13 to 23 points per hand.
+- No measurable gain from the exact solver in playouts (+0.9 ± 1.0 points per hand, slightly worse) or from simulated passing (-0.3 ± 1.0), in duplicate matches over 120 deals. Likely causes: perfect-information bias in the solver and paranoid opponent modeling. Better playout heuristics and a larger test harness come before more search.
+- Exact double dummy solves are feasible for roughly the last 8 to 10 tricks; earlier positions use the approximate mode (1 to 3 seconds per position).
+
+## Roadmap
+
+Now:
+1. Project setup: GitHub Action that builds the engine and deploys `web/` to Pages (switch the Pages source from the branch to GitHub Actions), with `VERSION` in `sw.js` stamped automatically per build. Move the built files out of the repository root once the Action deploys.
+2. Play experience: tap to raise a card and tap again to play; animations for cards moving to the trick and the trick sweeping to the winner; undo and replay hand; the engine in a Web Worker so the UI never freezes; an Android install button via `beforeinstallprompt`, plus manifest screenshots.
+
+Later: a proper tournament harness and better playout heuristics for bot strength, an Arabic right-to-left interface, the games 400 and Tarneeb, statistics, multiplayer.
