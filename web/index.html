@@ -181,6 +181,9 @@ legend { font-weight: 600; padding: 0 4px; }
 select { font: inherit; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
 .dlg-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .dlg-actions.wrap { flex-wrap: wrap; }
+#handTable td:not(:first-child) { text-align: right; padding-left: 16px; white-space: nowrap; }
+.scores td.best { color: var(--muted); }
+.hand-note { font-size: 12.5px; color: var(--muted); margin: 8px 0 0; max-width: 46ch; }
 .result { font-size: 16px; margin: 4px 0 10px; }
 .fatal { padding: 24px; text-align: center; color: var(--warn); }
 #dlgReview { max-width: min(820px, 96vw); width: 820px; }
@@ -377,6 +380,7 @@ button, .card { touch-action: manipulation; }
   <h3 id="handTitle">Hand over</h3>
   <div class="result" id="handResult"></div>
   <table class="scores" id="handTable"></table>
+  <p class="hand-note" id="handNote"></p>
   <div class="dlg-actions wrap">
     <button class="btn" id="btnHandUndo">Undo last card</button>
     <button class="btn" id="btnHandReplay">Replay hand</button>
@@ -507,6 +511,7 @@ async function newGame() {
 
 async function startHand() {
   S.busy = true;
+  await stopBestLine();
   S.handNo++;
   await call('set_totals', ...S.totals);
   await call('start_hand', S.dealer);
@@ -673,6 +678,7 @@ function undoPoint(phase, slot) {
   };
 }
 async function restorePoint(p) {
+  await stopBestLine();
   await call('load_state', p.slot);
   Object.assign(S, {
     phase: p.phase, totals: p.totals.slice(), lastHand: p.lastHand.slice(), dealer: p.dealer, handNo: p.handNo,
@@ -804,10 +810,41 @@ function endHand() {
   render('');
   $('handTitle').textContent = S.gameOver ? 'Game over' : `Hand ${S.handNo} done`;
   $('handResult').textContent = S.gameOver ? S.gameOver.text : `${NAMES[S.dealer]} took the queen of spades and deals next.`;
-  $('handTable').innerHTML = '<tr><td></td><td>Hand</td><td>Total</td></tr>' + [0, 1, 2, 3].map(s =>
-    `<tr class="${S.gameOver && S.gameOver.losers.includes(s) ? 'lose' : ''}"><td>${NAMES[s]}${team() ? (s % 2 ? '' : ' (your team)') : ''}</td><td>+${pts[s]}</td><td>${S.totals[s]}</td></tr>`).join('');
+  S.bestLine = null;
+  renderHandTable();
   $('btnNext').textContent = S.gameOver ? 'New game' : 'Next hand';
   $('dlgHand').showModal();
+  computeBestLine();
+}
+
+// ---------- Best play column ----------
+// Each player's points if all four had played perfectly with every card visible, from the deal
+// after passing. Computed one card at a time, so a new hand, undo or replay can stop it.
+let lineToken = 0;
+function renderHandTable() {
+  const b = S.bestLine;
+  const best = s => (b ? `${b.approx ? '≈' : ''}+${b.pts[s]}` : '…');
+  $('handTable').innerHTML = '<tr><td></td><td>Hand</td><td title="Points with perfect play by all four, all cards visible">Best play</td><td>Total</td></tr>' + [0, 1, 2, 3].map(s =>
+    `<tr class="${S.gameOver && S.gameOver.losers.includes(s) ? 'lose' : ''}"><td>${NAMES[s]}${team() ? (s % 2 ? '' : ' (your team)') : ''}</td><td>+${S.lastHand[s]}</td><td class="best">${best(s)}</td><td>${S.totals[s]}</td></tr>`).join('');
+  $('handNote').textContent = (b ? '' : 'Working out best play… ') +
+    (team() ? 'Best play: points each player takes if all four play perfectly with every card visible, from the deal after passing.'
+      : 'Best play: points if you play perfectly and the other three play to give you points, with every card visible, from the deal after passing.') +
+    (b && b.approx ? ' ≈ marks an estimate: the opening tricks are too long to solve exactly.' : '');
+}
+async function computeBestLine() {
+  const token = ++lineToken;
+  await call('dd_line_start', team() ? 0 : 1, 0);
+  let step;
+  do {
+    step = await eng('dd_line_step', 1500, 1); // r: cards left, list: four seats' points and an estimate flag
+    if (token !== lineToken) return;
+  } while (step.r > 0);
+  S.bestLine = { pts: step.list.slice(0, 4), approx: step.list[4] === 1 };
+  if ($('dlgHand').open) renderHandTable();
+}
+async function stopBestLine() {
+  lineToken++;
+  await call('dd_done'); // the line used the solver's table; clear it before the bots search again
 }
 
 // ---------- Hand review (double dummy) ----------
@@ -836,6 +873,7 @@ function closeReview() {
   R.token++;
   $('dlgReview').close();
   call('dd_done');
+  renderHandTable();
   $('dlgHand').showModal();
 }
 

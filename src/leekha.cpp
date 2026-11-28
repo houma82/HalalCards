@@ -795,16 +795,9 @@ static unsigned short ddGenExact, ddGenApprox;
 // Each card gets an exact solve within the node budget; if that runs out and approxDepth > 0,
 // an approximate value (exact look-ahead of approxDepth tricks, then playout plus endgame solve).
 // Writes triples (card, value*10, status) with status 0 exact, 1 approximate, 2 unknown.
-EXPORT(dd_analyze) int dd_analyze(int k, int solo, int nodeLimitK, int approxDepthArg) {
-  State st;
-  for (int s = 0; s < 4; s++) { st.hand[s] = dealt[s]; st.excl[s] = 0; st.pts[s] = 0; }
-  st.played = 0; st.trickLen = 0; st.tricksDone = 0; st.qsTaker = -1;
-  st.leader = st.turn = dealLeader;
-  rehash(st);
-  if (k > histLen) k = histLen;
-  for (int i = 0; i < k; i++) applyMove(st, history[i]);
-  if (st.tricksDone >= 13) return 0;
-
+// Values every legal card of the player to move in st with all hands visible, with the objective
+// described at dd_analyze. Writes the cards, values (x10) and statuses; returns how many.
+static int ddScore(const State& st, int solo, int nodeLimitK, int approxDepthArg, int* cards, int* vals, int* stats) {
   int mode = solo ? 1 : 0;
   if (ddMode != mode) {
     ddMode = mode;
@@ -850,13 +843,66 @@ EXPORT(dd_analyze) int dd_analyze(int k, int solo, int nodeLimitK, int approxDep
       repVal[c] = repVal[rep];
       repStat[c] = repStat[rep];
     }
-    OUT[3 * n] = c;
-    OUT[3 * n + 1] = repVal[c];
-    OUT[3 * n + 2] = repStat[c];
+    cards[n] = c; vals[n] = repVal[c]; stats[n] = repStat[c];
     n++;
   }
   ttGen = ddGenExact;
   return n;
+}
+
+static void dealtState(State& st) {
+  for (int s = 0; s < 4; s++) { st.hand[s] = dealt[s]; st.excl[s] = 0; st.pts[s] = 0; }
+  st.played = 0; st.trickLen = 0; st.tricksDone = 0; st.qsTaker = -1;
+  st.leader = st.turn = dealLeader;
+  rehash(st);
+}
+
+EXPORT(dd_analyze) int dd_analyze(int k, int solo, int nodeLimitK, int approxDepthArg) {
+  State st;
+  dealtState(st);
+  if (k > histLen) k = histLen;
+  for (int i = 0; i < k; i++) applyMove(st, history[i]);
+  if (st.tricksDone >= 13) return 0;
+  int cards[13], vals[13], stats[13];
+  int n = ddScore(st, solo, nodeLimitK, approxDepthArg, cards, vals, stats);
+  for (int i = 0; i < n; i++) { OUT[3 * i] = cards[i]; OUT[3 * i + 1] = vals[i]; OUT[3 * i + 2] = stats[i]; }
+  return n;
+}
+
+// Perfect-play line for the deal after passing: every player plays the best card with all hands
+// visible, under the dd_analyze objective. Computed one card per call so a caller can stop early.
+static State lineSt;
+static int lineSolo;
+static bool lineApprox;
+
+// Starts after the first k cards of the recorded hand (the page uses 0: the deal after passing).
+EXPORT(dd_line_start) void dd_line_start(int solo, int k) {
+  dealtState(lineSt);
+  if (k > histLen) k = histLen;
+  for (int i = 0; i < k; i++) applyMove(lineSt, history[i]);
+  lineSolo = solo ? 1 : 0;
+  lineApprox = false;
+}
+
+// Plays one card of the line. Returns the cards left; OUT[0..3] holds each seat's points so far
+// and OUT[4] is 1 if any card so far was chosen on estimated values.
+EXPORT(dd_line_step) int dd_line_step(int nodeLimitK, int approxDepthArg) {
+  if (lineSt.tricksDone < 13) {
+    int cards[13], vals[13], stats[13];
+    int n = ddScore(lineSt, lineSolo, nodeLimitK, approxDepthArg, cards, vals, stats);
+    bool mini = lineSolo ? lineSt.turn == 0 : (lineSt.turn & 1) == 0;
+    int best = -1;
+    for (int i = 0; i < n; i++) {
+      if (stats[i] == 2) continue;
+      if (best < 0 || (mini ? vals[i] < vals[best] : vals[i] > vals[best])) best = i;
+    }
+    if (best < 0) best = 0;
+    if (stats[best] != 0) lineApprox = true;
+    applyMove(lineSt, cards[best]);
+  }
+  for (int s = 0; s < 4; s++) OUT[s] = lineSt.pts[s];
+  OUT[4] = lineApprox ? 1 : 0;
+  return cardsLeft(lineSt);
 }
 
 // Call before the AI searches again after a review, so the review table is not reused.

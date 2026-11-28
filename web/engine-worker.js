@@ -9,6 +9,8 @@ const ready = fetch('leekha.wasm')
 const out = n => Array.from(new Int32Array(W.memory.buffer, W.out_ptr(), 128).slice(0, n));
 // How many ints each list-writing export leaves in OUT per returned item.
 const WIDTH = { hand_list: 1, legal_list: 1, dealt_list: 1, analyze: 2, pass_analyze: 2, dd_analyze: 3 };
+// Exports that always leave a fixed number of ints in OUT, whatever they return.
+const FIXED = { dd_line_step: 5 };
 
 function view() {
   const turn = W.get_turn(), tricksDone = W.get_tricks_done();
@@ -34,7 +36,7 @@ self.onmessage = async e => {
     await ready;
     if (typeof W[fn] !== 'function') throw new Error(`unknown engine call ${fn}`);
     const r = W[fn](...args);
-    const list = WIDTH[fn] ? out(r * WIDTH[fn]) : null;
+    const list = WIDTH[fn] ? out(r * WIDTH[fn]) : FIXED[fn] ? out(FIXED[fn]) : null;
     self.postMessage({ id, r, list, view: view() });
   } catch (err) {
     self.postMessage({ id, error: String(err && err.message || err) });
