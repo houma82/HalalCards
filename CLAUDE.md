@@ -8,11 +8,11 @@ Offline card game app for Leekha, the Lebanese Hearts variant, with computer pla
 ## Repository layout
 
 - `src/leekha.cpp`: rules engine, AI, solver, review. Freestanding C++ (no libc, no allocation), compiled to WebAssembly.
-- `web/`: the deployable site. `index.html` (all UI, CSS and JS in one file), `leekha.wasm` (built from `src/`), `sw.js`, `manifest.webmanifest`, icons.
+- `web/`: the deployable site. `index.html` (all UI, CSS and JS in one file), `leekha.wasm` (built from `src/`, not committed), `sw.js`, `manifest.webmanifest`, icons.
 - `scripts/build.sh`: builds `web/leekha.wasm`. `scripts/make_icons.py`: regenerates the icons.
 - `tests/`: Node tests that load `web/leekha.wasm` directly, plus a Playwright PWA test. They were written during prototyping, so expect to tidy them.
 
-Today GitHub Pages deploys the repository root of `main`, where the built files currently sit. The first task below moves deployment to a GitHub Action that publishes `web/`.
+`.github/workflows/deploy.yml` runs on every push to `main`: it builds the engine with clang 17, runs the engine tests, stamps `VERSION` in `sw.js`, and deploys `web/` to GitHub Pages.
 
 ## Game rules (as implemented)
 
@@ -54,7 +54,9 @@ Key parts:
 - Review: the deal after passing and every play are recorded. `dd_analyze(k, solo, nodeLimitK, approxDepth)` replays to position k and returns (card, value*10, status) triples, status 0 exact, 1 approximate, 2 unknown. The value is your team's final points (partnership) or your own (individual) with all hands visible.
 - Exports (all `extern "C"`, results in the static `OUT` buffer at `out_ptr()`): init, set_options, set_persona, set_solver, set_totals, start_hand, hand_list, ai_pass, pass_analyze, valid_pass, apply_passes, get_turn, get_trick_len, get_trick_card, get_leader, get_tricks_done, get_hand_pts, get_qs_taker, last_trick_card, last_trick_leader, legal_list, play, ai_move, analyze, dealt_list, deal_leader, history_len, history_card, dd_analyze, dd_done.
 
-Build: `CLANG=clang-17 sh scripts/build.sh` (any clang with the wasm32 target plus lld works). The module has no imports. `build.sh` reproduces the shipped `web/leekha.wasm` byte for byte.
+Build: `sh scripts/build.sh` (any clang with the wasm32 target plus lld works; on macOS, Apple clang with Homebrew's `lld`). Run it after cloning: the tests and local preview need `web/leekha.wasm`. The module has no imports. CI uses clang 17; other versions produce different bytes with the same behavior.
+
+Tests: `node tests/rules_crosscheck.js` and `node tests/solver_vs_bruteforce.js` (seconds each, non-zero exit on failure).
 
 ## Page (`web/index.html`)
 
@@ -68,7 +70,7 @@ Single file. The engine runs on the main thread (moving it to a Web Worker is a 
 
 ## PWA
 
-- `sw.js` is cache-first over a fixed file list. Bump `VERSION` on every release, or installed copies keep the old files. A waiting worker triggers the "A new version of Leekha is ready" banner; tapping Update activates it and reloads.
+- `sw.js` is cache-first over a fixed file list. The repository copy says `leekha-dev`; the deploy workflow replaces it with `leekha-<commit>-<run>` so every deploy reaches installed copies. A waiting worker triggers the "A new version of Leekha is ready" banner; tapping Update activates it and reloads.
 - iPhone shows a one-time "Add to Home Screen" hint. Android has no custom install button yet (planned).
 - No external requests: system fonts only.
 
