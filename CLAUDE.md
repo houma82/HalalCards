@@ -2,8 +2,8 @@
 
 Offline card game app for Leekha, the Lebanese Hearts variant, with computer players, a coach, and a double dummy hand review. Solo project by Ali (backend developer; C++, Java, TypeScript). Installable PWA served from GitHub Pages.
 
-- Repository: https://github.com/houma82/Leekha
-- Live site: https://houma82.github.io/Leekha/ (served under the `/Leekha/` path, so all URLs in the app are relative)
+- Repository: https://github.com/houma82/HalalCards
+- Live site: https://houma82.github.io/HalalCards/ (served under the `/HalalCards/` path, so all URLs in the app are relative)
 
 ## Repository layout
 

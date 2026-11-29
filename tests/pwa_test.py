@@ -1,10 +1,10 @@
 # Browser test of the PWA: service worker, offline start, update banner.
 # Setup: mkdir -p /tmp/site && cp -r web /tmp/site/Leekha && (cd /tmp/site && python3 -m http.server 8765 &)
-# Needs: pip playwright + chromium. It rewrites VERSION in /tmp/site/Leekha/sw.js and restores it afterwards.
+# Needs: pip playwright + chromium. It rewrites VERSION in /tmp/site/HalalCards/sw.js and restores it afterwards.
 import asyncio, re
 from playwright.async_api import async_playwright
-URL='http://localhost:8765/Leekha/'
-SW='/tmp/site/Leekha/sw.js'
+URL='http://localhost:8765/HalalCards/'
+SW='/tmp/site/HalalCards/sw.js'
 ORIG=open(SW).read()
 def set_version(v): open(SW,'w').write(re.sub(r"const VERSION = '[^']*'", f"const VERSION = '{v}'", ORIG))
 async def main():
