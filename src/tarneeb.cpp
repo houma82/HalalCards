@@ -23,7 +23,7 @@ static int nthBit(u64 m, int k) { while (k--) m &= m - 1; return lowestBit(m); }
 static int OUT[256];
 
 struct State {
-  u64 hand[4], voids[4], played;
+  u64 hand[4], voids[4], played, playedBy[4];
   int trick[4], trickLen, leader, turn, tricksDone, tricks[2], trump;
 };
 
@@ -49,6 +49,7 @@ static int applyMove(State& st, int c) {
   if (st.trickLen && suitOf(c) != suitOf(st.trick[0])) st.voids[p] |= suitMask(suitOf(st.trick[0]));
   st.hand[p] &= ~bit(c);
   st.played |= bit(c);
+  st.playedBy[p] |= bit(c);
   st.trick[st.trickLen++] = c;
   if (st.trickLen < 4) { st.turn = (p + 1) & 3; return -1; }
   int w = (st.leader + trickWinIdx(st)) & 3;
@@ -65,6 +66,8 @@ static int phase; // 0 bidding, 1 choosing trumps, 2 playing, 3 hand over, 4 thr
 static int optScoring = 0, optKaboot = 1, optSuitLimit = 1;
 static int bidTurn, highBid, highBidder, highSuit, bidOf[4], bidSuit[4];
 static int lastTrick[4], lastLeader;
+static int bidLog[40][3], bidLogN; // seat, bid (0 a pass), lowest legal bid at that moment
+static int totals[2], target = 41;  // game scores before this hand, for score-aware bidding
 
 static bool legalBid(int seat, int b, int s) {
   if (b < 7 || b > 13 || b <= highBid) return false;
@@ -88,9 +91,9 @@ static int scoreHand(const int tricks[2], int bidder, int bid, int d[2]) {
 }
 
 // ---------- Computer players ----------
-struct Persona { int sims; float noise; };
+struct Persona { int sims; float noise; int mode; }; // mode: bit 1 reads bids, bit 2 bids by expected game value
 static Persona personas[4];
-static void initPersonas() { for (int s = 0; s < 4; s++) personas[s] = {60, 0.05f}; }
+static void initPersonas() { for (int s = 0; s < 4; s++) personas[s] = {60, 0.05f, 0}; }
 
 // Cards in m ordered by rank: lowest and highest.
 static int lowestRank(u64 m) { int b = -1; for (; m; m &= m - 1) { int c = lowestBit(m); if (b < 0 || rankOf(c) < rankOf(b)) b = c; } return b; }
@@ -178,7 +181,10 @@ static void sampleWorld(const State& real, int me, State& out) {
 static float U[13];
 static int moveList[13];
 
-EXPORT(set_persona) void set_persona(int seat, int sims, float noise) { personas[seat & 3] = {sims < 1 ? 1 : sims, noise}; }
+EXPORT(set_persona) void set_persona(int seat, int sims, float noise) { personas[seat & 3].sims = sims < 1 ? 1 : sims; personas[seat & 3].noise = noise; }
+EXPORT(set_bidding) void set_bidding(int seat, int mode) { personas[seat & 3].mode = mode & 3; }
+EXPORT(set_totals) void set_totals(int a, int b) { totals[0] = a; totals[1] = b; }
+EXPORT(set_target) void set_target(int p) { target = p > 0 ? p : 41; }
 
 EXPORT(ai_move) int ai_move(int seat) {
   seat &= 3;
@@ -261,19 +267,35 @@ EXPORT(set_options) void set_options(int scoring, int kabootWins, int suitLimit)
   optScoring = scoring ? 1 : 0; optKaboot = kabootWins ? 1 : 0; optSuitLimit = suitLimit ? 1 : 0;
 }
 
-EXPORT(start_hand) void start_hand(int dealer) {
-  int deck[52];
-  for (int i = 0; i < 52; i++) deck[i] = i;
-  for (int i = 51; i > 0; i--) { int j = rndInt(i + 1); int t = deck[i]; deck[i] = deck[j]; deck[j] = t; }
-  for (int s = 0; s < 4; s++) { G.hand[s] = 0; G.voids[s] = 0; bidOf[s] = 0; bidSuit[s] = -1; }
-  for (int i = 0; i < 52; i++) G.hand[i % 4] |= bit(deck[i]);
+static void resetHand(int dealer) {
+  for (int s = 0; s < 4; s++) { G.voids[s] = 0; G.playedBy[s] = 0; bidOf[s] = 0; bidSuit[s] = -1; }
   G.played = 0; G.trickLen = 0; G.tricksDone = 0; G.tricks[0] = G.tricks[1] = 0; G.trump = -1;
   G.leader = G.turn = (dealer + 1) & 3;
   phase = 0;
   bidTurn = (dealer + 1) & 3;
   highBid = 0; highBidder = -1; highSuit = -1;
+  bidLogN = 0;
   lastLeader = -1;
   for (int i = 0; i < 4; i++) lastTrick[i] = -1;
+}
+
+EXPORT(start_hand) void start_hand(int dealer) {
+  int deck[52];
+  for (int i = 0; i < 52; i++) deck[i] = i;
+  for (int i = 51; i > 0; i--) { int j = rndInt(i + 1); int t = deck[i]; deck[i] = deck[j]; deck[j] = t; }
+  for (int s = 0; s < 4; s++) G.hand[s] = 0;
+  for (int i = 0; i < 52; i++) G.hand[i % 4] |= bit(deck[i]);
+  resetHand(dealer);
+}
+
+// Test helper: OUT[c] is the seat that holds card c.
+EXPORT(load_deal) int load_deal(int dealer) {
+  u64 h[4] = {0, 0, 0, 0};
+  for (int c = 0; c < 52; c++) { if (OUT[c] < 0 || OUT[c] > 3) return 0; h[OUT[c]] |= bit(c); }
+  for (int s = 0; s < 4; s++) if (popc(h[s]) != 13) return 0;
+  for (int s = 0; s < 4; s++) G.hand[s] = h[s];
+  resetHand(dealer);
+  return 1;
 }
 
 EXPORT(get_phase) int get_phase() { return phase; }
@@ -290,12 +312,14 @@ EXPORT(legal_bids) int legal_bids(int seat) {
 
 EXPORT(make_bid) int make_bid(int seat, int b, int s) {
   if (phase != 0 || seat != bidTurn) return 0;
+  int minAt = highBid + 1 < 7 ? 7 : highBid + 1;
   if (b == 0) bidOf[seat] = -1;
   else {
     if (!legalBid(seat, b, optSuitLimit ? s : 0)) return 0;
     highBid = b; highBidder = seat; highSuit = optSuitLimit ? s : -1;
     bidOf[seat] = b; bidSuit[seat] = highSuit;
   }
+  if (bidLogN < 40) { bidLog[bidLogN][0] = seat; bidLog[bidLogN][1] = b; bidLog[bidLogN][2] = minAt; bidLogN++; }
   int next = -1;
   for (int i = 1; i <= 4 && next < 0; i++) {
     int q = (seat + i) & 3;
@@ -313,6 +337,11 @@ EXPORT(set_trump) int set_trump(int s) {
   G.trump = s;
   startPlay();
   return 1;
+}
+
+EXPORT(bid_log) int bid_log() {
+  for (int i = 0; i < bidLogN; i++) for (int k = 0; k < 3; k++) OUT[3 * i + k] = bidLog[i][k];
+  return bidLogN;
 }
 
 EXPORT(contract_info) int contract_info() {
@@ -364,6 +393,7 @@ EXPORT(hand_list) int hand_list(int seat) {
 struct Snapshot {
   State g; u64 rng;
   int phase, bidTurn, highBid, highBidder, highSuit, bidOf[4], bidSuit[4], lastTrick[4], lastLeader;
+  int bidLog[40][3], bidLogN;
 };
 static Snapshot snaps[32];
 static bool snapUsed[32];
@@ -374,6 +404,8 @@ EXPORT(save_state) int save_state(int slot) {
   s.g = G; s.rng = rngS; s.phase = phase; s.bidTurn = bidTurn; s.highBid = highBid; s.highBidder = highBidder; s.highSuit = highSuit;
   for (int i = 0; i < 4; i++) { s.bidOf[i] = bidOf[i]; s.bidSuit[i] = bidSuit[i]; s.lastTrick[i] = lastTrick[i]; }
   s.lastLeader = lastLeader;
+  for (int i = 0; i < 40; i++) for (int k = 0; k < 3; k++) s.bidLog[i][k] = bidLog[i][k];
+  s.bidLogN = bidLogN;
   snapUsed[slot] = true;
   return 1;
 }
@@ -384,5 +416,7 @@ EXPORT(load_state) int load_state(int slot) {
   G = s.g; rngS = s.rng; phase = s.phase; bidTurn = s.bidTurn; highBid = s.highBid; highBidder = s.highBidder; highSuit = s.highSuit;
   for (int i = 0; i < 4; i++) { bidOf[i] = s.bidOf[i]; bidSuit[i] = s.bidSuit[i]; lastTrick[i] = s.lastTrick[i]; }
   lastLeader = s.lastLeader;
+  for (int i = 0; i < 40; i++) for (int k = 0; k < 3; k++) bidLog[i][k] = s.bidLog[i][k];
+  bidLogN = s.bidLogN;
   return 1;
 }

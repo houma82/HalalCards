@@ -42,6 +42,7 @@ jobs:
           node tests/personalities.js
           node tests/tarneeb_rules.js
           node tests/tarneeb_ai.js
+          node tests/tarneeb_bidding.js
           node tests/tournament_stats.js
           node tests/tournament_runs.js
 
