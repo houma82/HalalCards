@@ -102,6 +102,17 @@ try {
     assert.ok(r.copies.every(c => Math.max(...c.totals) >= 101), 'each copy ends with someone at 101 or more');
   }
 
+  // Styles: the option reaches the engine and the habits are counted, in deals and in whole games.
+  const jsty = path.join(tmp, 's.json'), jgam = path.join(tmp, 'sg.json');
+  let sr = run('--base-wasm', WASM, '--cand-wasm', WASM, '--cand-opts', 'style=2', '--deals', '6', '--threads', '2', '--json', jsty);
+  assert.strictEqual(sr.status, 0, sr.stderr);
+  assert.match(sr.stdout, /habit plays per hand/);
+  const sty = JSON.parse(fs.readFileSync(jsty));
+  assert.strictEqual(sty.cand.cfg.style, 2);
+  assert.ok(sty.perDeal.some(d => d.habits > 0), 'Gambler made no habit plays');
+  sr = run('--base-wasm', WASM, '--cand-wasm', WASM, '--cand-opts', 'style=5', '--games', '2', '--threads', '2', '--json', jgam);
+  assert.strictEqual(sr.status, 0, sr.stderr);
+
   // Option errors exit 2 without a stack trace.
   for (const args of [['--games', '0'], ['--games', '10', '--sprt'], ['--deals', 'x'], ['--base', 'no-such-ref-xyz'], ['--cand-opts', 'sims'], ['--alpha', '0.7'], ['--frobnicate'], ['--sprt', '--max-deals', '500']]) {
     const r = run(...args);

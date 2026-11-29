@@ -33,14 +33,22 @@ function checkSync(k, step) {
   if (a !== b) throw new SyncError(`deal ${k}: engines out of sync after ${step}\n  candidate: ${a}\n  baseline:  ${b}`);
 }
 
+// Must match styleTol and styleRate in src/leekha.cpp, so a missing tol= or rate= keeps the default.
+const DEFAULT_DIALS = { 1: [1.5, 0.9], 2: [3, 0.8], 3: [2, 0.9], 4: [2, 0.8], 5: [3, 0.9] };
+
 function setPersonas(side, sims) {
-  const c = cfg[side];
-  for (let s = 0; s < 4; s++) eng[side].W.set_persona(s, sims, c.noise, c.ws, c.wp, c.wo, c.risk);
+  const c = cfg[side], { W } = eng[side];
+  for (let s = 0; s < 4; s++) W.set_persona(s, sims, c.noise, c.ws, c.wp, c.wo, c.risk);
+  if (c.style === undefined) return;
+  for (let s = 0; s < 4; s++) W.set_style(s, c.style);
+  const d = DEFAULT_DIALS[c.style];
+  if (d && (c.tol !== undefined || c.rate !== undefined))
+    W.set_style_dials(c.style, Math.round((c.tol ?? d[0]) * 1000), Math.round((c.rate ?? d[1]) * 1000));
 }
 
 // Plays one hand. Seats s with s % 2 === candParity are played by the candidate. k labels errors;
 // seed fixes the cards (and the shared random stream), dealer and totals come from the game so far.
-function playHand(k, seed, dealer, totals, candParity) {
+function playHand(k, seed, dealer, totals, candParity, memory = null) {
   const sideOf = s => (s % 2 === candParity ? 'cand' : 'base');
   for (const side of ['cand', 'base']) {
     const { W } = eng[side];
@@ -50,6 +58,7 @@ function playHand(k, seed, dealer, totals, candParity) {
     if (cfg[side].policy !== undefined) W.set_policy(cfg[side].policy);
     if (cfg[side].jitter !== undefined) W.set_policy_jitter(Math.round(cfg[side].jitter * 1000));
     W.set_totals(...totals);
+    if (memory && W.set_memory) for (let s = 0; s < 4; s++) W.set_memory(s, memory[s].grudge, memory[s].tilt);
     W.start_hand(dealer);
   }
   checkSync(k, 'dealing');
@@ -79,7 +88,9 @@ function playHand(k, seed, dealer, totals, candParity) {
     checkSync(k, `seat ${seat} played card ${card}`);
   }
   const pts = [0, 1, 2, 3].map(s => eng.cand.W.get_hand_pts(s));
-  return { pts, qsTaker: eng.cand.W.get_qs_taker(), candPts: pts[candParity] + pts[candParity + 2], basePts: pts[1 - candParity] + pts[3 - candParity] };
+  const C = eng.cand.W;
+  const habits = C.habit_count ? C.habit_count(candParity) + C.habit_count(candParity + 2) : 0;
+  return { pts, habits, giver: C.queen_giver ? C.queen_giver() : -1, qsTaker: C.get_qs_taker(), candPts: pts[candParity] + pts[candParity + 2], basePts: pts[1 - candParity] + pts[3 - candParity] };
 }
 
 const playGame = (k, candParity) => playHand(k, dealSeed(k), k % 4, [0, 0, 0, 0], candParity);
@@ -89,17 +100,25 @@ const playGame = (k, candParity) => playHand(k, dealSeed(k), k % 4, [0, 0, 0, 0]
 const MAX_HANDS = 200;
 function playWholeGame(g, candParity) {
   const totals = [0, 0, 0, 0];
-  let dealer = g % 4, candPts = 0, basePts = 0;
+  let dealer = g % 4, candPts = 0, basePts = 0, habits = 0;
+  const memory = [0, 1, 2, 3].map(() => ({ grudge: -1, left: 0, tilt: 0 }));
   for (let i = 0; i < MAX_HANDS; i++) {
-    const h = playHand(`${g} hand ${i}`, dealSeed((dealSeed(g) + i) >>> 0), dealer, totals, candParity);
+    const h = playHand(`${g} hand ${i}`, dealSeed((dealSeed(g) + i) >>> 0), dealer, totals, candParity, memory);
     for (let s = 0; s < 4; s++) totals[s] += h.pts[s];
     candPts += h.candPts;
+    habits += h.habits;
+    // Grudges and tilt, as the page keeps them: an Avenger that took the queen from someone other
+    // than its partner targets the giver for 3 hands.
+    const taker = h.qsTaker;
+    memory.forEach((m, s) => { m.tilt = taker === s ? 1 : 0; if (m.left > 0 && --m.left === 0) m.grudge = -1; });
+    if (taker >= 0 && cfg[taker % 2 === candParity ? 'cand' : 'base'].style === 5 && h.giver >= 0 && h.giver !== (taker ^ 2))
+      Object.assign(memory[taker], { grudge: h.giver, left: 3 });
     basePts += h.basePts;
     dealer = h.qsTaker;
     const end = gameOutcome(totals);
     if (end.over) {
       const score = end.loser === -1 ? 0.5 : end.loser === candParity ? 0 : 1;
-      return { hands: i + 1, totals, score, candPts, basePts };
+      return { hands: i + 1, totals, score, candPts, basePts, habits };
     }
   }
   throw new Error(`game ${g} did not end after ${MAX_HANDS} hands`);
@@ -109,7 +128,7 @@ function playWholeGame(g, candParity) {
 function playGamePair(k) {
   const copies = [playWholeGame(k, 0), playWholeGame(k, 1)];
   return {
-    k, score: (copies[0].score + copies[1].score) / 2, hands: copies[0].hands + copies[1].hands,
+    k, score: (copies[0].score + copies[1].score) / 2, hands: copies[0].hands + copies[1].hands, habits: copies[0].habits + copies[1].habits,
     candPts: copies[0].candPts + copies[1].candPts, basePts: copies[0].basePts + copies[1].basePts,
     copies: copies.map(c => ({ hands: c.hands, totals: c.totals, score: c.score })),
   };
@@ -118,7 +137,7 @@ function playGamePair(k) {
 function playDeal(k) {
   const g1 = playGame(k, 0), g2 = playGame(k, 1);
   const candPts = g1.candPts + g2.candPts, basePts = g1.basePts + g2.basePts;
-  return { k, candPts, basePts, gain: (basePts - candPts) / 2 };
+  return { k, candPts, basePts, gain: (basePts - candPts) / 2, habits: g1.habits + g2.habits };
 }
 
 parentPort.on('message', ({ deals }) => {

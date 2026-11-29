@@ -18,7 +18,7 @@ const LEVELS = {
   normal: { sims: 300, noise: 0.03, passSims: 1500, solver: 0 },
   hard: { sims: 1500, noise: 0, passSims: 1500, solver: 0 },
 };
-const OPT_KEYS = ['sims', 'noise', 'passSims', 'solver', 'ws', 'wp', 'wo', 'risk', 'policy', 'jitter'];
+const OPT_KEYS = ['sims', 'noise', 'passSims', 'solver', 'ws', 'wp', 'wo', 'risk', 'policy', 'jitter', 'style', 'tol', 'rate'];
 
 const USAGE = `Compares two Leekha engine builds on duplicate deals (partnership, all optional rules).
 
@@ -248,8 +248,9 @@ function reportGames(a, base, cand, run, started) {
     `  candidate won ${wins}, drew ${draws}, lost ${copies.length - wins - draws}`,
     `  win rate ${pct(s.mean)}, 95% interval ${pct(s.lo)} to ${pct(s.hi)} (draws count as half)`,
     `  candidate takes ${candPtsPerHand.toFixed(2)} points per hand, baseline ${basePtsPerHand.toFixed(2)}`,
+    cand.cfg.style !== undefined ? `  candidate habit plays per hand per seat: ${(run.perDeal.reduce((t, r) => t + r.habits, 0) / hands / 2).toFixed(2)}` : null,
     `  verdict: ${verdict}`,
-  ].join('\n'));
+  ].filter(Boolean).join('\n'));
   if (a.json) {
     const record = {
       version: 1, started: started.toISOString(), durationSec: Math.round((Date.now() - started) / 1000),
@@ -286,6 +287,8 @@ function report(a, base, cand, run, started) {
       : `  gain ${fmt(summary.mean)} points per hand, 95% interval ${fmt(summary.lo)} to ${fmt(summary.hi)}`,
   ];
   if (run.sprt) lines.push(`  SPRT: LLR ${run.sprt.llr.toFixed(2)}, bounds ${run.sprt.bounds.lower.toFixed(2)} and ${run.sprt.bounds.upper.toFixed(2)}, H1 gain ${a.h1}`);
+  if (cand.cfg.style !== undefined)
+    lines.push(`  candidate habit plays per hand per seat: ${(run.perDeal.reduce((t, r) => t + r.habits, 0) / hands / 2).toFixed(2)}`);
   lines.push(`  verdict: ${verdict}`);
   if (!run.sprt && verdict === 'no clear difference' && summary.se > 0)
     lines.push(`  the interval is ${(summary.hi - summary.lo).toFixed(2)} wide; four times the deals would halve it`);
@@ -319,6 +322,8 @@ async function main() {
       throw new UsageError(`--independent-rng needs an engine with set_seed, which ${e.label} predates`);
     if (e.cfg.policy !== undefined && !WebAssembly.Module.exports(new WebAssembly.Module(fs.readFileSync(e.file))).some(x => x.name === 'set_policy'))
       throw new UsageError(`policy= needs an engine with set_policy, which ${e.label} predates`);
+    if (e.cfg.style !== undefined && !WebAssembly.Module.exports(new WebAssembly.Module(fs.readFileSync(e.file))).some(x => x.name === 'set_style'))
+      throw new UsageError(`style= needs an engine with set_style, which ${e.label} predates`);
     if (e.cfg.jitter !== undefined && !WebAssembly.Module.exports(new WebAssembly.Module(fs.readFileSync(e.file))).some(x => x.name === 'set_policy_jitter'))
       throw new UsageError(`jitter= needs an engine with set_policy_jitter, which ${e.label} predates`);
   }
