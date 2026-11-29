@@ -1149,6 +1149,7 @@ async function replayHand() {
   await stopBestLine();
   S.undo.length = 1;
   await restorePoint(S.undo[0]);
+  clearHints(); setCoach('');
   setMsg('Replaying this hand from the deal.');
   await runBidding();
 }
