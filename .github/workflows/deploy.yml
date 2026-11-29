@@ -48,6 +48,8 @@ jobs:
           node tests/tarneeb_claim.js
           node tests/tarneeb_coach.js
           node tests/tarneeb_styles.js
+          node tests/stats.js
+          node tests/stats_engine.js
           node tests/tournament_stats.js
           node tests/tournament_runs.js
 

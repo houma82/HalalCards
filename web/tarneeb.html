@@ -188,6 +188,12 @@ legend { font-weight: 600; padding: 0 4px; }
 select { font: inherit; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
 .dlg-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .dlg-actions.wrap { flex-wrap: wrap; }
+.stats { width: 100%; border-collapse: collapse; font-size: 14px; }
+.stats td { padding: 5px 4px; border-bottom: 1px solid var(--line); }
+.stats td + td { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.stats tr:first-child td { color: var(--muted); font-size: 12.5px; }
+.stats-diff { gap: 6px; margin-bottom: 8px; }
+.stats-diff .btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 #handTable td:not(:first-child) { text-align: right; padding-left: 16px; white-space: nowrap; }
 .scores td.best { color: var(--muted); }
 .hand-note { font-size: 12.5px; color: var(--muted); margin: 8px 0 0; max-width: 46ch; }
@@ -434,6 +440,7 @@ button, .card { touch-action: manipulation; }
       <label class="opt"><input type="checkbox" name="claimEnd" id="chkClaimEnd"><span>End the hand when one player holds all winners</span>
         <small>When the player on lead is sure to win every remaining trick, play stops, all hands are shown, and the rest plays out at once.</small></label>
       <small class="hint">Speed and this option change right away; the other settings start a new game.</small>
+      <div class="row"><button type="button" class="btn" id="btnStats">Statistics</button></div>
       <div class="row"><button type="button" class="btn" id="btnInstall" hidden>Install app</button></div>
     </fieldset>
     <div class="dlg-actions">
@@ -441,6 +448,21 @@ button, .card { touch-action: manipulation; }
       <button class="btn primary" value="apply">Start new game</button>
     </div>
   </form>
+</dialog>
+
+<dialog id="dlgStats">
+  <h3>Statistics</h3>
+  <div class="row stats-diff" id="statsDiff" role="group" aria-label="Difficulty">
+    <button type="button" class="btn" data-diff="easy">Easy</button>
+    <button type="button" class="btn" data-diff="normal">Normal</button>
+    <button type="button" class="btn" data-diff="hard">Hard</button>
+  </div>
+  <table class="stats" id="statsTable"></table>
+  <p class="hand-note" id="statsNote"></p>
+  <div class="dlg-actions">
+    <button type="button" class="btn" id="statsClear">Clear statistics</button>
+    <button type="button" class="btn primary" id="statsClose">Close</button>
+  </div>
 </dialog>
 
 <dialog id="dlgHand">
@@ -551,6 +573,7 @@ function saveSettings() {
 }
 
 // ---------- Statistics ----------
+const GAME = 'tarneeb';
 let ST = Stats.emptyStats();
 function loadStats() { try { ST = Stats.load(localStorage.getItem('tarneeb-stats')); } catch (e) { ST = Stats.emptyStats(); } }
 function saveStats() { try { localStorage.setItem('tarneeb-stats', Stats.dump(ST)); } catch (e) {} }
@@ -1423,6 +1446,26 @@ function render(status) {
   if (!S.busy && wantsCheck()) coachCheck();
 }
 
+// ---------- Statistics dialog ----------
+let statsDiff = 'normal', clearArmed = false;
+function openStats() {
+  $('dlgSettings').close('cancel');
+  statsDiff = (S.rules || S.settings).difficulty || 'normal';
+  clearArmed = false;
+  $('statsClear').textContent = 'Clear statistics';
+  renderStats();
+  $('dlgStats').showModal();
+}
+function renderStats() {
+  const sum = Stats.summarize(ST, statsDiff, GAME);
+  document.querySelectorAll('#statsDiff [data-diff]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.diff === statsDiff)));
+  const head = sum.oneColumn ? '<tr><td></td><td>All games</td></tr>' : '<tr><td></td><td>Last 20 games</td><td>All games</td></tr>';
+  $('statsTable').innerHTML = head + sum.rows.map(r => `<tr><td>${r.label}</td>${sum.oneColumn ? '' : `<td>${r.recent}</td>`}<td>${r.overall}</td></tr>`).join('');
+  $('statsNote').textContent = sum.games
+    ? 'The coach judges each choice from what you could see. Perfect play judges each card with every hand visible, so it is harsher.'
+    : 'No hands played at this difficulty yet.';
+}
+
 function openSettings() {
   const f = $('formSettings'), st = S.settings;
   f.scoring.value = String(st.scoring);
@@ -1474,6 +1517,15 @@ function wire() {
   $('rvClose').onclick = closeReview;
   $('dlgReview').addEventListener('cancel', e => { e.preventDefault(); closeReview(); });
   $('btnInstall').onclick = () => { $('dlgSettings').close('cancel'); installApp(); };
+  $('btnStats').onclick = openStats;
+  $('statsClose').onclick = () => $('dlgStats').close();
+  document.querySelectorAll('#statsDiff [data-diff]').forEach(b => { b.onclick = () => { statsDiff = b.dataset.diff; renderStats(); }; });
+  $('statsClear').onclick = () => {
+    if (!clearArmed) { clearArmed = true; $('statsClear').textContent = 'Tap again to clear'; return; }
+    ST = Stats.emptyStats(); saveStats();
+    clearArmed = false; $('statsClear').textContent = 'Clear statistics';
+    renderStats();
+  };
   $('btnSettings').onclick = openSettings;
   $('btnNew').onclick = () => { if (!S.busy) newGame(); };
   $('btnGames').onclick = () => location.replace('./');
