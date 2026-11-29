@@ -756,6 +756,12 @@ static int evBidAll(int seat, int* packs, float* vals, float* makes, int avg) {
       if (legalBid(seat, b, optSuitLimit ? s : 0)) { packs[n] = b * 4 + (optSuitLimit ? s : 0); vals[n] = val[s][b] / div; makes[n] = mk[s][b] / (float)sims; n++; }
   return n;
 }
+// Whether the partner of seat has bid this hand (bidOf turns to -1 once a player passes).
+static bool partnerHasBid(int seat) {
+  for (int i = 0; i < bidLogN; i++) if (bidLog[i][0] == ((seat + 2) & 3) && bidLog[i][1] > 0) return true;
+  return false;
+}
+
 // After the bid search: the style may take its favourite action when within the bid tolerance of the best.
 // vals are sums over div worlds; index 0 is pass.
 static int bidHabit(int seat, const int* packs, const float* vals, int n, int best, float div) {
@@ -772,7 +778,7 @@ static int bidHabit(int seat, const int* packs, const float* vals, int n, int be
     if (vals[0] >= lim) prop = 0;
     else for (int i = 1; i < n; i++)
       if (vals[i] >= lim && (prop < 0 || (packs[i] >> 2) < (packs[prop] >> 2) || ((packs[i] >> 2) == (packs[prop] >> 2) && vals[i] > vals[prop]))) prop = i;
-  } else if ((id == 3 && bidOf[(seat + 2) & 3] > 0) || (id == 4 && highBidder >= 0 && (highBidder & 1) != (seat & 1))) {
+  } else if ((id == 3 && partnerHasBid(seat)) || (id == 4 && highBidder >= 0 && (highBidder & 1) != (seat & 1))) {
     for (int i = 1; i < n; i++) if (prop < 0 || vals[i] > vals[prop]) prop = i; // the best bid, not a pass
   }
   if (prop < 0 || prop == best || vals[prop] < lim || rate <= 0 || rndF() >= rate) return best;

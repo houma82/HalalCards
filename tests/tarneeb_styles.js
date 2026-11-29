@@ -22,11 +22,12 @@ function playHand(seed, style, opts = {}) {
   for (let s = 0; s < 4; s++) { W.set_persona(s, sims, 0); W.set_bidding(s, mode); }
   for (let s = 1; s < 4; s++) { W.set_style(s, style); if (style) W.set_style_dials(s, tol, tol, rate); }
   W.start_hand(seed % 4);
-  const seq = [];
+  const seq = [], hasBid = [false, false, false, false];
   while (W.get_phase() === 0) {
     const s = W.bid_turn(), info = out(W.contract_info()), legal = out(W.legal_bids(s));
-    const pg = W.get_bid((s + 2) & 3), x = W.ai_bid(s);
-    if (onBid) onBid({ s, x, legal, highBidder: info[0], partnerBid: pg });
+    const x = W.ai_bid(s);
+    if (onBid) onBid({ s, x, legal, highBidder: info[0], partnerHasBid: hasBid[(s + 2) & 3] });
+    if (x) hasBid[s] = true;
     seq.push(x); W.make_bid(s, x >> 2, x & 3);
   }
   if (W.get_phase() === 4) return seq;
@@ -108,16 +109,27 @@ console.log('tarneeb styles: card habits ok', JSON.stringify(checks));
 let bidChecks = { bold: 0, cautious: 0, backer: 0, spoiler: 0 };
 for (let k = 0; k < 40; k++) {
   for (const style of [1, 2, 3, 4]) {
-    playHand(7300 + k, style, { limit: k % 2, onBid: ({ s, x, legal, highBidder, partnerBid }) => {
+    playHand(7300 + k, style, { limit: k % 2, onBid: ({ s, x, legal, highBidder, partnerHasBid }) => {
       if (s === 0) return;
       if (style === 1) { const top = legal.length ? Math.max(...legal.map(p => p >> 2)) : 0; assert.strictEqual(x >> 2, top, 'Bold bids the highest'); bidChecks.bold++; }
       if (style === 2) { assert.strictEqual(x, 0, 'Cautious passes'); bidChecks.cautious++; }
-      if (style === 3 && partnerBid > 0 && legal.length) { assert.ok(x > 0, 'Backer supports'); bidChecks.backer++; }
+      if (style === 3 && partnerHasBid && legal.length) { assert.ok(x > 0, 'Backer supports'); bidChecks.backer++; }
       if (style === 4 && highBidder >= 0 && (highBidder & 1) !== (s & 1) && legal.length) { assert.ok(x > 0, 'Spoiler outbids'); bidChecks.spoiler++; }
     } });
   }
 }
 for (const [k, v] of Object.entries(bidChecks)) assert.ok(v >= 10, `bid check ${k} ran (${v})`);
+// Partner's backer still backs a partner who bid and then passed: dealer 1, so seats bid 2, 3, 0, 1.
+for (let k = 0; k < 10; k++) {
+  W.init(7400 + k); W.set_options(0, 1, 0); W.set_target(41); W.set_totals(0, 0);
+  for (let s = 0; s < 4; s++) { W.set_persona(s, 20, 0); W.set_bidding(s, 7); }
+  W.set_style(1, 3); W.set_style_dials(1, 1e9, 1e9, 1);
+  W.start_hand(1);
+  W.make_bid(2, 0, 0); W.make_bid(3, 7, 0); W.make_bid(0, 8, 0); W.make_bid(1, 9, 0); // partner 3 bids 7
+  W.make_bid(3, 0, 0); W.make_bid(0, 10, 0); // partner passes, opponent overbids
+  assert.strictEqual(W.bid_turn(), 1);
+  assert.ok(W.ai_bid(1) > 0, `deal ${k}: Backer supports a partner who bid earlier`);
+}
 
 // Easy bidding (mode 0): Bold bids more often than Steady, Cautious less.
 const bidsMade = style => { let n = 0; for (let k = 0; k < 150; k++) playHand(7500 + k, style, { mode: 0, sims: 10, tol: 0, rate: 1, onBid: ({ s, x }) => { if (s && x) n++; } }); return n; };
@@ -143,4 +155,22 @@ for (let k = 0; k < 6; k++) {
     assert.deepStrictEqual(out(3 * W.bid_analyze(0)), a, 'coach unchanged by styles');
   }
 }
+// And the coach's card analysis: at each of seat 0's choices, analyze gives the same list whatever the styles.
+let coachCards = 0;
+for (let k = 0; k < 6; k++) {
+  playHand(7950 + k, 0, { onMove: p => {
+    if (p.s !== 0 || p.legal.length < 2) return;
+    W.save_state(6);
+    const a = out(3 * W.analyze(0, 20));
+    for (let style = 1; style <= 4; style++) {
+      W.load_state(6);
+      for (let q = 1; q < 4; q++) W.set_style(q, style);
+      assert.deepStrictEqual(out(3 * W.analyze(0, 20)), a, 'coach card analysis unchanged by styles');
+    }
+    W.load_state(6);
+    for (let q = 1; q < 4; q++) W.set_style(q, 0);
+    coachCards++;
+  } });
+}
+assert.ok(coachCards >= 10, `coach card checks ran (${coachCards})`);
 console.log('tarneeb styles: bid habits, mood and coach ok', JSON.stringify(bidChecks), `easy bids ${nBold}/${nSteady}/${nCautious}, habits ${hEarly} then ${hLate}`);

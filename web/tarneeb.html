@@ -541,7 +541,8 @@ const S = {
 
 function loadSettings() {
   try { const raw = localStorage.getItem('tarneeb-settings'); if (raw) Object.assign(S.settings, JSON.parse(raw)); } catch (e) {}
-  if (!Array.isArray(S.settings.styles) || S.settings.styles.length !== 4) S.settings.styles = NO_STYLES.slice();
+  const st = S.settings.styles;
+  S.settings.styles = NO_STYLES.map((d, i) => (i && Array.isArray(st) && Object.hasOwn(STYLES, st[i]) ? st[i] : d));
 }
 function saveSettings() {
   try { localStorage.setItem('tarneeb-settings', JSON.stringify(S.settings)); } catch (e) {}
