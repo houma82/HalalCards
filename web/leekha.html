@@ -896,10 +896,13 @@ function peng(fn, args, out) {
     pworker.postMessage({ id, fn, args, out });
   });
 }
+// setOut's values ride with the next call: the worker writes OUT after each call (its table
+// snapshot), so values sent ahead in a call of their own would be overwritten.
+let nextOut = null;
 const papi = {
-  call: async (fn, ...a) => (await peng(fn, a)).r,
+  call: async (fn, ...a) => { const o = nextOut; nextOut = null; return (await peng(fn, a, o)).r; },
   list: async (fn, ...a) => (await peng(fn, a)).list,
-  setOut: async v => { await peng('get_turn', [], v); },
+  setOut: async v => { nextOut = v; },
 };
 async function runPerfect(gameId, n, finishId) {
   if (!pworker) return;

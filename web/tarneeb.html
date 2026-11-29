@@ -483,6 +483,7 @@ button, .card { touch-action: manipulation; }
 </dialog>
 
 <script src="tarneeb-handtext.js"></script>
+<script src="stats.js"></script>
 <script>
 
 const COLORS = ['green', 'yellow', 'blue', 'red']; // clubs, diamonds, spades, hearts
@@ -537,6 +538,7 @@ const S = {
   totals: [0, 0], lastDelta: [0, 0], dealer: 0, handNo: 0,
   rules: null, restartPending: false, // rules: the settings in force for the current game
   phase: 'idle', busy: false, raised: null, hintCard: null, bidHint: null, undo: [], log: [], shownTrick: null, gameOver: null, bidSuit: null,
+  gameId: null, gameInfo: null, dealNo: 0, handDealer: 0, claimAt: null, coachRun: { checked: 0, mistakes: 0, lost: 0, bidLost: 0 }, undoUsed: false,
 };
 
 function loadSettings() {
@@ -547,6 +549,11 @@ function loadSettings() {
 function saveSettings() {
   try { localStorage.setItem('tarneeb-settings', JSON.stringify(S.settings)); } catch (e) {}
 }
+
+// ---------- Statistics ----------
+let ST = Stats.emptyStats();
+function loadStats() { try { ST = Stats.load(localStorage.getItem('tarneeb-stats')); } catch (e) { ST = Stats.emptyStats(); } }
+function saveStats() { try { localStorage.setItem('tarneeb-stats', Stats.dump(ST)); } catch (e) {} }
 
 async function pushEngineSettings() {
   const st = S.rules, L = LEVELS[st.difficulty] || LEVELS.normal;
@@ -571,6 +578,8 @@ async function newGame() {
   S.lastDelta = [0, 0];
   S.handNo = 0;
   S.gameOver = null;
+  S.gameId = Stats.newId();
+  S.gameInfo = { id: S.gameId, diff: S.rules.difficulty, rules: { scoring: S.rules.scoring, kaboot: S.rules.kaboot, suitLimit: S.rules.suitLimit, target: S.rules.target, shuffle: S.rules.shuffle } };
   S.dealer = Math.floor(Math.random() * 4);
   await startHand();
 }
@@ -580,6 +589,8 @@ async function startHand() {
   await stopBestLine();
   clearHints(); setCoach('');
   S.handNo++;
+  // A thrown-in deal calls this again for the redeal, which resets these for the new deal.
+  S.dealNo++; S.handDealer = S.dealer; S.claimAt = null; S.coachRun = { checked: 0, mistakes: 0, lost: 0, bidLost: 0 }; S.undoUsed = false;
   await call('set_totals', S.totals[0], S.totals[1]);
   await call('start_hand', S.dealer);
   S.log = [];
@@ -639,9 +650,10 @@ async function humanBid(b) {
   const s = S.rules.suitLimit ? S.bidSuit : 0;
   if (b && s === null) return;
   S.busy = true;
+  const before = { ...S.coachRun };
   await flagBid(b ? b * 4 + (S.rules.suitLimit ? s : 0) : 0);
   clearHints();
-  if (!(await call('make_bid', 0, b, s ?? 0))) { S.busy = false; setMsg('That bid is not allowed.', true); return; }
+  if (!(await call('make_bid', 0, b, s ?? 0))) { S.coachRun = before; S.busy = false; setMsg('That bid is not allowed.', true); return; }
   S.log.push(b ? `You bid ${b}${S.rules.suitLimit ? ` (${COLORS[s]})` : ''}.` : 'You pass.');
   S.bidSuit = null;
   await runBidding();
@@ -711,6 +723,7 @@ async function finishClaim() {
   if (S.phase !== 'claim' || S.busy) return;
   S.busy = true;
   $('claimPanel').hidden = true;
+  S.claimAt = V.tricksDone * 4;
   const n = 13 - V.tricksDone;
   while (V.phase === 2) await call('play', await call('claim_move'));
   S.log.push(`${NAMES[S.claimer]} took the last ${n} trick${n === 1 ? '' : 's'} with all winners.`);
@@ -777,6 +790,7 @@ async function endHand() {
   S.dealer = (S.dealer + 1) % 4;
   if (kaboot >= 0) S.gameOver = { winner: kaboot, how: 'took all 13 tricks' };
   else for (const t of [0, 1]) if (S.totals[t] >= S.rules.target) S.gameOver = { winner: t, how: `reached ${S.rules.target}` };
+  recordStats(d0);
   render('');
   const who = c.bidder === 0 ? 'You' : NAMES[c.bidder];
   $('handTitle').textContent = S.gameOver ? (S.gameOver.winner === 0 ? 'You win the game!' : 'They win the game') : `Hand ${S.handNo} done`;
@@ -811,6 +825,71 @@ async function cardAlts() {
   for (let i = 0; i < o.length; i += 3) a.push({ c: o[i], s: o[i + 1] / 100, t: o[i + 2] / 100 });
   return a.sort((x, y) => y.s - x.s);
 }
+// The coach's view of your current bid or card, worked out once per position and shared by the
+// hint, the flag and statistics. It starts as soon as the decision is yours.
+let check = null;
+const checkKey = () => `${S.dealNo}:${S.phase}:${V.bids.join(',')}:${V.tricksDone * 4 + V.trick.length}`;
+function wantsCheck() {
+  if (S.phase === 'bid') return V.phase === 0 && V.bidTurn === 0;
+  return S.phase === 'play' && V.phase === 2 && V.turn === 0 && V.legal.length > 1;
+}
+function coachCheck() {
+  const key = checkKey();
+  if (check && check.key === key) return check.promise;
+  const promise = (S.phase === 'bid' ? bidAlts() : cardAlts()).catch(() => null);
+  check = { key, promise };
+  return promise;
+}
+
+// A second engine copy works out the perfect-play figure for statistics, so play never waits for it.
+let pworker = null, pseq = 0, perfectToken = 0;
+const ppending = new Map();
+function peng(fn, args, out) {
+  return new Promise((resolve, reject) => {
+    const id = ++pseq;
+    ppending.set(id, { resolve, reject });
+    pworker.postMessage({ id, fn, args, out });
+  });
+}
+// setOut's values ride with the next call: the worker writes OUT after each call (its table
+// snapshot), so values sent ahead in a call of their own would be overwritten.
+let nextOut = null;
+const papi = {
+  call: async (fn, ...a) => { const o = nextOut; nextOut = null; return (await peng(fn, a, o)).r; },
+  list: async (fn, ...a) => (await peng(fn, a)).list,
+  setOut: async v => { nextOut = v; },
+};
+async function runPerfect(gameId, n, finishId) {
+  if (!pworker) return;
+  const token = ++perfectToken;
+  const dealer = S.handDealer, claimAt = S.claimAt, trump = V.contract.trump;
+  try {
+    // Queued together, so a new hand started meanwhile cannot slip between these reads.
+    const [dealt, log, suits, hist] = await Promise.all([
+      Promise.all([0, 1, 2, 3].map(s => list('dealt_list', s))), list('bid_log'), list('bid_suits'), list('history_list'),
+    ]);
+    const bids = [];
+    for (let i = 0; i < log.length; i += 3) bids.push(log.slice(i, i + 3));
+    const rec = {
+      rules: { scoring: S.rules.scoring, kaboot: S.rules.kaboot ? 1 : 0, suitLimit: S.rules.suitLimit ? 1 : 0 },
+      dealer, dealt, bids, suits, trump, hist, claimAt,
+    };
+    const lost = await Stats.perfectTarneeb(papi, rec, { stale: () => token !== perfectToken });
+    if (token === perfectToken && Stats.setPerfect(ST, gameId, n, finishId, lost)) saveStats();
+  } catch (e) {} // the figure stays missing
+}
+function recordStats(d0) {
+  const c = V.contract;
+  const hand = {
+    n: S.handNo, undo: S.undoUsed ? 1 : 0, coach: { ...S.coachRun }, score: d0,
+    bid: c.bidder === 0 ? 1 : c.bidder === 2 ? 2 : 0, made: V.teamTricks[c.bidder % 2] >= c.bid,
+  };
+  const finishId = Stats.recordHand(ST, S.gameInfo, hand);
+  if (S.gameOver) Stats.finishGame(ST, S.gameId, S.gameOver.winner === 0 ? 'win' : 'loss');
+  saveStats();
+  runPerfect(S.gameId, S.handNo, finishId);
+}
+
 function renderAlts(rows) {
   $('alts').innerHTML = rows.map((r, i) => `<li><span class="lbl">${r.label}</span><span>${r.text}</span><span class="tag">${i === 0 ? 'best' : ''}</span></li>`).join('');
 }
@@ -820,7 +899,7 @@ async function showHint() {
   if (S.phase === 'bid' && V.phase === 0 && V.bidTurn === 0) {
     S.busy = true; setCoach('Thinking…'); render();
     let alts;
-    try { alts = await bidAlts(); } catch (e) { setCoach('The coach could not think this through.'); return; } finally { S.busy = false; }
+    try { alts = await coachCheck(); if (!alts) throw new Error('no check'); } catch (e) { setCoach('The coach could not think this through.'); return; } finally { S.busy = false; }
     if (restartIfPending()) return;
     const best = alts[0];
     S.bidHint = best.p;
@@ -833,7 +912,7 @@ async function showHint() {
   if (S.phase !== 'play' || V.phase !== 2 || V.turn !== 0) { setCoach('Wait for your turn.'); return; }
   S.busy = true; setCoach('Thinking…'); render();
   let alts;
-  try { alts = await cardAlts(); } catch (e) { setCoach('The coach could not think this through.'); return; } finally { S.busy = false; }
+  try { alts = await coachCheck(); if (!alts) throw new Error('no check'); } catch (e) { setCoach('The coach could not think this through.'); return; } finally { S.busy = false; }
   if (restartIfPending()) return;
   S.hintCard = alts[0].c;
   setCoach(alts.length === 1 ? `${cap(label(alts[0].c))} is your only legal card.` : `Best play: ${label(alts[0].c)}.`);
@@ -841,24 +920,28 @@ async function showHint() {
   render();
   maybeAutoPlay(); // a hint pressed during a forced card's pause must not stop it playing
 }
-// Flag my mistakes: after your card or bid, warn when the coach's choice was clearly better.
+// Every bid and card you choose is added to the hand's coach figures; with Flag my mistakes on,
+// a clearly weaker choice also shows a warning.
 async function flagCard(card) {
-  if (!$('chkFlag').checked || V.legal.length < 2) { setCoach(''); return; }
-  try {
-    const alts = await cardAlts(), best = alts[0], mine = alts.find(a => a.c === card);
-    const d = mine ? best.s - mine.s : 0;
-    if (mine && best.c !== card && d >= 1.5) setCoach(`${cap(label(best.c))} was stronger here: about ${d.toFixed(1)} points better on average.`, true);
-    else setCoach('');
-  } catch (e) { setCoach(''); } // a failed check must never block your card
+  if (V.legal.length < 2) { setCoach(''); return; }
+  const alts = await coachCheck(), best = alts && alts[0], mine = alts && alts.find(a => a.c === card);
+  if (!mine) { setCoach(''); return; }
+  const d = best.s - mine.s;
+  S.coachRun.checked++; S.coachRun.lost += Math.max(0, d);
+  const mistake = best.c !== card && d >= 1.5;
+  if (mistake) S.coachRun.mistakes++;
+  if (mistake && $('chkFlag').checked) setCoach(`${cap(label(best.c))} was stronger here: about ${d.toFixed(1)} points better on average.`, true);
+  else setCoach('');
 }
 async function flagBid(pack) {
-  if (!$('chkFlag').checked) { setCoach(''); return; }
-  try {
-    const alts = await bidAlts(), best = alts[0], mine = alts.find(a => a.p === pack);
-    const d = mine ? best.v - mine.v : 0;
-    if (mine && best.p !== pack && d >= 0.03) setCoach(`${best.p ? cap(bidName(best.p)) : 'Passing'} was stronger here: about ${Math.round(d * 100)}% more chance to win the game.`, true);
-    else setCoach('');
-  } catch (e) { setCoach(''); }
+  const alts = await coachCheck(), best = alts && alts[0], mine = alts && alts.find(a => a.p === pack);
+  if (!mine) { setCoach(''); return; }
+  const d = best.v - mine.v;
+  S.coachRun.checked++; S.coachRun.bidLost += Math.max(0, d);
+  const mistake = best.p !== pack && d >= 0.03;
+  if (mistake) S.coachRun.mistakes++;
+  if (mistake && $('chkFlag').checked) setCoach(`${best.p ? cap(bidName(best.p)) : 'Passing'} was stronger here: about ${Math.round(d * 100)}% more chance to win the game.`, true);
+  else setCoach('');
 }
 
 // ---------- Best play column ----------
@@ -1152,13 +1235,13 @@ function lowerCard() {
 
 // ---------- Undo and replay ----------
 function undoPoint(phase, slot) {
-  return { phase, slot, totals: S.totals.slice(), lastDelta: S.lastDelta.slice(), dealer: S.dealer, handNo: S.handNo, log: S.log.slice() };
+  return { phase, slot, totals: S.totals.slice(), lastDelta: S.lastDelta.slice(), dealer: S.dealer, handNo: S.handNo, log: S.log.slice(), coachRun: { ...S.coachRun } };
 }
 async function restorePoint(p) {
   await call('load_state', p.slot);
   Object.assign(S, {
     phase: p.phase, totals: p.totals.slice(), lastDelta: p.lastDelta.slice(), dealer: p.dealer, handNo: p.handNo,
-    log: p.log.slice(), gameOver: null, shownTrick: null, raised: null, bidSuit: null,
+    log: p.log.slice(), gameOver: null, shownTrick: null, raised: null, bidSuit: null, coachRun: { ...p.coachRun },
   });
 }
 const canUndo = () => !S.busy && S.undo.length > 1 && (S.phase === 'handEnd' || (S.phase === 'play' && V.turn === 0));
@@ -1170,6 +1253,7 @@ async function undo() {
   // Forced plays are skipped, so Undo takes back your last real choice (the bottom point, bidding, is never forced).
   while (p.forced) p = S.undo.length > 1 ? S.undo.pop() : S.undo[0];
   S.busy = true;
+  S.undoUsed = true;
   $('dlgHand').close();
   await stopBestLine();
   await restorePoint(p);
@@ -1183,6 +1267,7 @@ async function undo() {
 async function replayHand() {
   if (!canReplay()) return;
   S.busy = true;
+  S.undoUsed = true;
   $('dlgHand').close();
   await stopBestLine();
   S.undo.length = 1;
@@ -1335,6 +1420,7 @@ function render(status) {
     [0, 1].map(t => `<tr><td>${t === 0 ? 'Us (You, Nada)' : 'Them (Rami, Ziad)'}</td><td>${S.lastDelta[t] ? (S.lastDelta[t] > 0 ? '+' : '') + S.lastDelta[t] : ''}</td><td>${S.totals[t]}</td></tr>`).join('');
   $('log').innerHTML = S.log.map(l => `<div>${l}</div>`).join('');
   $('log').scrollTop = 1e6;
+  if (!S.busy && wantsCheck()) coachCheck();
 }
 
 function openSettings() {
@@ -1506,7 +1592,13 @@ async function boot() {
     $('fatal').innerHTML = `<p class="fatal">The game engine couldn’t start (${String(e && e.message || e)}). Check your connection and reload the page.</p>`;
     return;
   }
+  try {
+    pworker = new Worker('tarneeb-worker.js');
+    pworker.onmessage = e => { const { id, error, r, list } = e.data, p = ppending.get(id); ppending.delete(id); if (p) (error ? p.reject(new Error(error)) : p.resolve({ r, list })); };
+    await peng('init', [1]);
+  } catch (e) { pworker = null; }
   loadSettings();
+  loadStats();
   wire();
   newGame();
 }
