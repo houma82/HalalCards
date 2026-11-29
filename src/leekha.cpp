@@ -48,6 +48,14 @@ static State G;
 static u64 passedMask[4];  // cards seat s passed to seat s+1 this hand
 static float totals[4];
 static Persona personas[4];
+// Personality: habits chosen after the search, with moods from the score and a per-hand memory.
+static int styleOf[4];
+static float styleTol[6] = {0.f, 1.5f, 3.0f, 2.0f, 2.0f, 3.0f};
+static float styleRate[6] = {0.f, 0.9f, 0.8f, 0.9f, 0.8f, 0.9f};
+static int grudgeOf[4] = {-1, -1, -1, -1};
+static int tiltedOf[4];
+static int habitCount[4];
+static int lastHabit;
 static int lastTrick[4];
 static int lastLeader;
 static int OUT[128];
@@ -632,6 +640,70 @@ static int evaluate(const State& st, int me, int sims) {
   return n;
 }
 
+static bool isDanger(int c) { return c == QS || c == QS + 1 || c == QS + 2 || (suitOf(c) == 1 && rankOf(c) >= rankOf(TD)); }
+static int cardPoints(int c) { return c == QS ? 13 : c == TD ? 10 : suitOf(c) == 3 ? 1 : 0; }
+static int highestIn(u64 m) { int b = -1; for (; m; m &= m - 1) { int c = lowestBit(m); if (b < 0 || rankOf(c) > rankOf(b)) b = c; } return b; }
+static int lowestIn(u64 m) { int b = -1; for (; m; m &= m - 1) { int c = lowestBit(m); if (b < 0 || rankOf(c) < rankOf(b)) b = c; } return b; }
+static bool knownVoid(const State& st, int p, int s) { return (st.excl[p] & suitMask(s)) == suitMask(s); }
+
+// The style's first applicable habit, as a legal card, or -1. Sets lastHabit.
+static int habitCard(const State& st, int me) {
+  lastHabit = 0;
+  int style = styleOf[me];
+  if (style == 0) return -1;
+  u64 L = legalMask(st, me), h = st.hand[me];
+  int partner = me ^ 2;
+  if (st.trickLen == 0) {
+    if (style == 2 && !(st.played & bit(QS)) && !(h & bit(QS))) {
+      u64 low = L & suitMask(2) & (bit(QS) - 1);
+      if (low) { lastHabit = 1; return lowestIn(low); }
+    }
+    if (style == 3 && g_opts.partnership)
+      for (int s = 0; s < 4; s++)
+        if ((L & suitMask(s)) && knownVoid(st, partner, s)) { lastHabit = 6; return lowestIn(L & suitMask(s)); }
+    return -1;
+  }
+  int led = suitOf(st.trick[0]), wi = 0, trickPts = 0;
+  for (int i = 0; i < st.trickLen; i++) {
+    if (suitOf(st.trick[i]) == led && rankOf(st.trick[i]) > rankOf(st.trick[wi])) wi = i;
+    trickPts += cardPoints(st.trick[i]);
+  }
+  int winCard = st.trick[wi], winSeat = (st.leader + wi) & 3;
+  u64 follow = L & suitMask(led);
+  u64 under = 0, over = 0;
+  for (u64 m = follow; m; m &= m - 1) { int c = lowestBit(m); if (rankOf(c) < rankOf(winCard)) under |= bit(c); else over |= bit(c); }
+  bool partnerWins = g_opts.partnership && winSeat == partner;
+  switch (style) {
+    case 2:
+      if (follow && st.trickLen < 3 && trickPts == 0) { lastHabit = 2; return highestIn(follow); }
+      break;
+    case 1:
+      if (follow && under) { lastHabit = 3; return highestIn(under); }
+      if (!follow) { u64 d = 0; for (u64 m = L; m; m &= m - 1) if (isDanger(lowestBit(m))) d |= bit(lowestBit(m)); lastHabit = 4; return highestIn(d ? d : L); }
+      break;
+    case 3:
+      if (partnerWins && under) { lastHabit = 5; return highestIn(under); }
+      break;
+    case 4:
+      if (partnerWins && !follow) {
+        int best = -1; for (u64 m = L; m; m &= m - 1) { int c = lowestBit(m); if (cardPoints(c) > 0 && (best < 0 || cardPoints(c) > cardPoints(best))) best = c; }
+        lastHabit = 7; return best >= 0 ? best : highestIn(L);
+      }
+      if (partnerWins && trickPts == 0 && over) { lastHabit = 8; return lowestIn(over); }
+      break;
+    case 5:
+      if (!follow && grudgeOf[me] >= 0 && winSeat == grudgeOf[me]) {
+        int best = -1; for (u64 m = L; m; m &= m - 1) { int c = lowestBit(m); if (cardPoints(c) > 0 && (best < 0 || cardPoints(c) > cardPoints(best))) best = c; }
+        if (best >= 0) { lastHabit = 9; return best; }
+      }
+      break;
+  }
+  return -1;
+}
+
+// Tolerance and rate after moods (Task 3 fills in the moods; here they are the style's dials).
+static void styleDials(int me, float& tol, float& rate) { tol = styleTol[styleOf[me]]; rate = styleRate[styleOf[me]]; }
+
 // ---------- Passing ----------
 static float danger(int c, u64 h) {
   int s = suitOf(c), r = rankOf(c);
@@ -735,7 +807,7 @@ EXPORT(init) void init(u32 seed) {
   rngS = 0x9E3779B97F4A7C15ull ^ ((u64)seed * 0xD1B54A32D192ED03ull);
   if (!rngS) rngS = 1;
   for (int i = 0; i < 8; i++) rnd();
-  for (int s = 0; s < 4; s++) personas[s] = {300, 0.f, 1.f, 1.f, 0.5f, 0.f};
+  for (int s = 0; s < 4; s++) { personas[s] = {300, 0.f, 1.f, 1.f, 0.5f, 0.f}; styleOf[s] = 0; grudgeOf[s] = -1; tiltedOf[s] = 0; habitCount[s] = 0; }
   initZobrist();
 }
 
@@ -754,6 +826,15 @@ EXPORT(set_options) void set_options(int partnership, int passRestrict, int quee
 EXPORT(set_persona) void set_persona(int seat, int sims, float noise, float ws, float wp, float wo, float risk) {
   personas[seat & 3] = {sims, noise, ws, wp, wo, risk};
 }
+
+EXPORT(set_style) void set_style(int seat, int style) { styleOf[seat & 3] = (style >= 0 && style <= 5) ? style : 0; }
+EXPORT(set_style_dials) void set_style_dials(int style, int tolMilli, int rateMilli) {
+  if (style < 1 || style > 5) return;
+  styleTol[style] = tolMilli / 1000.f; styleRate[style] = rateMilli / 1000.f;
+}
+EXPORT(habit_card) int habit_card(int seat) { return habitCard(G, seat & 3); }
+EXPORT(last_habit) int last_habit() { return lastHabit; }
+EXPORT(habit_count) int habit_count(int seat) { return habitCount[seat & 3]; }
 
 EXPORT(set_solver) void set_solver(int cards, int nodeLimitK) {
   solveCards = cards;
@@ -893,6 +974,14 @@ EXPORT(ai_move) int ai_move(int seat) {
   int n = evaluate(G, seat, P.sims);
   int best = 0;
   for (int i = 1; i < n; i++) if (moveScore[i] > moveScore[best]) best = i;
+  int hc = habitCard(G, seat);
+  if (hc >= 0 && hc != moveList[best]) {
+    int hi = 0;
+    while (moveList[hi] != hc) hi++;
+    float tol, rate;
+    styleDials(seat, tol, rate);
+    if (moveScore[best] - moveScore[hi] <= tol && rate > 0 && rndF() < rate) { habitCount[seat]++; return hc; }
+  }
   return moveList[best];
 }
 
@@ -1046,6 +1135,7 @@ struct Snapshot {
   u64 passed[4], dealt[4], rng;
   float totals[4];
   int lastTrick[4], lastLeader, dealLeader, histLen, history[52];
+  int styleOf[4], grudgeOf[4], tiltedOf[4];
 };
 static const int SNAP_SLOTS = 32;
 static Snapshot snaps[SNAP_SLOTS];
@@ -1057,6 +1147,7 @@ EXPORT(save_state) int save_state(int slot) {
   s.g = G;
   for (int i = 0; i < 4; i++) {
     s.passed[i] = passedMask[i]; s.dealt[i] = dealt[i]; s.totals[i] = totals[i]; s.lastTrick[i] = lastTrick[i];
+    s.styleOf[i] = styleOf[i]; s.grudgeOf[i] = grudgeOf[i]; s.tiltedOf[i] = tiltedOf[i];
   }
   s.rng = rngS; s.lastLeader = lastLeader; s.dealLeader = dealLeader; s.histLen = histLen;
   for (int i = 0; i < 52; i++) s.history[i] = history[i];
@@ -1070,6 +1161,7 @@ EXPORT(load_state) int load_state(int slot) {
   G = s.g;
   for (int i = 0; i < 4; i++) {
     passedMask[i] = s.passed[i]; dealt[i] = s.dealt[i]; totals[i] = s.totals[i]; lastTrick[i] = s.lastTrick[i];
+    styleOf[i] = s.styleOf[i]; grudgeOf[i] = s.grudgeOf[i]; tiltedOf[i] = s.tiltedOf[i];
   }
   rngS = s.rng; lastLeader = s.lastLeader; dealLeader = s.dealLeader; histLen = s.histLen;
   for (int i = 0; i < 52; i++) history[i] = s.history[i];
