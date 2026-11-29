@@ -813,7 +813,7 @@ async function endHand() {
   S.dealer = (S.dealer + 1) % 4;
   if (kaboot >= 0) S.gameOver = { winner: kaboot, how: 'took all 13 tricks' };
   else for (const t of [0, 1]) if (S.totals[t] >= S.rules.target) S.gameOver = { winner: t, how: `reached ${S.rules.target}` };
-  recordStats(d0);
+  try { recordStats(d0); } catch (e) {} // statistics must never stop the game
   render('');
   const who = c.bidder === 0 ? 'You' : NAMES[c.bidder];
   $('handTitle').textContent = S.gameOver ? (S.gameOver.winner === 0 ? 'You win the game!' : 'They win the game') : `Hand ${S.handNo} done`;
@@ -1258,13 +1258,13 @@ function lowerCard() {
 
 // ---------- Undo and replay ----------
 function undoPoint(phase, slot) {
-  return { phase, slot, totals: S.totals.slice(), lastDelta: S.lastDelta.slice(), dealer: S.dealer, handNo: S.handNo, log: S.log.slice(), coachRun: { ...S.coachRun } };
+  return { phase, slot, totals: S.totals.slice(), lastDelta: S.lastDelta.slice(), dealer: S.dealer, handNo: S.handNo, log: S.log.slice(), coachRun: { ...S.coachRun }, claimAt: S.claimAt };
 }
 async function restorePoint(p) {
   await call('load_state', p.slot);
   Object.assign(S, {
     phase: p.phase, totals: p.totals.slice(), lastDelta: p.lastDelta.slice(), dealer: p.dealer, handNo: p.handNo,
-    log: p.log.slice(), gameOver: null, shownTrick: null, raised: null, bidSuit: null, coachRun: { ...p.coachRun },
+    log: p.log.slice(), gameOver: null, shownTrick: null, raised: null, bidSuit: null, coachRun: { ...p.coachRun }, claimAt: p.claimAt,
   });
 }
 const canUndo = () => !S.busy && S.undo.length > 1 && (S.phase === 'handEnd' || (S.phase === 'play' && V.turn === 0));

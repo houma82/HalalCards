@@ -103,5 +103,19 @@ const row = (sum, label) => sum.rows.find(r => r.label === label);
   ok(Stats.dump(Stats.load(Stats.dump(s))) === Stats.dump(s), 'round trip');
 }
 
+// malformedFallback: valid JSON with broken games or hands loads as empty, so recording never throws
+{
+  const bad = Stats.emptyStats();
+  bad.groups.normal.games.push({ id: 'b', diff: 'normal', rules: {}, result: null, hands: 'oops' });
+  const s1 = Stats.load(JSON.stringify(bad));
+  ok(s1.groups.normal.games.length === 0, 'games with non-array hands load as empty');
+  const bad2 = Stats.emptyStats();
+  bad2.groups.normal.games.push({ id: 'c', diff: 'normal', rules: {}, result: null, hands: [{ n: 1 }] });
+  const s2 = Stats.load(JSON.stringify(bad2));
+  let threw = false;
+  try { Stats.recordHand(s2, game('c'), lk(2, 1)); Stats.summarize(s2, 'normal', 'leekha'); } catch (e) { threw = true; }
+  ok(!threw, 'a hand with no coach record does not break recording or summaries');
+}
+
 console.log(fails ? `${fails} failures` : 'stats: all passed');
 process.exit(fails ? 1 : 0);

@@ -937,23 +937,27 @@ async function runPerfect(gameId, n, finishId) {
       Promise.all([...Array(V.histLen)].map((_, i) => call('history_card', i))),
       call('deal_leader'),
     ]);
+    const r = S.gameInfo.rules, solo = r.mode !== 'team';
     const rec = {
-      rules: { partnership: team() ? 1 : 0, passRestrict: S.settings.passRestrict ? 1 : 0, queenFirst: S.settings.queenFirst ? 1 : 0, avoid: S.settings.avoid ? 1 : 0 },
-      solo: !team(), dealt, leader, hist,
+      rules: { partnership: solo ? 0 : 1, passRestrict: r.passRestrict ? 1 : 0, queenFirst: r.queenFirst ? 1 : 0, avoid: r.avoid ? 1 : 0 },
+      solo, dealt, leader, hist,
     };
     const lost = await Stats.perfectLeekha(papi, rec, { stale: () => token !== perfectToken });
     if (token === perfectToken && Stats.setPerfect(ST, gameId, n, finishId, lost)) saveStats();
   } catch (e) {} // the figure stays missing
 }
 
+// Statistics use the rules the game started with: settings applied while a bot is thinking are
+// saved at once but reach the engine only with the next game.
+const gameTeam = () => S.gameInfo.rules.mode === 'team';
 // Your result: the highest score loses; in partnership the losing player's team loses.
 function resultForYou(go) {
-  if (!team()) return go.losers.length > 1 ? 'draw' : go.losers[0] === 0 ? 'loss' : 'win';
+  if (!gameTeam()) return go.losers.length > 1 ? 'draw' : go.losers[0] === 0 ? 'loss' : 'win';
   const teams = new Set(go.losers.map(s => s % 2));
   return teams.size > 1 ? 'draw' : teams.has(0) ? 'loss' : 'win';
 }
 function recordStats() {
-  const hand = { n: S.handNo, undo: S.undoUsed ? 1 : 0, coach: { ...S.coachRun }, pts: S.lastHand[0], team: team() ? S.lastHand[0] + S.lastHand[2] : null };
+  const hand = { n: S.handNo, undo: S.undoUsed ? 1 : 0, coach: { ...S.coachRun }, pts: S.lastHand[0], team: gameTeam() ? S.lastHand[0] + S.lastHand[2] : null };
   const finishId = Stats.recordHand(ST, S.gameInfo, hand);
   if (S.gameOver) Stats.finishGame(ST, S.gameId, resultForYou(S.gameOver));
   saveStats();
@@ -991,7 +995,7 @@ function endHand() {
   // Memory for the bots' moods: a Gambler that took the queen is bolder next hand.
   S.memory.forEach((m, s) => { m.tilt = q === s ? 1 : 0; });
   S.gameOver = gameOutcome();
-  recordStats();
+  try { recordStats(); } catch (e) {} // statistics must never stop the game
   render('');
   $('handTitle').textContent = S.gameOver ? 'Game over' : `Hand ${S.handNo} done`;
   $('handResult').textContent = S.gameOver ? S.gameOver.text : `${NAMES[S.dealer]} took the queen of spades and deals next.`;

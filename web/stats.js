@@ -12,11 +12,19 @@
     for (const d of DIFFS) groups[d] = { totals: emptyTotals(), games: [] };
     return { v: 1, seq: 0, groups };
   }
+  // Anything that does not have the shape recording and summaries rely on loads as empty.
+  const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
+  const validHand = h => isObj(h) && typeof h.n === 'number' && isObj(h.coach) &&
+    ['checked', 'mistakes', 'lost'].every(k => typeof h.coach[k] === 'number');
+  const validGame = g => isObj(g) && typeof g.id === 'string' && Array.isArray(g.hands) && g.hands.every(validHand);
+  const validTotals = t => isObj(t) && ['games', 'finished', 'wins'].every(k => typeof t[k] === 'number') && isObj(t.sums) &&
+    Object.values(t.sums).every(v => Array.isArray(v) && v.length === 2 && v.every(x => typeof x === 'number'));
   function load(text) {
     try {
       const s = JSON.parse(text);
-      if (s && s.v === 1 && typeof s.seq === 'number' && s.groups &&
-          DIFFS.every(d => s.groups[d] && Array.isArray(s.groups[d].games) && s.groups[d].totals && s.groups[d].totals.sums)) return s;
+      if (isObj(s) && s.v === 1 && typeof s.seq === 'number' && isObj(s.groups) &&
+          DIFFS.every(d => isObj(s.groups[d]) && validTotals(s.groups[d].totals) &&
+            Array.isArray(s.groups[d].games) && s.groups[d].games.every(validGame))) return s;
     } catch (e) {}
     return emptyStats();
   }
