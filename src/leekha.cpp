@@ -154,8 +154,103 @@ static bool validPass(u64 h, u64 pm) {
   return true;
 }
 
+// ---------- Learned playout policy ----------
+// Each legal card gets a score: a weighted sum of features seen from the playing seat (its own hand
+// plus public information only). The weights are fitted by scripts/policy_train.js to the search's
+// own choices and live in policy_weights.h. policyKind 0 keeps the hand-written rules below.
+static const int NF = 32;
+#include "policy_weights.h"
+static_assert(sizeof(POLICY_W) == sizeof(float) * 3 * NF, "policy_weights.h has the wrong shape");
+static int policyKind = 0;
+static float FEAT[NF];
+
+static int situationOf(const State& st, int p) {  // 0 lead, 1 follow suit, 2 discard
+  if (st.trickLen == 0) return 0;
+  return (legalMask(st, p) & suitMask(suitOf(st.trick[0]))) ? 1 : 2;
+}
+static inline bool voidIn(const State& st, int o, int s) { return (st.excl[o] & suitMask(s)) == suitMask(s); }
+
+static void cardFeatures(const State& st, int p, int c, float* f) {
+  int s = suitOf(c), r = rankOf(c);
+  u64 mine = st.hand[p], unseen = ALL & ~st.played & ~mine;
+  u64 su = unseen & suitMask(s), mySuit = mine & suitMask(s);
+  int lo = popc(su & belowMask(c)), hi = popc(su) - lo;
+  int partner = (p + 2) & 3, next = (p + 1) & 3, prev = (p + 3) & 3;
+  int trickPts = 0;
+  for (int i = 0; i < st.trickLen; i++) trickPts += cardPts(st.trick[i]);
+  bool beats = false, partnerWin = false, partnerPlayed = false;
+  int win = -1;
+  if (st.trickLen > 0) {
+    int wi = trickWinIdx(st);
+    win = st.trick[wi];
+    beats = s == suitOf(st.trick[0]) && r > rankOf(win);
+    partnerWin = g_opts.partnership && ((st.leader + wi) & 3) == partner;
+    for (int i = 0; i < st.trickLen; i++) if (((st.leader + i) & 3) == partner) partnerPlayed = true;
+  }
+  int led = st.trickLen ? suitOf(st.trick[0]) : s;
+  int top = (st.trickLen == 0 || beats) ? c : win;
+  bool overtake = st.trickLen < 3 && (unseen & suitMask(led) & ~belowMask(top) & ~bit(top)) != 0;
+  bool qsOut = (unseen & bit(QS)) != 0, tdOut = (unseen & bit(TD)) != 0;
+  int heartsUnseen = popc(unseen & suitMask(3));
+  int pointsOut = s == 3 ? heartsUnseen : s == 2 ? 13 * qsOut : s == 1 ? 10 * tdOut : 0;
+  int team = st.pts[p] + (g_opts.partnership ? st.pts[partner] : 0);
+  int opp = st.pts[0] + st.pts[1] + st.pts[2] + st.pts[3] - team;
+  int i = 0;
+  f[i++] = 1.0f;                                   // 0 bias
+  f[i++] = r / 12.0f;                              // 1 rank
+  f[i++] = lo / 12.0f;                             // 2 unseen lower cards in the suit
+  f[i++] = hi / 12.0f;                             // 3 unseen higher cards in the suit
+  f[i++] = popc(mySuit) / 13.0f;                   // 4 cards I hold in the suit
+  f[i++] = pointsOut / 13.0f;                      // 5 points of this suit still unseen
+  f[i++] = (bit(c) & LEEKHAS) ? 1.0f : 0.0f;       // 6 is a leekha
+  f[i++] = cardPts(c) / 13.0f;                     // 7 points on this card
+  f[i++] = beats;                                  // 8 beats the current winner
+  f[i++] = st.trickLen / 3.0f;                     // 9 position in the trick
+  f[i++] = trickPts / 13.0f;                       // 10 points already in the trick
+  f[i++] = partnerWin;                             // 11 partner is winning the trick
+  f[i++] = overtake;                               // 12 a later player could still take it
+  f[i++] = g_opts.partnership && voidIn(st, partner, s);  // 13 partner shown void in this suit
+  f[i++] = voidIn(st, next, s);                    // 14 next seat shown void
+  f[i++] = voidIn(st, prev, s);                    // 15 previous seat shown void
+  f[i++] = (s == 2 && c != QS && (mine & bit(QS))) || (s == 1 && c != TD && (mine & bit(TD)));  // 16 I hold this suit's leekha
+  f[i++] = (s == 2 && qsOut) || (s == 1 && tdOut); // 17 this suit's leekha is unseen
+  f[i++] = (13 - st.tricksDone) / 13.0f;           // 18 tricks left
+  f[i++] = team / 36.0f;                           // 19 my team's points this hand
+  f[i++] = opp / 36.0f;                            // 20 the opponents' points this hand
+  f[i++] = s == 2 && r > rankOf(QS) && qsOut;      // 21 spade above the unseen queen
+  f[i++] = s == 1 && r > rankOf(TD) && tdOut;      // 22 diamond above the unseen ten
+  f[i++] = s == 3;                                 // 23 heart
+  f[i++] = st.trickLen == 0 && su && hi == 0;      // 24 a lead nobody can beat
+  f[i++] = su == 0;                                // 25 nobody else has the suit
+  f[i++] = (st.trickLen == 0 || beats) && trickPts > 0;  // 26 takes the points now on the table
+  f[i++] = st.trickLen == 3;                       // 27 last to play
+  f[i++] = (mySuit & belowMask(c)) == 0;           // 28 my lowest in the suit
+  f[i++] = (mySuit & ~belowMask(c) & ~bit(c)) == 0;  // 29 my highest in the suit
+  f[i++] = (13 - heartsUnseen - popc(mine & suitMask(3))) / 13.0f;  // 30 hearts already played
+  f[i++] = partnerPlayed;                          // 31 partner already played to this trick
+}
+
+static int learnedPolicy(const State& st, int p) {
+  u64 L = legalMask(st, p);
+  if (popc(L) == 1) return lowestBit(L);
+  if ((rnd() & 15) == 0) return randomFromMask(L);
+  const float* w = POLICY_W[situationOf(st, p)];
+  float f[NF];
+  int best = -1;
+  float bestScore = 0;
+  for (u64 m = L; m; m &= m - 1) {
+    int c = lowestBit(m);
+    cardFeatures(st, p, c, f);
+    float sc = 0;
+    for (int i = 0; i < NF; i++) sc += w[i] * f[i];
+    if (best < 0 || sc > bestScore) { best = c; bestScore = sc; }
+  }
+  return best;
+}
+
 // ---------- Rollout policy (fast heuristic) ----------
 static int policyMove(const State& st, int p) {
+  if (policyKind == 1) return learnedPolicy(st, p);
   u64 L = legalMask(st, p);
   if (popc(L) == 1) return lowestBit(L);
   if ((rnd() & 15) == 0) return randomFromMask(L);
@@ -657,6 +752,24 @@ EXPORT(set_solver) void set_solver(int cards, int nodeLimitK) {
   solveCards = cards;
   solveNodeLimit = (long long)nodeLimitK * 1000;
 }
+
+EXPORT(set_policy) void set_policy(int kind) { policyKind = kind ? 1 : 0; }
+EXPORT(feat_count) int feat_count() { return NF; }
+EXPORT(feat_ptr) int feat_ptr() { return (int)(unsigned long)FEAT; }
+// Features of a card for `seat` in the game in play; returns the situation (0 lead, 1 follow, 2 discard).
+EXPORT(card_features) int card_features(int seat, int card) {
+  cardFeatures(G, seat & 3, card, FEAT);
+  return situationOf(G, seat & 3);
+}
+// The same with every other hand hidden. Tests use it to prove the features don't peek.
+EXPORT(card_features_blind) int card_features_blind(int seat, int card) {
+  State b = G;
+  for (int s = 0; s < 4; s++) if (s != (seat & 3)) b.hand[s] = 0;
+  cardFeatures(b, seat & 3, card, FEAT);
+  return situationOf(b, seat & 3);
+}
+// The card the current playout policy would choose for `seat` now.
+EXPORT(policy_pick) int policy_pick(int seat) { return policyMove(G, seat & 3); }
 
 EXPORT(set_totals) void set_totals(float a, float b, float c, float d) {
   totals[0] = a; totals[1] = b; totals[2] = c; totals[3] = d;
