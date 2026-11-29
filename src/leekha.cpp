@@ -955,9 +955,12 @@ EXPORT(set_memory) void set_memory(int seat, int tilted) { tiltedOf[seat & 3] = 
 
 
 // Writes (packed pass, score*100) pairs for the candidate passes of `seat`. Returns the count.
+// Restores the random state, so asking the coach never changes the bots' play.
 EXPORT(pass_analyze) int pass_analyze(int seat, int sims) {
+  u64 keep = rngS;
   int k = simulatePasses(seat & 3, sims, 0);
   for (int i = 0; i < k; i++) { OUT[2 * i] = packPass(passCand[i]); OUT[2 * i + 1] = (int)(passScore[i] * 100.0f); }
+  rngS = keep;
   return k;
 }
 
@@ -976,6 +979,21 @@ EXPORT(apply_passes) int apply_passes(int p0, int p1, int p2, int p3) {
   for (int s = 0; s < 4; s++) G.hand[(s + 1) & 3] |= pm[s];
   rehash(G);
   for (int s = 0; s < 4; s++) dealt[s] = G.hand[s];
+  dealLeader = G.leader;
+  histLen = 0;
+  return 1;
+}
+
+// Loads a deal after passing: OUT[c] is the seat holding card c. Used to rebuild a finished hand
+// in a second engine copy (statistics). Returns 0 unless every seat gets 13 cards.
+EXPORT(load_deal) int load_deal(int leader) {
+  u64 h[4] = {0, 0, 0, 0};
+  for (int c = 0; c < 52; c++) { if (OUT[c] < 0 || OUT[c] > 3) return 0; h[OUT[c]] |= bit(c); }
+  for (int s = 0; s < 4; s++) if (popc(h[s]) != 13) return 0;
+  for (int s = 0; s < 4; s++) { G.hand[s] = h[s]; G.excl[s] = 0; G.pts[s] = 0; passedMask[s] = 0; dealt[s] = h[s]; }
+  G.played = 0; G.trickLen = 0; G.tricksDone = 0; G.qsTaker = -1;
+  G.leader = G.turn = leader & 3;
+  rehash(G);
   dealLeader = G.leader;
   histLen = 0;
   return 1;
@@ -1031,13 +1049,15 @@ EXPORT(ai_move) int ai_move(int seat) {
   return moveList[best];
 }
 
-// Writes (card, score*100) pairs into OUT for every legal move of `seat`.
+// Writes (card, score*100) pairs into OUT for every legal move of `seat`. Restores the random state.
 EXPORT(analyze) int analyze(int seat, int sims) {
+  u64 keep = rngS;
   int n = evaluate(G, seat & 3, sims);
   for (int i = 0; i < n; i++) {
     OUT[2 * i] = moveList[i];
     OUT[2 * i + 1] = (int)(moveScore[i] * 100.0f);
   }
+  rngS = keep;
   return n;
 }
 

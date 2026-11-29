@@ -1,4 +1,4 @@
-// Runs the Tarneeb engine off the main thread. Messages: { id, fn, args } calls an engine export.
+// Runs the Tarneeb engine off the main thread. Messages: { id, fn, args, out? } calls an engine export, after writing out (if given) to OUT.
 // Every reply carries the result, any list the export wrote, and a snapshot of the table.
 let W = null;
 const ready = fetch('tarneeb.wasm')
@@ -31,10 +31,11 @@ function view() {
 }
 
 self.onmessage = async e => {
-  const { id, fn, args } = e.data;
+  const { id, fn, args, out: values } = e.data;
   try {
     await ready;
     if (typeof W[fn] !== 'function') throw new Error(`unknown engine call ${fn}`);
+    if (values) new Int32Array(W.memory.buffer, W.out_ptr(), values.length).set(values); // load_deal reads its deal from OUT
     const r = W[fn](...args);
     const list = WIDTH[fn] ? out(r * WIDTH[fn]) : FIXED[fn] ? out(FIXED[fn]) : null;
     self.postMessage({ id, r, list, view: view() });

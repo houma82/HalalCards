@@ -120,7 +120,63 @@
     return { oneColumn: grp.totals.games === 0 && grp.games.length <= RECENT, games: overall.games, rows };
   }
 
-  const api = { emptyStats, load, dump, newId, recordHand, setPerfect, finishGame, summarize };
+  // Perfect play: the sum over your cards (seat 0) of what each cost with every card visible.
+  // api: { call, list, setOut }, all async, on a second engine copy. Null when the hand cannot be
+  // rebuilt, one of your positions has no value, or the run went stale (a newer hand finished).
+  const seatsOf = dealt => { const a = Array(52).fill(-1); dealt.forEach((cs, s) => cs.forEach(c => { a[c] = s; })); return a; };
+  async function yourPositions(api, hist, end) {
+    const mine = [];
+    for (let k = 0; k < hist.length; k++) {
+      if (k < end && (await api.call('get_turn')) === 0 && (await api.list('legal_list', 0)).length > 1) mine.push(k);
+      if ((await api.call('play', hist[k])) === -2) return null;
+    }
+    return mine;
+  }
+  async function sumCosts(api, mine, analyzeArgs, cost, stale) {
+    let lost = 0;
+    for (const k of mine) {
+      if (stale()) return null;
+      const o = await api.list('dd_analyze', k, ...analyzeArgs);
+      const alts = [];
+      for (let i = 0; i < o.length; i += 3) alts.push({ c: o[i], v: o[i + 1] / 10, st: o[i + 2] });
+      const known = alts.filter(a => a.st !== 2);
+      const card = alts.find(a => a.c === mine.cards[k]);
+      if (!known.length || !card || card.st === 2) return null;
+      lost += cost(known.map(a => a.v), card.v);
+    }
+    return stale() ? null : lost;
+  }
+  async function perfectLeekha(api, rec, { nodeLimitK = 1500, approxDepth = 1, stale = () => false } = {}) {
+    const o = rec.rules;
+    await api.call('set_options', o.partnership, o.passRestrict, o.queenFirst, o.avoid);
+    await api.setOut(seatsOf(rec.dealt));
+    if (!(await api.call('load_deal', rec.leader))) return null;
+    const mine = await yourPositions(api, rec.hist, rec.hist.length);
+    if (!mine) return null;
+    mine.cards = rec.hist;
+    const lost = await sumCosts(api, mine, [rec.solo ? 1 : 0, nodeLimitK, approxDepth], (vals, v) => v - Math.min(...vals), stale);
+    await api.call('dd_done');
+    return lost;
+  }
+  async function perfectTarneeb(api, rec, { nodeLimitK = 1500, approxDepth = 1, stale = () => false } = {}) {
+    const o = rec.rules;
+    await api.call('set_options', o.scoring, o.kaboot, o.suitLimit);
+    await api.setOut(seatsOf(rec.dealt));
+    if (!(await api.call('load_deal', rec.dealer))) return null;
+    for (let i = 0; i < rec.bids.length; i++) {
+      const [seat, bid] = rec.bids[i];
+      if (!(await api.call('make_bid', seat, bid, rec.suits[i] >= 0 ? rec.suits[i] : 0))) return null;
+    }
+    if ((await api.call('get_phase')) === 1 && !(await api.call('set_trump', rec.trump))) return null;
+    const mine = await yourPositions(api, rec.hist, rec.claimAt === null ? rec.hist.length : rec.claimAt);
+    if (!mine) return null;
+    mine.cards = rec.hist;
+    const lost = await sumCosts(api, mine, [nodeLimitK, approxDepth], (vals, v) => Math.max(...vals) - v, stale);
+    await api.call('dd_done');
+    return lost;
+  }
+
+  const api = { emptyStats, load, dump, newId, recordHand, setPerfect, finishGame, summarize, perfectLeekha, perfectTarneeb };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Stats = api;
 })(this);
