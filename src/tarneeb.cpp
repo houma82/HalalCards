@@ -105,7 +105,8 @@ static void initPersonas() { for (int s = 0; s < 4; s++) personas[s] = {60, 0.05
 struct Style { int id; float cardTol, bidTol, rate; }; // id 0 Steady, 1 Bold bidder, 2 Cautious, 3 Partner's backer, 4 Spoiler
 static Style styles[4];
 static int habitN[4];
-static const float STYLE_DIALS[5][3] = { {0, 0, 0}, {1.0f, 0.03f, 0.8f}, {1.0f, 0.03f, 0.8f}, {1.0f, 0.03f, 0.9f}, {1.0f, 0.03f, 0.8f} };
+// Card tolerance (points), bid tolerance (game value), habit rate; tuned against Steady (see CLAUDE.md).
+static const float STYLE_DIALS[5][3] = { {0, 0, 0}, {0.5f, 0.015f, 0.8f}, {1.0f, 0.03f, 0.8f}, {1.0f, 0.03f, 0.9f}, {1.5f, 0.045f, 1.0f} };
 static void initStyles() { for (int s = 0; s < 4; s++) { styles[s] = {0, 0, 0, 0}; habitN[s] = 0; } }
 
 // Near the end (7 points or fewer to go) a team is careful; far behind, bolder.
