@@ -8,7 +8,7 @@ Offline card game app for Leekha, the Lebanese Hearts variant, with computer pla
 ## Repository layout
 
 - `src/leekha.cpp`: rules engine, AI, solver, review. Freestanding C++ (no libc, no allocation), compiled to WebAssembly.
-- `web/`: the deployable site. `index.html` (all UI, CSS and JS in one file), `engine-worker.js`, `leekha.wasm` (built from `src/`, not committed), `sw.js`, `manifest.webmanifest`, icons.
+- `web/`: the deployable site. `index.html` (the game picker), `leekha.html` (the Leekha page: all UI, CSS and JS in one file), `tarneeb.html`, `engine-worker.js`, `leekha.wasm` (built from `src/`, not committed), `sw.js`, `manifest.webmanifest`, icons.
 - `scripts/build.sh`: builds `web/leekha.wasm`. `scripts/make_icons.py`: regenerates the icons. `scripts/make_screenshots.js`: regenerates the manifest screenshots. `scripts/tournament.js` (with `tournament-worker.js` and `tournament-stats.js`): compares two engine builds on duplicate deals.
 - `tests/`: Node tests that load `web/leekha.wasm` directly, plus a Playwright PWA test. They were written during prototyping, so expect to tidy them.
 
@@ -41,7 +41,7 @@ A second game in the same app (design: `docs/superpowers/specs/2026-11-29-tarnee
 - Levels (`LEVELS` in `web/tarneeb.html`, measured with `node scripts/tarneeb_levels.js A B [games]`, 200 to 300 game pairs to 41): Easy 10 samples with 35% random moves, Normal 30 and 10%, Hard 300 and none. Normal beats Easy 83.7% of games, Hard beats Normal 73.0% (measured after the margin change; before it, 77.5% and 66.2%, with Hard beating Easy 92.0%). Searching bots gain 7.9 points per hand over random play.
 - `web/tarneeb.html` with `web/tarneeb-worker.js`: bidding panel (with the suit limit, pick a hidden suit then a number; combinations not in `legal_bids` are disabled), trump choice when the suit limit is off, contract panel, end-of-hand dialog, undo (your last card) and replay (from the deal), settings in `tarneeb-settings` (difficulty, scoring, all 13 tricks wins, suit limit, target 31 or 41, speed). Not yet: coach, hand review, personalities, Copy hand.
 - Rules changed in settings apply to the next game: the page plays by `S.rules`, copied from the saved settings when a game starts, and a change made while bots are busy starts the new game at the next safe point (`restartIfPending`).
-- Switching games: header buttons on both pages (with `location.replace`, so Back does not bounce between them). `localStorage['leekha-last-game']` remembers the last game, and `index.html` forwards to `tarneeb.html` when it was Tarneeb.
+- Switching games: the app opens on `web/index.html`, a game picker with equal cards for Leekha (`leekha.html`) and Tarneeb (`tarneeb.html`). Each game page has a Games button back to it. All three use `location.replace`, so Back does not bounce between pages. The picker registers the service worker and shows the update and install banners too.
 
 ## Card design (UI)
 
@@ -49,7 +49,7 @@ An original numbered four-color deck. Keep it original: do not imitate the look 
 - Colors: clubs green, diamonds yellow, spades blue, hearts red (CSS classes `.s0` to `.s3`).
 - Ranks shown as numbers: 2 to 10, then 11, 12, 13 for J, Q, K, and 1 for the ace, which is the highest card.
 - Leekhas (blue 12, yellow 10): dashed inner border, a star under the corner number, and a black badge with the penalty ("★ 13", "★ 10").
-- Text refers to cards as "blue 12"; compact lists use colored number chips (`chip()` in index.html).
+- Text refers to cards as "blue 12"; compact lists use colored number chips (`chip()` in leekha.html).
 
 ## Engine (`src/leekha.cpp`)
 
@@ -70,7 +70,7 @@ Build: `sh scripts/build.sh` (any clang with the wasm32 target plus lld works; o
 
 Tests: `node tests/rules_crosscheck.js`, `node tests/solver_vs_bruteforce.js` and `node tests/save_restore.js`, `node tests/dd_line.js`, `node tests/policy_features.js`, `node tests/policy_train.js`, `node tests/personalities.js`, `node tests/tournament_stats.js`, `node tests/tournament_runs.js`, `node tests/tarneeb_rules.js` and `node tests/tarneeb_ai.js` (seconds each, non-zero exit on failure; the last needs clang with lld).
 
-## Page (`web/index.html`)
+## Page (`web/leekha.html`)
 
 Single file, plus `engine-worker.js`, which loads the engine in a Web Worker. The page calls exports with `call(fn, ...args)` or `list(fn, ...args)` (for exports that write OUT); every reply updates `V`, a snapshot of the table (turn, trick, hand, legal cards, points, last trick), and `render()` reads only `V`. `S.busy` blocks input while a call that changes the game is running.
 - Seats: 0 You (bottom), 1 Rami (right), 2 Nada (across, partner), 3 Ziad (left).
@@ -89,7 +89,7 @@ Single file, plus `engine-worker.js`, which loads the engine in a Web Worker. Th
 
 ## PWA
 
-- `sw.js` is cache-first over a fixed file list. The repository copy says `leekha-dev`; the deploy workflow replaces it with `leekha-<commit>-<run>` so every deploy reaches installed copies. A waiting worker triggers the "A new version of Leekha is ready" banner; tapping Update activates it and reloads.
+- `sw.js` is cache-first over a fixed file list. The repository copy says `leekha-dev`; the deploy workflow replaces it with `leekha-<commit>-<run>` so every deploy reaches installed copies. A waiting worker triggers the "A new version is ready" banner; tapping Update activates it and reloads.
 - iPhone shows a one-time "Add to Home Screen" hint. Chrome and Android catch `beforeinstallprompt` and show an Install banner ("Not now" is remembered under `leekha-install-dismissed`) plus an Install app button in the settings dialog. On phones the table shrinks by the banner's height (`--banner-h`).
 - The manifest has two screenshots for the install dialog. Regenerate them with `node --experimental-websocket scripts/make_screenshots.js` (headless Chrome, Node built-ins only). They are not in the offline cache.
 - No external requests: system fonts only.

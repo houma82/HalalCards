@@ -67,7 +67,7 @@ const SETUP = `(async () => {
 async function main() {
   if (!fs.existsSync(path.join(WEB, 'leekha.wasm'))) throw new Error('build web/leekha.wasm first (sh scripts/build.sh)');
   const server = await serve();
-  const url = `http://127.0.0.1:${server.address().port}/`;
+  const url = `http://127.0.0.1:${server.address().port}/leekha.html`;
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'leekha-shots-'));
   const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--hide-scrollbars', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   try {

@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "Leekha",
-  "short_name": "Leekha",
-  "description": "Leekha card game with computer players and a coach.",
+  "name": "HalalCards",
+  "short_name": "HalalCards",
+  "description": "Leekha and Tarneeb card games with computer players.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

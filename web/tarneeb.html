@@ -11,7 +11,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Leekha">
+<meta name="apple-mobile-web-app-title" content="HalalCards">
 <style>
 :root {
   color-scheme: light;
@@ -300,7 +300,7 @@ button, .card { touch-action: manipulation; }
 <div class="app">
   <header>
     <h1>Tarneeb</h1>
-    <button class="btn" id="btnLeekha">Leekha</button>
+    <button class="btn" id="btnGames">Games</button>
     <button class="btn" id="btnSettings">Settings</button>
     <button class="btn" id="btnNew">New game</button>
   </header>
@@ -400,9 +400,6 @@ button, .card { touch-action: manipulation; }
 </dialog>
 
 <script>
-const markLastGame = () => { try { localStorage.setItem('leekha-last-game', 'tarneeb'); } catch (e) {} };
-markLastGame();
-window.addEventListener('pageshow', e => { if (e.persisted) markLastGame(); });
 
 const COLORS = ['green', 'yellow', 'blue', 'red']; // clubs, diamonds, spades, hearts
 const RANKS = ['2','3','4','5','6','7','8','9','10','11','12','13','1']; // 1 is the ace, the highest card
@@ -885,10 +882,7 @@ function wire() {
   $('btnInstall').onclick = () => { $('dlgSettings').close('cancel'); installApp(); };
   $('btnSettings').onclick = openSettings;
   $('btnNew').onclick = () => { if (!S.busy) newGame(); };
-  $('btnLeekha').onclick = () => {
-    try { localStorage.setItem('leekha-last-game', 'leekha'); } catch (e) {}
-    location.replace('index.html');
-  };
+  $('btnGames').onclick = () => location.replace('./');
   $('dlgHand').addEventListener('cancel', e => e.preventDefault());
   $('btnNext').onclick = () => {
     $('dlgHand').close();
@@ -950,7 +944,7 @@ function setupPwa() {
   window.addEventListener('resize', bannerSpace);
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('sw.js').then(reg => {
-      const offer = w => showBanner('A new version of Leekha is ready.', 'Update', () => w.postMessage('skipWaiting'));
+      const offer = w => showBanner('A new version is ready.', 'Update', () => w.postMessage('skipWaiting'));
       if (reg.waiting && navigator.serviceWorker.controller) offer(reg.waiting);
       reg.addEventListener('updatefound', () => {
         const w = reg.installing;
