@@ -94,7 +94,8 @@ h1 small { font-size: 14px; font-weight: 500; color: var(--muted); margin-left: 
 
 .seat { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 3px; padding: 6px; border-radius: 10px; }
 .seat.top { grid-area: top; } .seat.left { grid-area: left; } .seat.right { grid-area: right; } .seat.bottom { grid-area: bottom; }
-.seat .name { font-family: "Reem Kufi", "Rubik", sans-serif; font-weight: 700; font-size: 18px; display: flex; align-items: center; gap: 6px; }
+.seat .name { font-family: "Reem Kufi", "Rubik", sans-serif; font-weight: 700; font-size: 18px; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; }
+.seat .style-tag { font-family: "Rubik", sans-serif; font-weight: 500; font-size: 11px; color: var(--muted); white-space: nowrap; }
 .seat .meta { font-size: 12.5px; opacity: .85; }
 .seat .score { font-size: 13px; }
 .seat .score b { font-size: 16px; }
@@ -418,6 +419,12 @@ button, .card { touch-action: manipulation; }
       <div class="row">Strength
         <select name="difficulty"><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select>
       </div>
+      <div class="row"><span style="min-width:110px">Rami (right)</span><select name="style1"></select></div>
+      <small class="hint" id="styleDesc1"></small>
+      <div class="row"><span style="min-width:110px">Nada (partner)</span><select name="style2"></select></div>
+      <small class="hint" id="styleDesc2"></small>
+      <div class="row"><span style="min-width:110px">Ziad (left)</span><select name="style3"></select></div>
+      <small class="hint" id="styleDesc3"></small>
     </fieldset>
     <fieldset>
       <legend>Display</legend>
@@ -485,6 +492,15 @@ const POS = ['bottom', 'right', 'top', 'left'];
 const DISPLAY_SUIT_ORDER = [2, 3, 0, 1];
 // Measured with scripts/tarneeb_levels.js: Normal beats Easy 88.2% of games, Hard beats Normal 75.7%. bid is the engine's bidding mode.
 const LEVELS = { easy: { sims: 10, noise: 0.35, bid: 0 }, normal: { sims: 30, noise: 0.1, bid: 7 }, hard: { sims: 300, noise: 0, bid: 7 } };
+// Bot styles: habits the bot plays when nearly as good as its best choice (engine ids in set_style).
+const STYLES = {
+  steady: { id: 0, label: 'Steady', desc: 'Plays the best card and bid it finds.' },
+  bold: { id: 1, label: 'Bold bidder', desc: 'Bids high when it\'s close, and runs its long suit.' },
+  cautious: { id: 2, label: 'Cautious', desc: 'Passes or bids low when it\'s close, and saves its trumps.' },
+  backer: { id: 3, label: 'Partner\'s backer', desc: 'Supports its partner\'s bids, never overtakes its partner, and leads its partner\'s suit.' },
+  spoiler: { id: 4, label: 'Spoiler', desc: 'Pushes the opponents\' bids up, and draws trumps against their contracts.' },
+};
+const NO_STYLES = [null, 'steady', 'steady', 'steady'];
 
 const suitOf = c => Math.floor(c / 13), rankOf = c => c % 13;
 const label = c => `${COLORS[suitOf(c)]} ${RANKS[rankOf(c)]}`;
@@ -517,7 +533,7 @@ const call = async (fn, ...args) => (await eng(fn, ...args)).r;
 const list = async (fn, ...args) => (await eng(fn, ...args)).list;
 
 const S = {
-  settings: { difficulty: 'normal', scoring: 0, kaboot: true, suitLimit: true, target: 41, shuffle: 0, speed: 'normal', autoForced: false, claimEnd: false, flag: true },
+  settings: { difficulty: 'normal', scoring: 0, kaboot: true, suitLimit: true, target: 41, shuffle: 0, speed: 'normal', autoForced: false, claimEnd: false, flag: true, styles: NO_STYLES.slice() },
   totals: [0, 0], lastDelta: [0, 0], dealer: 0, handNo: 0,
   rules: null, restartPending: false, // rules: the settings in force for the current game
   phase: 'idle', busy: false, raised: null, hintCard: null, bidHint: null, undo: [], log: [], shownTrick: null, gameOver: null, bidSuit: null,
@@ -525,6 +541,7 @@ const S = {
 
 function loadSettings() {
   try { const raw = localStorage.getItem('tarneeb-settings'); if (raw) Object.assign(S.settings, JSON.parse(raw)); } catch (e) {}
+  if (!Array.isArray(S.settings.styles) || S.settings.styles.length !== 4) S.settings.styles = NO_STYLES.slice();
 }
 function saveSettings() {
   try { localStorage.setItem('tarneeb-settings', JSON.stringify(S.settings)); } catch (e) {}
@@ -535,6 +552,8 @@ async function pushEngineSettings() {
   await call('set_options', st.scoring, st.kaboot ? 1 : 0, st.suitLimit ? 1 : 0);
   for (let s = 1; s < 4; s++) await call('set_persona', s, L.sims, L.noise);
   for (let s = 1; s < 4; s++) await call('set_bidding', s, L.bid);
+  for (let s = 1; s < 4; s++) await call('set_style', s, (STYLES[st.styles[s]] || STYLES.steady).id);
+  await call('set_style', 0, 0); // the coach's seat is always Steady
   await call('set_target', st.target);
   await call('set_persona', 0, 300, 0); // the coach reasons as a Hard bot in your seat
   await call('set_bidding', 0, 7);
@@ -545,7 +564,7 @@ async function newGame() {
   S.busy = true;
   S.restartPending = false;
   const { difficulty, scoring, kaboot, suitLimit, target, shuffle } = S.settings;
-  S.rules = { difficulty, scoring, kaboot, suitLimit, target, shuffle };
+  S.rules = { difficulty, scoring, kaboot, suitLimit, target, shuffle, styles: S.settings.styles.slice() };
   await pushEngineSettings();
   S.totals = [0, 0];
   S.lastDelta = [0, 0];
@@ -1029,11 +1048,17 @@ async function scanMistakes() {
   box.querySelectorAll('button').forEach(b => { b.onclick = () => reviewGo(+b.dataset.k); });
 }
 
+// The bot's style next to its name; nothing for Steady.
+function styleTag(s) {
+  const k = s && S.rules && S.rules.styles ? S.rules.styles[s] : 'steady';
+  return STYLES[k] && k !== 'steady' ? ` <span class="style-tag">${STYLES[k].label}</span>` : '';
+}
+
 function handTextNow() {
   const start = S.undo[0];
   return TarneebText.handText({
     rules: { scoring: S.rules.scoring, kaboot: !!S.rules.kaboot, suitLimit: !!S.rules.suitLimit, target: S.rules.target, shuffle: S.rules.shuffle || 0 },
-    level: S.rules.difficulty, scores: start ? start.totals : S.totals, dealer: (S.dealer + 3) % 4, // S.dealer already names the next dealer
+    styles: (S.rules.styles || NO_STYLES).slice(1), level: S.rules.difficulty, scores: start ? start.totals : S.totals, dealer: (S.dealer + 3) % 4, // S.dealer already names the next dealer
     bids: R.bids.map(([s, b], i) => [s, b, R.suits[i]]), trump: R.trump, dealt: R.dealt, hist: R.hist,
   });
 }
@@ -1200,7 +1225,7 @@ function render(status) {
     const el = $('seat' + s);
     el.className = `seat ${POS[s]}${turn === s ? ' turn' : ''}`;
     el.innerHTML = `
-      <div class="name">${NAMES[s]}${S.dealer === s && S.phase !== 'handEnd' ? ' <span class="chip" title="Dealer">D</span>' : ''}${s === 2 ? ' <span class="chip partner">partner</span>' : ''}</div>
+      <div class="name">${NAMES[s]}${styleTag(s)}${S.dealer === s && S.phase !== 'handEnd' ? ' <span class="chip" title="Dealer">D</span>' : ''}${s === 2 ? ' <span class="chip partner">partner</span>' : ''}</div>
       ${bidTag(s)}
       ${s === 0 ? '' : `<div class="backs">${'<i></i>'.repeat(V.counts[s])}</div>`}`;
   }
@@ -1323,6 +1348,14 @@ function openSettings() {
   f.difficulty.value = st.difficulty;
   f.speed.innerHTML = Object.entries(SPEEDS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
   f.speed.value = SPEEDS[st.speed] ? st.speed : 'normal';
+  for (let s = 1; s < 4; s++) {
+    const sel = f['style' + s];
+    sel.innerHTML = Object.entries(STYLES).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
+    sel.value = STYLES[st.styles[s]] ? st.styles[s] : 'steady';
+    const desc = () => { $('styleDesc' + s).textContent = STYLES[sel.value].desc; };
+    sel.onchange = desc;
+    desc();
+  }
   $('dlgSettings').showModal();
 }
 
@@ -1368,6 +1401,7 @@ function wire() {
     Object.assign(S.settings, {
       scoring: Number(f.scoring.value), kaboot: f.kaboot.checked, suitLimit: f.suitLimit.checked,
       target: Number(f.target.value), shuffle: Number(f.shuffle.value), difficulty: f.difficulty.value,
+      styles: [null, f.style1.value, f.style2.value, f.style3.value],
     });
     saveSettings();
     if (!S.busy) newGame();

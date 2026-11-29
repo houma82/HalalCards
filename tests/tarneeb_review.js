@@ -167,6 +167,7 @@ function bruteForce(hands, trick, leader, turn, trump) {
     const nBids = W.bid_log(), log = out(3 * nBids), suits = out(W.bid_suits());
     const rec = {
       rules: { scoring: 0, kaboot: true, suitLimit: !!suitLimit, target: 41, shuffle: 2 }, level: 'normal', scores: [12, -3],
+      styles: ['steady', 'bold', 'spoiler'],
       dealer: (6000 + suitLimit) % 4,
       bids: Array.from({ length: nBids }, (_, i) => [log[3 * i], log[3 * i + 1], suits[i]]),
       trump: out(W.contract_info())[2],
@@ -178,6 +179,9 @@ function bruteForce(hands, trick, leader, turn, trump) {
     assert.ok(text.startsWith('tarneeb1 '));
     const p = parseHandText(text);
     assert.deepStrictEqual(p, rec);
+    assert.ok(text.split('\n')[0].includes(' styles=steady,bold,spoiler'));
+    const old = parseHandText(text.replace(' styles=steady,bold,spoiler', ''));
+    assert.deepStrictEqual(old.styles, ['steady', 'steady', 'steady'], 'older text reads as all Steady');
     // Replay in a fresh engine.
     const X = load(), xo = outOf(X);
     X.init(1); X.set_options(p.rules.scoring, p.rules.kaboot ? 1 : 0, p.rules.suitLimit ? 1 : 0);
