@@ -332,10 +332,60 @@ EXPORT(est_tricks) float est_tricks(int seat, int s, int sims) { return estimate
 EXPORT(strength_in) float strength_in(int seat, int s) { return strengthIn(G.hand[seat & 3], s & 3); }
 EXPORT(bid_strength) float bid_strength(int seat) { return bidStrength(G.hand[seat & 3]); }
 
+// ---------- Bidding by expected game value ----------
+// Chance of winning from these totals: settled once a team reaches the target, otherwise the opponents'
+// distance to the target over both distances (0.5 when level).
+static float scoreValue(int us, int them) {
+  if (us >= target) return them >= target ? 0.5f : 1.f;
+  if (them >= target) return 0.f;
+  float du = (float)(target - us), dt = (float)(target - them);
+  return dt / (du + dt);
+}
+// Game value for team t after a hand where team bt held a contract of `bid` and took `tb` tricks.
+static float contractValue(int t, int bt, int bid, int tb) {
+  if (optKaboot && (tb == 13 || tb == 0)) return ((tb == 13) == (bt == t)) ? 1.f : 0.f;
+  int d[2] = {0, 0};
+  if (tb >= bid) d[bt] = optScoring ? tb : bid;
+  else { d[bt] = -bid; d[1 - bt] = 13 - tb; }
+  return scoreValue(totals[t] + d[t], totals[1 - t] + d[1 - t]);
+}
+// The legal action with the highest expected game value. Each bid is valued as if it became the
+// contract; a pass leaves the current high bid (valued with its bidder leading and its likely trumps).
+static int evBid(int seat) {
+  const Persona& P = personas[seat];
+  int sims = P.sims / 4 < 8 ? 8 : P.sims / 4;
+  int t = seat & 1, minBid = highBid + 1 < 7 ? 7 : highBid + 1;
+  float val[4][14], pass = 0;
+  for (int s = 0; s < 4; s++) for (int b = 0; b < 14; b++) val[s][b] = 0;
+  State world, sim;
+  for (int w = 0; w < sims; w++) {
+    sampleFor(seat, world);
+    for (int s = 0; s < 4; s++) {
+      sim = world; sim.trump = s; sim.leader = sim.turn = seat; rollout(sim);
+      for (int b = minBid; b <= 13; b++) val[s][b] += contractValue(t, t, b, sim.tricks[t]);
+    }
+    if (highBidder < 0) { pass += scoreValue(totals[t], totals[1 - t]); continue; }
+    int q = highBidder, qs = 0;
+    float bs = -99;
+    for (int s = 0; s < 4; s++) { float v = strengthIn(world.hand[q], s); if (v > bs) { bs = v; qs = s; } }
+    sim = world; sim.trump = qs; sim.leader = sim.turn = q; rollout(sim);
+    pass += contractValue(t, q & 1, highBid, sim.tricks[q & 1]);
+  }
+  int bestPack = 0;
+  float best = pass;
+  for (int s = 0; s < 4; s++)
+    for (int b = minBid; b <= 13; b++)
+      if (legalBid(seat, b, optSuitLimit ? s : 0) && val[s][b] > best) { best = val[s][b]; bestPack = b * 4 + (optSuitLimit ? s : 0); }
+  return bestPack;
+}
+
+EXPORT(score_value) float score_value(int us, int them) { return scoreValue(us, them); }
+
 EXPORT(ai_bid) int ai_bid(int seat) {
   seat &= 3;
   if (phase != 0 || seat != bidTurn) return 0;
   const Persona& P = personas[seat];
+  if (P.mode & 2) return evBid(seat);
   int sims = P.sims / 4 < 8 ? 8 : P.sims / 4;
   float margin = P.noise >= 0.15f ? 0.f : 0.5f; // Easy bids its estimate and so overbids; 1 trick threw in a quarter of deals
   int bestPack = 0;

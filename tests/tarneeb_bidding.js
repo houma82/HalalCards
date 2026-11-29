@@ -107,4 +107,65 @@ W.set_totals(0, 0); W.set_target(41); W.set_bidding(0, 0);
   for (let s = 0; s < 4; s++) W.set_bidding(s, 0);
 }
 
+// Score value: reaching the target wins, the opponents reaching it loses, more points is better.
+{
+  W.set_target(41);
+  assert.strictEqual(W.score_value(41, 10), 1);
+  assert.strictEqual(W.score_value(10, 41), 0);
+  assert.ok(Math.abs(W.score_value(0, 0) - 0.5) < 1e-6);
+  assert.ok(W.score_value(20, 0) > W.score_value(10, 0) && W.score_value(10, 0) > W.score_value(0, 0));
+  assert.ok(W.score_value(-20, 0) < W.score_value(0, 0) && W.score_value(0, 20) < 0.5);
+}
+
+// Behaviour on the same deals with only the bidding (or the score) changed. Suit limit off, seat 0 decides.
+function decide(k, bids, dealer, tot, mode = 3) {
+  W.init(9000 + k); W.set_options(0, 1, 0); W.set_target(41); W.set_totals(...tot);
+  W.start_hand(dealer);
+  for (const [s, b] of bids) W.make_bid(s, b, 0);
+  W.set_persona(0, 200, 0); W.set_bidding(0, mode);
+  const x = W.ai_bid(0);
+  let est = 0;
+  for (let s = 0; s < 4; s++) est = Math.max(est, W.est_tricks(0, s, 100));
+  return { bid: x >> 2, est };
+}
+{
+  const N = 120;
+  let withPartner = 0, alone = 0, estPartner = 0, estAlone = 0, oppBid = 0, oppPass = 0, calm = 0, threatened = 0, pushCalm = 0, pushThreat = 0;
+  for (let k = 0; k < N; k++) {
+    // Count on partner: partner (2) bid 7, opponent (3) bid 8, against partner passed and opponent bid 8.
+    const p = decide(k, [[2, 7], [3, 8]], 1, [0, 0]), q = decide(k, [[2, 0], [3, 8]], 1, [0, 0]);
+    if (p.bid) withPartner++;
+    if (q.bid) alone++;
+    estPartner += p.est; estAlone += q.est;
+    // Read opponents: seat 0's best estimate after opponent 3 bid 9, against after it passed.
+    oppBid += decide(k, [[3, 9]], 2, [0, 0]).est;
+    oppPass += decide(k, [[3, 0]], 2, [0, 0]).est;
+    // Play the score and push: opponent 3 bid 7 at 0 to 0, against with the opponents on 34 of 41.
+    const a = decide(k, [[3, 7]], 2, [0, 0]), b = decide(k, [[3, 7]], 2, [0, 34]);
+    if (a.bid) calm++;
+    if (b.bid) threatened++;
+    if (a.bid && a.bid > a.est) pushCalm++;
+    if (b.bid && b.bid > b.est) pushThreat++;
+  }
+  console.log(`behaviour over ${N} deals: estimate with partner's bid ${(estPartner / N).toFixed(2)} vs passed ${(estAlone / N).toFixed(2)}, outbids ${withPartner} vs ${alone}; estimate after opponent bid ${(oppBid / N).toFixed(2)} vs passed ${(oppPass / N).toFixed(2)}; bids at 0-0 ${calm} vs opponents near target ${threatened}; bids above own estimate ${pushCalm} vs ${pushThreat}`);
+  // Outbidding an 8 needs 9 tricks, which few hands reach, so the raise count only has to point the right way.
+  assert.ok(estPartner / N >= estAlone / N + 0.3 && withPartner >= alone, 'counts on partner');
+  assert.ok(oppBid / N <= oppPass / N - 0.3, 'reads opponents');
+  assert.ok(threatened >= calm + 5, 'plays the score');
+  assert.ok(pushThreat > pushCalm && pushThreat >= 3, 'pushes when the opponents are close');
+  W.set_bidding(0, 0); W.set_totals(0, 0);
+}
+
+// Hard bots bid quickly enough for a phone.
+{
+  W.init(9900); W.set_options(0, 1, 1); W.set_totals(0, 0); W.start_hand(3);
+  W.set_persona(0, 300, 0); W.set_bidding(0, 3);
+  const t0 = Date.now();
+  for (let i = 0; i < 5; i++) W.ai_bid(0);
+  const ms = (Date.now() - t0) / 5;
+  console.log(`hard ai_bid: ${ms.toFixed(0)} ms`);
+  assert.ok(ms < 250, 'hard bid under 250 ms');
+  W.set_bidding(0, 0);
+}
+
 console.log('tarneeb bidding: ok');

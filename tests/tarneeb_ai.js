@@ -24,14 +24,18 @@ function playHand(check) {
   return cards;
 }
 
-for (const opts of [[0, 1, 1], [1, 0, 0]]) {
-  for (let k = 0; k < 40; k++) {
-    W.init(300 + k); W.set_options(...opts);
-    for (let s = 0; s < 4; s++) W.set_persona(s, 20, 0.05);
-    W.start_hand(k % 4);
-    playHand(true);
+// Every bidding mode (0 today's, 3 reading bids and expected value) bids and plays legally.
+for (const mode of [0, 3]) {
+  for (const opts of [[0, 1, 1], [1, 0, 0]]) {
+    for (let k = 0; k < 40; k++) {
+      W.init(300 + k); W.set_options(...opts); W.set_totals(0, 0);
+      for (let s = 0; s < 4; s++) { W.set_persona(s, 20, 0.05); W.set_bidding(s, mode); }
+      W.start_hand(k % 4);
+      playHand(true);
+    }
   }
 }
+for (let s = 0; s < 4; s++) W.set_bidding(s, 0);
 
 // Search beats random play: team 0 searches, team 1 plays random cards and bids like Easy.
 let diff = 0, played = 0;
@@ -65,4 +69,14 @@ for (let k = 0; k < 300; k++) {
   if (W.get_phase() === 4) thrown++;
 }
 assert.ok(thrown < 45, `${thrown} of 300 deals were thrown in`);
-console.log(`tarneeb ai: all checks passed (search gains ${(diff / played).toFixed(2)} points per hand over random play)`);
+let thrownNew = 0;
+for (let k = 0; k < 300; k++) {
+  W.init(2000 + k); W.set_options(0, 1, 1); W.set_totals(0, 0);
+  for (let s = 0; s < 4; s++) { W.set_persona(s, 30, 0.1); W.set_bidding(s, 3); }
+  W.start_hand(k % 4);
+  while (W.get_phase() === 0) { const s = W.bid_turn(), x = W.ai_bid(s); W.make_bid(s, x >> 2, x & 3); }
+  if (W.get_phase() === 4) thrownNew++;
+}
+for (let s = 0; s < 4; s++) W.set_bidding(s, 0);
+assert.ok(thrownNew < 45, `${thrownNew} of 300 deals were thrown in with the new bidding`);
+console.log(`tarneeb ai: all checks passed (search gains ${(diff / played).toFixed(2)} points per hand over random play; thrown in ${thrown} and ${thrownNew} of 300 deals)`);
