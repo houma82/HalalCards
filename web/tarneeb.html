@@ -399,7 +399,9 @@ button, .card { touch-action: manipulation; }
     <fieldset>
       <legend>Display</legend>
       <div class="row">Animation speed <select name="speed" id="selSpeed"></select></div>
-      <small class="hint">Speed changes right away; the other settings start a new game.</small>
+      <label class="opt"><input type="checkbox" name="autoForced" id="chkAutoForced"><span>Play forced cards automatically</span>
+        <small>When only one of your cards can be played, it plays itself.</small></label>
+      <small class="hint">Speed and this option change right away; the other settings start a new game.</small>
       <div class="row"><button type="button" class="btn" id="btnInstall" hidden>Install app</button></div>
     </fieldset>
     <div class="dlg-actions">
@@ -490,7 +492,7 @@ const call = async (fn, ...args) => (await eng(fn, ...args)).r;
 const list = async (fn, ...args) => (await eng(fn, ...args)).list;
 
 const S = {
-  settings: { difficulty: 'normal', scoring: 0, kaboot: true, suitLimit: true, target: 41, shuffle: 0, speed: 'normal' },
+  settings: { difficulty: 'normal', scoring: 0, kaboot: true, suitLimit: true, target: 41, shuffle: 0, speed: 'normal', autoForced: false },
   totals: [0, 0], lastDelta: [0, 0], dealer: 0, handNo: 0,
   rules: null, restartPending: false, // rules: the settings in force for the current game
   phase: 'idle', busy: false, raised: null, undo: [], log: [], shownTrick: null, gameOver: null, bidSuit: null,
@@ -625,7 +627,21 @@ async function runBots() {
   if (restartIfPending()) return;
   S.busy = false;
   if (S.phase === 'play' && V.phase === 3) endHand();
-  else render(V.turn === 0 ? 'Your turn.' : '');
+  else {
+    render(V.turn === 0 ? 'Your turn.' : '');
+    maybeAutoPlay();
+  }
+}
+
+// With the setting on, your only legal card plays itself after a short pause.
+async function maybeAutoPlay() {
+  if (!S.settings.autoForced || S.phase !== 'play' || S.busy || V.phase !== 2 || V.turn !== 0 || V.legal.length !== 1) return;
+  const card = V.legal[0], hand = S.handNo, at = V.tricksDone * 4 + V.trick.length;
+  render(`Only ${label(card)} can be played.`);
+  await sleep(450 * pace() + 150);
+  // Skip if anything moved on meanwhile (you played, undid, or started a new hand).
+  if (S.handNo !== hand || V.tricksDone * 4 + V.trick.length !== at || S.busy || S.phase !== 'play' || V.turn !== 0) return;
+  humanPlay(card);
 }
 
 async function doPlay(card) {
@@ -655,7 +671,7 @@ async function humanPlay(card) {
   S.busy = true;
   const slot = 2 + V.tricksDone; // slot 1 is the deal before bidding, 2 to 14 your plays
   await call('save_state', slot);
-  S.undo.push(undoPoint('play', slot));
+  S.undo.push({ ...undoPoint('play', slot), forced: V.legal.length === 1 });
   setMsg('');
   await doPlay(card);
   S.busy = false;
@@ -979,12 +995,15 @@ const canReplay = () => !S.busy && S.undo.length > 0 && (S.phase === 'play' || S
 
 async function undo() {
   if (!canUndo()) return;
-  const p = S.undo.pop();
+  let p = S.undo.pop();
+  // Forced plays are skipped, so Undo takes back your last real choice (the bottom point, bidding, is never forced).
+  while (p.forced) p = S.undo.length > 1 ? S.undo.pop() : S.undo[0];
   S.busy = true;
   $('dlgHand').close();
   await stopBestLine();
   await restorePoint(p);
   S.busy = false;
+  if (p.phase === 'bid') { setMsg('All your cards were forced, so this goes back to the bidding.'); await runBidding(); return; }
   setMsg('Took back your last card.');
   render('Your turn.');
 }
@@ -1147,6 +1166,7 @@ function openSettings() {
   f.suitLimit.checked = !!st.suitLimit;
   f.target.value = String(st.target);
   f.shuffle.value = String(st.shuffle || 0);
+  f.autoForced.checked = !!st.autoForced;
   f.difficulty.value = st.difficulty;
   f.speed.innerHTML = Object.entries(SPEEDS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
   f.speed.value = SPEEDS[st.speed] ? st.speed : 'normal';
@@ -1159,6 +1179,7 @@ function wire() {
   document.addEventListener('click', e => { if (!e.target.closest('[data-card]')) lowerCard(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') lowerCard(); });
   $('selSpeed').onchange = e => { S.settings.speed = e.target.value; saveSettings(); };
+  $('chkAutoForced').onchange = e => { S.settings.autoForced = e.target.checked; saveSettings(); maybeAutoPlay(); };
   $('btnBidPass').onclick = () => humanBid(0);
   $('btnUndo').onclick = undo;
   $('btnReplay').onclick = replayHand;
