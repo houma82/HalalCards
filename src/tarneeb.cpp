@@ -71,6 +71,9 @@ static int totals[2], target = 41;  // game scores before this hand, for score-a
 // Table dealing: each team's tricks in the order won, for building the next deal like a real table.
 static int optShuffle = 0, tableReady = 0; // 0 a full shuffle, else that many overhand shuffles
 static int pile[2][52], pileN[2];
+// Hand record for the review and Copy hand.
+static u64 dealt[4];
+static int hist[52], histLen, bidLogSuit[40];
 
 static bool legalBid(int seat, int b, int s) {
   if (b < 7 || b > 13 || b <= highBid) return false;
@@ -454,6 +457,8 @@ static void resetHand(int dealer) {
   highBid = 0; highBidder = -1; highSuit = -1;
   bidLogN = 0;
   pileN[0] = pileN[1] = 0;
+  for (int s = 0; s < 4; s++) dealt[s] = G.hand[s];
+  histLen = 0;
   lastLeader = -1;
   for (int i = 0; i < 4; i++) lastTrick[i] = -1;
 }
@@ -526,7 +531,7 @@ EXPORT(make_bid) int make_bid(int seat, int b, int s) {
     highBid = b; highBidder = seat; highSuit = optSuitLimit ? s : -1;
     bidOf[seat] = b; bidSuit[seat] = highSuit;
   }
-  if (bidLogN < 40) { bidLog[bidLogN][0] = seat; bidLog[bidLogN][1] = b; bidLog[bidLogN][2] = minAt; bidLogN++; }
+  if (bidLogN < 40) { bidLog[bidLogN][0] = seat; bidLog[bidLogN][1] = b; bidLog[bidLogN][2] = minAt; bidLogSuit[bidLogN] = (b && optSuitLimit) ? s : -1; bidLogN++; }
   int next = -1;
   for (int i = 1; i <= 4 && next < 0; i++) {
     int q = (seat + i) & 3;
@@ -545,6 +550,11 @@ EXPORT(set_trump) int set_trump(int s) {
   startPlay();
   return 1;
 }
+
+EXPORT(dealt_list) int dealt_list(int seat) { int n = 0; for (u64 m = dealt[seat & 3]; m; m &= m - 1) OUT[n++] = lowestBit(m); return n; }
+EXPORT(history_len) int history_len() { return histLen; }
+EXPORT(history_card) int history_card(int i) { return i >= 0 && i < histLen ? hist[i] : -1; }
+EXPORT(bid_suits) int bid_suits() { for (int i = 0; i < bidLogN; i++) OUT[i] = bidLogSuit[i]; return bidLogN; }
 
 EXPORT(bid_log) int bid_log() {
   for (int i = 0; i < bidLogN; i++) for (int k = 0; k < 3; k++) OUT[3 * i + k] = bidLog[i][k];
@@ -565,6 +575,7 @@ EXPORT(legal_list) int legal_list(int seat) {
 
 EXPORT(play) int play(int card) {
   if (phase != 2 || card < 0 || card > 51 || !(legalMask(G, G.turn) & bit(card))) return -2;
+  hist[histLen++] = card;
   int ld = G.leader;
   int r = applyMove(G, card);
   if (r >= 0) {
@@ -602,6 +613,8 @@ struct Snapshot {
   int phase, bidTurn, highBid, highBidder, highSuit, bidOf[4], bidSuit[4], lastTrick[4], lastLeader;
   int bidLog[40][3], bidLogN;
   int pile[2][52], pileN[2];
+  u64 dealt[4];
+  int hist[52], histLen, bidLogSuit[40];
 };
 static Snapshot snaps[32];
 static bool snapUsed[32];
@@ -614,6 +627,10 @@ EXPORT(save_state) int save_state(int slot) {
   s.lastLeader = lastLeader;
   for (int i = 0; i < 40; i++) for (int k = 0; k < 3; k++) s.bidLog[i][k] = bidLog[i][k];
   s.bidLogN = bidLogN;
+  for (int i = 0; i < 4; i++) s.dealt[i] = dealt[i];
+  for (int i = 0; i < 52; i++) s.hist[i] = hist[i];
+  for (int i = 0; i < 40; i++) s.bidLogSuit[i] = bidLogSuit[i];
+  s.histLen = histLen;
   for (int t = 0; t < 2; t++) { s.pileN[t] = pileN[t]; for (int i = 0; i < 52; i++) s.pile[t][i] = pile[t][i]; }
   snapUsed[slot] = true;
   return 1;
@@ -627,6 +644,10 @@ EXPORT(load_state) int load_state(int slot) {
   lastLeader = s.lastLeader;
   for (int i = 0; i < 40; i++) for (int k = 0; k < 3; k++) bidLog[i][k] = s.bidLog[i][k];
   bidLogN = s.bidLogN;
+  for (int i = 0; i < 4; i++) dealt[i] = s.dealt[i];
+  for (int i = 0; i < 52; i++) hist[i] = s.hist[i];
+  for (int i = 0; i < 40; i++) bidLogSuit[i] = s.bidLogSuit[i];
+  histLen = s.histLen;
   for (int t = 0; t < 2; t++) { pileN[t] = s.pileN[t]; for (int i = 0; i < 52; i++) pile[t][i] = s.pile[t][i]; }
   return 1;
 }
