@@ -8,7 +8,7 @@ const ready = fetch('tarneeb.wasm')
 
 const out = n => Array.from(new Int32Array(W.memory.buffer, W.out_ptr(), 256).slice(0, n));
 // How many ints each list-writing export leaves in OUT per returned item.
-const WIDTH = { hand_list: 1, legal_list: 1, legal_bids: 1, contract_info: 1, hand_result: 1, dealt_list: 1, history_list: 1, bid_log: 3, bid_suits: 1, dd_analyze: 3 };
+const WIDTH = { hand_list: 1, legal_list: 1, legal_bids: 1, contract_info: 1, hand_result: 1, dealt_list: 1, history_list: 1, bid_log: 3, bid_suits: 1, dd_analyze: 3, analyze: 3, bid_analyze: 3 };
 // Exports that write a fixed number of ints to OUT whatever they return.
 const FIXED = { dd_line_step: 3 };
 

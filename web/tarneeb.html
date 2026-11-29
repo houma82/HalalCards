@@ -298,6 +298,7 @@ button, .card { touch-action: manipulation; }
 .rv-bids { margin-top: 6px; font-size: 13.5px; }
 .tally { grid-area: tl; align-self: start; justify-self: start; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
 .tally[hidden] { display: none; }
+.bid-panel .btn.hint { box-shadow: 0 0 0 2px var(--glow); }
 .claim-panel { width: min(420px, calc(100vw - 40px)); max-width: none; }
 .claim-why { font-size: 13px; color: var(--muted); margin: 4px 0 8px; }
 .claim-hands { display: grid; gap: 4px; text-align: left; margin-bottom: 10px; font-size: 13.5px; }
@@ -363,10 +364,21 @@ button, .card { touch-action: manipulation; }
           <span class="msg" id="msg" role="status" aria-live="polite"></span>
           <button class="btn" id="btnUndo" hidden>Undo</button>
           <button class="btn" id="btnReplay" hidden>Replay hand</button>
+          <button class="btn m-only" id="btnHintM">Hint</button>
+          <div class="coach-msg m-only" id="coachMsgM"></div>
         </div>
       </div>
     </section>
     <aside>
+      <div class="panel">
+        <h2>Coach</h2>
+        <div class="coach-row">
+          <button class="btn" id="btnHint">Show best play</button>
+          <label class="toggle"><input type="checkbox" id="chkFlag"> Flag my mistakes</label>
+        </div>
+        <div class="coach-msg" id="coachMsg"></div>
+        <ul class="alts" id="alts"></ul>
+      </div>
       <div class="panel">
         <h2>Contract</h2>
         <div id="contract"></div>
@@ -505,10 +517,10 @@ const call = async (fn, ...args) => (await eng(fn, ...args)).r;
 const list = async (fn, ...args) => (await eng(fn, ...args)).list;
 
 const S = {
-  settings: { difficulty: 'normal', scoring: 0, kaboot: true, suitLimit: true, target: 41, shuffle: 0, speed: 'normal', autoForced: false, claimEnd: false },
+  settings: { difficulty: 'normal', scoring: 0, kaboot: true, suitLimit: true, target: 41, shuffle: 0, speed: 'normal', autoForced: false, claimEnd: false, flag: true },
   totals: [0, 0], lastDelta: [0, 0], dealer: 0, handNo: 0,
   rules: null, restartPending: false, // rules: the settings in force for the current game
-  phase: 'idle', busy: false, raised: null, undo: [], log: [], shownTrick: null, gameOver: null, bidSuit: null,
+  phase: 'idle', busy: false, raised: null, hintCard: null, bidHint: null, undo: [], log: [], shownTrick: null, gameOver: null, bidSuit: null,
 };
 
 function loadSettings() {
@@ -524,6 +536,8 @@ async function pushEngineSettings() {
   for (let s = 1; s < 4; s++) await call('set_persona', s, L.sims, L.noise);
   for (let s = 1; s < 4; s++) await call('set_bidding', s, L.bid);
   await call('set_target', st.target);
+  await call('set_persona', 0, 300, 0); // the coach reasons as a Hard bot in your seat
+  await call('set_bidding', 0, 7);
   await call('set_shuffle', st.shuffle || 0); // also makes the game's first deal a full shuffle
 }
 
@@ -544,6 +558,7 @@ async function newGame() {
 async function startHand() {
   S.busy = true;
   await stopBestLine();
+  clearHints(); setCoach('');
   S.handNo++;
   await call('set_totals', S.totals[0], S.totals[1]);
   await call('start_hand', S.dealer);
@@ -603,6 +618,8 @@ async function humanBid(b) {
   const s = S.rules.suitLimit ? S.bidSuit : 0;
   if (b && s === null) return;
   S.busy = true;
+  await flagBid(b ? b * 4 + (S.rules.suitLimit ? s : 0) : 0);
+  clearHints();
   if (!(await call('make_bid', 0, b, s ?? 0))) { S.busy = false; setMsg('That bid is not allowed.', true); return; }
   S.log.push(b ? `You bid ${b}${S.rules.suitLimit ? ` (${COLORS[s]})` : ''}.` : 'You pass.');
   S.bidSuit = null;
@@ -720,6 +737,8 @@ async function humanPlay(card) {
   const slot = 2 + V.tricksDone; // slot 1 is the deal before bidding, 2 to 14 your plays
   await call('save_state', slot);
   S.undo.push({ ...undoPoint('play', slot), forced: V.legal.length === 1 });
+  await flagCard(card);
+  clearHints();
   setMsg('');
   await doPlay(card);
   S.busy = false;
@@ -749,6 +768,68 @@ async function endHand() {
   render('');
   $('dlgHand').showModal();
   computeBestLine();
+}
+
+// ---------- Coach ----------
+// Reasons as a Hard bot in your seat from what you can see; asking it never changes the bots' play.
+const COACH_SIMS = 300;
+const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+function setCoach(t, warn) {
+  $('coachMsg').textContent = t; $('coachMsg').className = 'coach-msg' + (warn ? ' warn' : '');
+  $('coachMsgM').textContent = t; $('coachMsgM').className = 'coach-msg m-only' + (warn ? ' warn' : '');
+}
+function clearHints() { S.hintCard = null; S.bidHint = null; $('alts').innerHTML = ''; }
+const bidName = p => (p ? `${p >> 2}${S.rules.suitLimit ? ' in ' + COLORS[p & 3] : ''}` : 'pass');
+async function bidAlts() {
+  const o = await list('bid_analyze', 0), a = [];
+  for (let i = 0; i < o.length; i += 3) a.push({ p: o[i], v: o[i + 1] / 1000, make: o[i + 2] });
+  return a.sort((x, y) => y.v - x.v);
+}
+async function cardAlts() {
+  const o = await list('analyze', 0, COACH_SIMS), a = [];
+  for (let i = 0; i < o.length; i += 3) a.push({ c: o[i], s: o[i + 1] / 100, t: o[i + 2] / 100 });
+  return a.sort((x, y) => y.s - x.s);
+}
+function renderAlts(rows) {
+  $('alts').innerHTML = rows.map((r, i) => `<li><span class="lbl">${r.label}</span><span>${r.text}</span><span class="tag">${i === 0 ? 'best' : ''}</span></li>`).join('');
+}
+async function showHint() {
+  if (S.busy) { setCoach('Wait for your turn.'); return; }
+  if (S.phase === 'bid' && V.phase === 0 && V.bidTurn === 0) {
+    S.busy = true; setCoach('Thinking…'); render();
+    const alts = await bidAlts();
+    S.busy = false;
+    const best = alts[0];
+    S.bidHint = best.p;
+    if (best.p && S.rules.suitLimit) S.bidSuit = best.p & 3;
+    setCoach(best.p ? `Suggested: ${bidName(best.p)}, about ${best.make}% to make it.` : 'Suggested: pass.');
+    renderAlts(alts.slice(0, 6).map(a => ({ label: cap(bidName(a.p)), text: `about ${Math.round(a.v * 100)}% to win the game${a.p ? `, ${a.make}% to make it` : ''}` })));
+    render();
+    return;
+  }
+  if (S.phase !== 'play' || V.phase !== 2 || V.turn !== 0) { setCoach('Wait for your turn.'); return; }
+  S.busy = true; setCoach('Thinking…'); render();
+  const alts = await cardAlts();
+  S.busy = false;
+  S.hintCard = alts[0].c;
+  setCoach(alts.length === 1 ? `${cap(label(alts[0].c))} is your only legal card.` : `Best play: ${label(alts[0].c)}.`);
+  renderAlts(alts.map(a => ({ label: chip(a.c), text: `${a.t.toFixed(1)} tricks, ${a.s >= 0 ? '+' : ''}${a.s.toFixed(1)} points` })));
+  render();
+}
+// Flag my mistakes: after your card or bid, warn when the coach's choice was clearly better.
+async function flagCard(card) {
+  if (!$('chkFlag').checked || V.legal.length < 2) { setCoach(''); return; }
+  const alts = await cardAlts(), best = alts[0], mine = alts.find(a => a.c === card);
+  const d = best.s - mine.s;
+  if (best.c !== card && d >= 1.5) setCoach(`${cap(label(best.c))} was stronger here: about ${d.toFixed(1)} points better on average.`, true);
+  else setCoach('');
+}
+async function flagBid(pack) {
+  if (!$('chkFlag').checked) { setCoach(''); return; }
+  const alts = await bidAlts(), best = alts[0], mine = alts.find(a => a.p === pack);
+  const d = mine ? best.v - mine.v : 0;
+  if (mine && best.p !== pack && d >= 0.03) setCoach(`${best.p ? cap(bidName(best.p)) : 'Passing'} was stronger here: about ${Math.round(d * 100)} points more chance to win the game.`, true);
+  else setCoach('');
 }
 
 // ---------- Best play column ----------
@@ -1054,6 +1135,7 @@ async function undo() {
   $('dlgHand').close();
   await stopBestLine();
   await restorePoint(p);
+  clearHints(); setCoach('');
   S.busy = false;
   if (p.phase === 'bid') { setMsg('All your cards were forced, so this goes back to the bidding.'); await runBidding(); return; }
   setMsg('Took back your last card.');
@@ -1149,6 +1231,7 @@ function render(status) {
         suitsEl.appendChild(b);
       }
     } else $('bidTitle').textContent = 'Your bid';
+    $('btnBidPass').classList.toggle('hint', S.bidHint === 0);
     const nums = $('bidNums');
     nums.innerHTML = '';
     for (let n = 7; n <= 13; n++) {
@@ -1157,6 +1240,7 @@ function render(status) {
       b.className = 'btn';
       b.textContent = n;
       b.disabled = lim ? S.bidSuit === null || !legal.has(n * 4 + S.bidSuit) : !legal.has(n * 4);
+      if (S.bidHint && (S.bidHint >> 2) === n && (!lim || (S.bidHint & 3) === S.bidSuit)) b.classList.add('hint');
       b.onclick = () => humanBid(n);
       nums.appendChild(b);
     }
@@ -1189,6 +1273,7 @@ function render(status) {
       if (!legal.has(c)) b.disabled = true;
       b.onclick = e => tapCard(c, e);
       if (S.raised === c) { b.classList.add('raised'); b.setAttribute('aria-pressed', 'true'); }
+      else if (S.hintCard === c) b.classList.add('hinted');
     } else { b.disabled = true; b.classList.add('idle'); }
     b.dataset.card = c;
     handEl.appendChild(b);
@@ -1242,6 +1327,10 @@ function wire() {
   $('btnHandUndo').onclick = undo;
   $('btnHandReplay').onclick = replayHand;
   $('btnReview').onclick = openReview;
+  $('btnHint').onclick = showHint;
+  $('btnHintM').onclick = showHint;
+  $('chkFlag').checked = S.settings.flag !== false;
+  $('chkFlag').onchange = e => { S.settings.flag = e.target.checked; saveSettings(); };
   $('rvFirst').onclick = () => reviewGo(0);
   $('rvPrev').onclick = () => reviewGo(R.k - 1);
   $('rvNext').onclick = () => reviewGo(R.k + 1);
