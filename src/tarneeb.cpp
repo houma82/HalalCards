@@ -21,7 +21,6 @@ static int rndInt(int n) { return (int)((rnd() >> 33) % (u64)n); }
 static int nthBit(u64 m, int k) { while (k--) m &= m - 1; return lowestBit(m); }
 
 static int OUT[256];
-static void initPersonas() {} // replaced by the computer players in the next step
 
 struct State {
   u64 hand[4], voids[4], played;
@@ -86,6 +85,167 @@ static int scoreHand(const int tricks[2], int bidder, int bid, int d[2]) {
   if (tricks[bt] >= bid) d[bt] = optScoring ? tricks[bt] : bid;
   else { d[bt] = -bid; d[1 - bt] = tricks[1 - bt]; }
   return tricks[0] == 13 ? 0 : tricks[1] == 13 ? 1 : -1;
+}
+
+// ---------- Computer players ----------
+struct Persona { int sims; float noise; };
+static Persona personas[4];
+static void initPersonas() { for (int s = 0; s < 4; s++) personas[s] = {60, 0.05f}; }
+
+// Cards in m ordered by rank: lowest and highest.
+static int lowestRank(u64 m) { int b = -1; for (; m; m &= m - 1) { int c = lowestBit(m); if (b < 0 || rankOf(c) < rankOf(b)) b = c; } return b; }
+
+// Fast playout policy: simple trick-taking habits, deliberately plain (see the spec).
+static int policyMove(const State& st, int p) {
+  u64 L = legalMask(st, p);
+  if (popc(L) == 1) return lowestBit(L);
+  if ((rnd() & 15) == 0) return nthBit(L, rndInt(popc(L)));
+  u64 trumps = st.trump >= 0 ? suitMask(st.trump) : 0;
+  if (st.trickLen == 0) {
+    u64 outs = ALL & ~st.played & ~st.hand[p];
+    int bestS = -1, bestLen = 0, shortS = -1, shortLen = 99;
+    for (int s = 0; s < 4; s++) {
+      if (s == st.trump) continue;
+      u64 m = L & suitMask(s);
+      if (!m) continue;
+      int len = popc(m), top = highestBit(m);
+      if (!(outs & suitMask(s) & above(top)) && len > bestLen) { bestLen = len; bestS = s; }
+      if (len < shortLen) { shortLen = len; shortS = s; }
+    }
+    if (bestS >= 0) return highestBit(L & suitMask(bestS));
+    if (shortS >= 0) return lowestBit(L & suitMask(shortS));
+    return lowestBit(L);
+  }
+  int wi = trickWinIdx(st), win = st.trick[wi];
+  bool partnerWins = ((st.leader + wi) & 3) == ((p + 2) & 3);
+  int led = suitOf(st.trick[0]);
+  u64 follow = L & suitMask(led);
+  if (follow) {
+    if (partnerWins || suitOf(win) != led) return lowestBit(follow);
+    u64 over = follow & above(win);
+    return over ? lowestBit(over) : lowestBit(follow);
+  }
+  u64 tr = L & trumps;
+  if (!partnerWins && tr) {
+    if (suitOf(win) != st.trump) return lowestBit(tr);
+    u64 over = tr & above(win);
+    if (over) return lowestBit(over);
+  }
+  int best = -1, bestLen = 99;
+  for (int s = 0; s < 4; s++) {
+    if (s == st.trump) continue;
+    u64 m = L & suitMask(s);
+    if (m && popc(m) < bestLen) { bestLen = popc(m); best = lowestBit(m); }
+  }
+  return best >= 0 ? best : lowestRank(L);
+}
+
+static void rollout(State& st) { while (st.tricksDone < 13) applyMove(st, policyMove(st, st.turn)); }
+
+// The hand's value for team t: its score change minus the opponents', with all 13 tricks worth a win.
+static float handValue(const State& st, int t, int bidder, int bid) {
+  int d[2];
+  int k = scoreHand(st.tricks, bidder, bid, d);
+  if (optKaboot && k >= 0) return k == t ? 100.f : -100.f;
+  return (float)(d[t] - d[1 - t]);
+}
+
+// Deals the cards `me` cannot see, consistent with the known voids; the most constrained seats first.
+static void sampleWorld(const State& real, int me, State& out) {
+  out = real;
+  u64 unknown = ALL & ~real.played & ~real.hand[me];
+  int order[3], n = 0;
+  for (int s = 0; s < 4; s++) if (s != me) order[n++] = s;
+  for (int i = 0; i < 3; i++)
+    for (int j = i + 1; j < 3; j++)
+      if (popc(unknown & ~real.voids[order[j]]) < popc(unknown & ~real.voids[order[i]])) { int t = order[i]; order[i] = order[j]; order[j] = t; }
+  for (int attempt = 0; attempt < 20; attempt++) {
+    u64 rest = unknown;
+    bool ok = true;
+    for (int i = 0; i < 3 && ok; i++) {
+      int s = order[i], need = popc(real.hand[s]);
+      u64 pool = rest & (attempt < 19 ? ~real.voids[s] : ALL);
+      if (popc(pool) < need) { ok = false; break; }
+      u64 got = 0;
+      for (int k = 0; k < need; k++) { int c = nthBit(pool, rndInt(popc(pool))); got |= bit(c); pool &= ~bit(c); }
+      out.hand[s] = got;
+      rest &= ~got;
+    }
+    if (ok) return;
+  }
+}
+
+static float U[13];
+static int moveList[13];
+
+EXPORT(set_persona) void set_persona(int seat, int sims, float noise) { personas[seat & 3] = {sims < 1 ? 1 : sims, noise}; }
+
+EXPORT(ai_move) int ai_move(int seat) {
+  seat &= 3;
+  if (phase != 2 || seat != G.turn) return -1;
+  u64 L = legalMask(G, seat);
+  if (popc(L) == 1) return lowestBit(L);
+  const Persona& P = personas[seat];
+  if (P.noise > 0 && rndF() < P.noise) return nthBit(L, rndInt(popc(L)));
+  int n = 0;
+  for (u64 m = L; m; m &= m - 1) { moveList[n] = lowestBit(m); U[n++] = 0; }
+  State world, sim;
+  for (int w = 0; w < P.sims; w++) {
+    sampleWorld(G, seat, world);
+    for (int i = 0; i < n; i++) {
+      sim = world;
+      applyMove(sim, moveList[i]);
+      rollout(sim);
+      U[i] += handValue(sim, seat & 1, highBidder, highBid);
+    }
+  }
+  int best = 0;
+  for (int i = 1; i < n; i++) if (U[i] > U[best]) best = i;
+  return moveList[best];
+}
+
+// Average tricks the team of `seat` takes with trumps s when `seat` leads, over sampled deals.
+static float estimateTricks(int seat, int s, int sims) {
+  float sum = 0;
+  State world;
+  for (int w = 0; w < sims; w++) {
+    sampleWorld(G, seat, world);
+    world.trump = s; world.leader = world.turn = seat;
+    world.trickLen = 0; world.tricksDone = 0; world.tricks[0] = world.tricks[1] = 0;
+    rollout(world);
+    sum += (float)world.tricks[seat & 1];
+  }
+  return sum / (float)sims;
+}
+
+EXPORT(ai_bid) int ai_bid(int seat) {
+  seat &= 3;
+  if (phase != 0 || seat != bidTurn) return 0;
+  const Persona& P = personas[seat];
+  int sims = P.sims / 4 < 8 ? 8 : P.sims / 4;
+  float margin = P.noise >= 0.15f ? 0.f : 1.f; // Easy bids its estimate and so overbids
+  int bestPack = 0;
+  float bestEst = -1;
+  for (int s = 0; s < 4; s++) {
+    int len = popc(G.hand[seat] & suitMask(s));
+    int minBid = highBid + 1 < 7 ? 7 : highBid + 1;
+    if (optSuitLimit && minBid <= len) minBid = len + 1;
+    if (minBid > 13) continue;
+    float est = estimateTricks(seat, s, sims);
+    int target = (int)(est - margin);
+    if (highBidder == ((seat + 2) & 3)) target -= 1; // raise a partner's bid only with a trick to spare
+    if (minBid <= target && est > bestEst) { bestEst = est; bestPack = minBid * 4 + (optSuitLimit ? s : 0); }
+  }
+  return bestPack;
+}
+
+EXPORT(ai_trump) int ai_trump(int seat) {
+  if (phase != 1) return -1;
+  int sims = personas[seat & 3].sims / 4 < 8 ? 8 : personas[seat & 3].sims / 4;
+  int best = 0;
+  float bestEst = -1;
+  for (int s = 0; s < 4; s++) { float e = estimateTricks(seat & 3, s, sims); if (e > bestEst) { bestEst = e; best = s; } }
+  return best;
 }
 
 EXPORT(out_ptr) int out_ptr() { return (int)(unsigned long)OUT; }
