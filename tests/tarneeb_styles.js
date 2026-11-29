@@ -12,3 +12,89 @@ W.set_style(1, 3); assert.strictEqual(W.get_style(1), 3);
 W.set_style(2, 9); assert.strictEqual(W.get_style(2), 0, 'unknown styles are Steady');
 W.init(2); assert.strictEqual(W.get_style(1), 0, 'init resets styles');
 console.log('tarneeb styles: exports ok');
+
+const suitOf = c => Math.floor(c / 13), rankOf = c => c % 13;
+// Plays one hand with the given styles on seats 1 to 3 (seat 0 Steady) and dials; calls onMove before each
+// card with the position, and returns every bot choice.
+function playHand(seed, style, opts = {}) {
+  const { tol = 1e9, rate = 1, limit = 1, mode = 7, sims = 20, onMove, onBid, totals = [0, 0] } = opts;
+  W.init(seed); W.set_options(0, 1, limit); W.set_target(41); W.set_totals(totals[0], totals[1]);
+  for (let s = 0; s < 4; s++) { W.set_persona(s, sims, 0); W.set_bidding(s, mode); }
+  for (let s = 1; s < 4; s++) { W.set_style(s, style); if (style) W.set_style_dials(s, tol, tol, rate); }
+  W.start_hand(seed % 4);
+  const seq = [];
+  while (W.get_phase() === 0) {
+    const s = W.bid_turn(), info = out(W.contract_info()), legal = out(W.legal_bids(s));
+    const pg = W.get_bid((s + 2) & 3), x = W.ai_bid(s);
+    if (onBid) onBid({ s, x, legal, highBidder: info[0], partnerBid: pg });
+    seq.push(x); W.make_bid(s, x >> 2, x & 3);
+  }
+  if (W.get_phase() === 4) return seq;
+  if (W.get_phase() === 1) W.set_trump(W.ai_trump(out(W.contract_info())[0]));
+  const trump = out(W.contract_info())[2], bidder = out(W.contract_info())[0];
+  const voids = [0, 0, 0, 0].map(() => new Set()), lastLed = [-1, -1, -1, -1], played = new Set();
+  let trick = [], leader = W.get_leader();
+  while (W.get_phase() === 2) {
+    const s = W.get_turn(), legal = out(W.legal_list(s)), hand = out(W.hand_list(s));
+    const c = W.ai_move(s);
+    if (onMove) onMove({ s, c, legal, hand, trick: trick.slice(), leader, trump, bidder, voids, lastLed, played });
+    seq.push(c);
+    if (trick.length === 0) lastLed[s] = suitOf(c);
+    else if (suitOf(c) !== suitOf(trick[0])) voids[s].add(suitOf(trick[0]));
+    trick.push(c); played.add(c);
+    const r = W.play(c);
+    if (r >= 0) { trick = []; leader = r; }
+  }
+  return seq;
+}
+// The index in trick of the card winning it so far.
+function winIdx(trick, trump) {
+  let w = 0;
+  for (let i = 1; i < trick.length; i++) {
+    const c = trick[i], b = trick[w];
+    if ((suitOf(c) === trump && suitOf(b) !== trump) || (suitOf(c) === suitOf(b) && rankOf(c) > rankOf(b))) w = i;
+  }
+  return w;
+}
+const beats = (c, trick, trump) => { const t = trick.concat([c]); return winIdx(t, trump) === t.length - 1; };
+
+// Steady, and every style at rate 0, play and bid exactly alike.
+for (let k = 0; k < 12; k++) {
+  const steady = playHand(7000 + k, 0, { tol: 0, rate: 0 });
+  for (let style = 1; style <= 4; style++) assert.deepStrictEqual(playHand(7000 + k, style, { tol: 1e9, rate: 0 }), steady, `deal ${k} style ${style} at rate 0`);
+}
+
+// Card habits, forced on (huge tolerance, rate 1).
+let checks = { bold: 0, cautious: 0, under: 0, lead: 0, spoil: 0, single: 0 };
+for (let k = 0; k < 40; k++) {
+  for (const style of [1, 2, 3, 4]) {
+    playHand(7100 + k, style, { limit: k % 2, onMove: p => {
+      const { s, c, legal, hand, trick, leader, trump, bidder, voids, lastLed, played } = p;
+      if (legal.length === 1) { assert.strictEqual(c, legal[0]); checks.single++; return; }
+      if (s === 0) return;
+      if (style === 1 && trick.length === 0) {
+        const side = [0, 1, 2, 3].filter(x => x !== trump && hand.some(h => suitOf(h) === x));
+        if (side.length) {
+          const len = x => hand.filter(h => suitOf(h) === x).length, high = x => hand.filter(h => suitOf(h) === x && rankOf(h) >= 9).length;
+          side.sort((a, b) => len(b) - len(a) || high(b) - high(a) || b - a);
+          assert.strictEqual(suitOf(c), side[0], 'Bold bidder runs its long suit'); checks.bold++;
+        }
+      }
+      if (style === 2 && legal.some(x => suitOf(x) !== trump)) { assert.notStrictEqual(suitOf(c), trump, 'Cautious saves trumps'); checks.cautious++; }
+      if (style === 3 && trick.length > 0 && ((leader + winIdx(trick, trump)) & 3) === ((s + 2) & 3)) {
+        if (legal.some(x => !beats(x, trick, trump))) { assert.ok(!beats(c, trick, trump), 'Backer never overtakes'); checks.under++; }
+      }
+      if (style === 3 && trick.length === 0) {
+        const ps = lastLed[(s + 2) & 3];
+        if (ps >= 0 && ps !== trump && hand.some(h => suitOf(h) === ps)) { assert.strictEqual(suitOf(c), ps, 'Backer leads its partner\'s suit'); checks.lead++; }
+      }
+      if (style === 4 && trick.length === 0 && (bidder & 1) !== (s & 1) && hand.some(h => suitOf(h) === trump)) {
+        const rest = Array.from({ length: 13 }, (_, r) => trump * 13 + r).filter(x => !played.has(x) && !hand.includes(x));
+        const oppsVoid = [(s + 1) & 3, (s + 3) & 3].every(o => voids[o].has(trump));
+        if (rest.length && !oppsVoid) { assert.strictEqual(suitOf(c), trump, 'Spoiler draws trumps'); checks.spoil++; }
+      }
+    } });
+  }
+}
+for (const [k, v] of Object.entries(checks)) assert.ok(v >= 10, `habit check ${k} ran (${v})`);
+console.log('tarneeb styles: card habits ok', JSON.stringify(checks));

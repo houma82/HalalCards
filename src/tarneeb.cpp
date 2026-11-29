@@ -556,6 +556,77 @@ EXPORT(habit_count) int habit_count(int seat) { return habitN[seat & 3]; }
 EXPORT(set_totals) void set_totals(int a, int b) { totals[0] = a; totals[1] = b; }
 EXPORT(set_target) void set_target(int p) { target = p > 0 ? p : 41; }
 
+// Whether card c would win the trick in progress so far.
+static bool beatsTrick(const State& st, int c) {
+  if (st.trickLen == 0) return true;
+  int w = st.trick[trickWinIdx(st)];
+  return (suitOf(c) == st.trump && suitOf(w) != st.trump) || (suitOf(c) == suitOf(w) && rankOf(c) > rankOf(w));
+}
+
+// The suit the partner of seat last led this hand, from the play record, or -1.
+static int partnerLastLed(int seat) {
+  int p = (seat + 2) & 3, lead = highBidder, last = -1;
+  State t; t.trump = G.trump; t.trickLen = 4;
+  for (int i = 0; i < histLen; i += 4) {
+    if (lead == p) last = suitOf(hist[i]);
+    if (i + 4 > histLen) break;
+    for (int k = 0; k < 4; k++) t.trick[k] = hist[i + k];
+    lead = (lead + trickWinIdx(t)) & 3;
+  }
+  return last;
+}
+
+// The style's habit as a set of legal cards to choose from, or 0 when no habit applies.
+static u64 habitCards(int seat, u64 L) {
+  int id = styles[seat].id, tr = G.trump;
+  u64 trumps = tr >= 0 ? suitMask(tr) : 0, h = G.hand[seat];
+  bool leading = G.trickLen == 0;
+  if (id == 1 && leading) { // Bold bidder: run the long suit
+    int bs = -1, bl = 0, bh = 0;
+    for (int s = 3; s >= 0; s--) {
+      if (s == tr) continue;
+      u64 m = h & suitMask(s);
+      int len = popc(m), hi = 0;
+      for (u64 x = m; x; x &= x - 1) if (rankOf(lowestBit(x)) >= 9) hi++;
+      if (len > bl || (len == bl && len && hi > bh)) { bs = s; bl = len; bh = hi; }
+    }
+    return bs >= 0 ? L & suitMask(bs) : 0;
+  }
+  if (id == 2) return L & trumps ? L & ~trumps : 0; // Cautious: save trumps
+  if (id == 3) { // Partner's backer
+    int p = (seat + 2) & 3;
+    if (!leading) {
+      if (((G.leader + trickWinIdx(G)) & 3) != p) return 0;
+      u64 under = 0;
+      for (u64 m = L; m; m &= m - 1) if (!beatsTrick(G, lowestBit(m))) under |= bit(lowestBit(m));
+      return under; // never overtake a winning partner
+    }
+    int s = partnerLastLed(seat);
+    return s >= 0 && s != tr ? L & suitMask(s) : 0; // lead the partner's suit
+  }
+  if (id == 4 && leading && tr >= 0 && highBidder >= 0 && (highBidder & 1) != (seat & 1) && (h & trumps)) { // Spoiler: draw trumps
+    u64 outside = trumps & ~G.played & ~h;
+    int o1 = (seat + 1) & 3, o2 = (seat + 3) & 3;
+    bool oppsVoid = (G.voids[o1] & trumps) && (G.voids[o2] & trumps);
+    return outside && !oppsVoid ? L & trumps : 0;
+  }
+  return 0;
+}
+
+// After the search (U[i] summed over sims), the style may play its habit card instead of the best one.
+static int cardHabit(int seat, int n, int best, int sims) {
+  if (!styles[seat].id) return best;
+  u64 set = habitCards(seat, legalMask(G, seat));
+  int prop = -1;
+  for (int i = 0; i < n; i++) if ((set & bit(moveList[i])) && (prop < 0 || U[i] > U[prop])) prop = i;
+  if (prop < 0 || prop == best) return best;
+  float tol = styles[seat].cardTol, rate = styles[seat].rate;
+  moodDials(seat, tol, rate);
+  if (rate <= 0 || (U[best] - U[prop]) / (float)sims > tol || rndF() >= rate) return best; // rate 0 draws nothing, as Steady
+  habitN[seat]++;
+  return prop;
+}
+
 EXPORT(ai_move) int ai_move(int seat) {
   seat &= 3;
   if (phase != 2 || seat != G.turn) return -1;
@@ -577,7 +648,7 @@ EXPORT(ai_move) int ai_move(int seat) {
   }
   int best = 0;
   for (int i = 1; i < n; i++) if (U[i] > U[best]) best = i;
-  return moveList[best];
+  return moveList[cardHabit(seat, n, best, P.sims)];
 }
 
 // Coach: the card search for a seat, as ai_move runs it, with each card's average score value and tricks.
