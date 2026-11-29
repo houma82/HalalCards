@@ -98,3 +98,44 @@ for (let k = 0; k < 40; k++) {
 }
 for (const [k, v] of Object.entries(checks)) assert.ok(v >= 10, `habit check ${k} ran (${v})`);
 console.log('tarneeb styles: card habits ok', JSON.stringify(checks));
+
+// Bid habits at Normal's bidding (mode 7), forced on.
+let bidChecks = { bold: 0, cautious: 0, backer: 0, spoiler: 0 };
+for (let k = 0; k < 40; k++) {
+  for (const style of [1, 2, 3, 4]) {
+    playHand(7300 + k, style, { limit: k % 2, onBid: ({ s, x, legal, highBidder, partnerBid }) => {
+      if (s === 0) return;
+      if (style === 1) { const top = legal.length ? Math.max(...legal.map(p => p >> 2)) : 0; assert.strictEqual(x >> 2, top, 'Bold bids the highest'); bidChecks.bold++; }
+      if (style === 2) { assert.strictEqual(x, 0, 'Cautious passes'); bidChecks.cautious++; }
+      if (style === 3 && partnerBid > 0 && legal.length) { assert.ok(x > 0, 'Backer supports'); bidChecks.backer++; }
+      if (style === 4 && highBidder >= 0 && (highBidder & 1) !== (s & 1) && legal.length) { assert.ok(x > 0, 'Spoiler outbids'); bidChecks.spoiler++; }
+    } });
+  }
+}
+for (const [k, v] of Object.entries(bidChecks)) assert.ok(v >= 10, `bid check ${k} ran (${v})`);
+
+// Easy bidding (mode 0): Bold bids more often than Steady, Cautious less.
+const bidsMade = style => { let n = 0; for (let k = 0; k < 150; k++) playHand(7500 + k, style, { mode: 0, sims: 10, tol: 0, rate: 1, onBid: ({ s, x }) => { if (s && x) n++; } }); return n; };
+const nSteady = bidsMade(0), nBold = bidsMade(1), nCautious = bidsMade(2);
+assert.ok(nBold > nSteady && nCautious < nSteady, `Easy bids: bold ${nBold}, steady ${nSteady}, cautious ${nCautious}`);
+
+// Mood: near the end (34 of 41), habits show less than at 0 to 0.
+const habits = totals => { let n = 0; for (let k = 0; k < 30; k++) { playHand(7700 + k, 1, { tol: 1, rate: 0.8, totals }); for (let s = 1; s < 4; s++) n += W.habit_count(s); } return n; };
+const hEarly = habits([0, 0]), hLate = habits([34, 34]);
+assert.ok(hLate < hEarly, `mood: ${hLate} habits near the end against ${hEarly}`);
+
+// The coach is the same whatever the bots' styles: at seat 0's first bid, bid_analyze gives the same list.
+for (let k = 0; k < 6; k++) {
+  W.init(7900 + k); W.set_options(0, 1, k % 2); W.set_target(41); W.set_totals(0, 0);
+  for (let s = 0; s < 4; s++) { W.set_persona(s, 20, 0); W.set_bidding(s, 7); }
+  W.start_hand(k % 4);
+  while (W.bid_turn() !== 0) { const s = W.bid_turn(), x = W.ai_bid(s); W.make_bid(s, x >> 2, x & 3); }
+  W.save_state(5);
+  const a = out(3 * W.bid_analyze(0));
+  for (let style = 1; style <= 4; style++) {
+    W.load_state(5);
+    for (let q = 1; q < 4; q++) W.set_style(q, style);
+    assert.deepStrictEqual(out(3 * W.bid_analyze(0)), a, 'coach unchanged by styles');
+  }
+}
+console.log('tarneeb styles: bid habits, mood and coach ok', JSON.stringify(bidChecks), `easy bids ${nBold}/${nSteady}/${nCautious}, habits ${hEarly} then ${hLate}`);

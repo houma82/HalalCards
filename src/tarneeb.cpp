@@ -725,10 +725,11 @@ static float contractValue(int t, int bt, int bid, int tb) {
 // Every legal action's expected game value and chance of making it (pass first, then each suit's bids).
 // Without the suit limit every suit packs as suit 0, so a bid appears once per suit.
 // avg 0 keeps the sums, so evBid compares exactly the totals it always compared.
+static int bidSims(const Persona& P) { return P.sims / 4 < 60 ? 60 : P.sims / 4; }
 static int evBidAll(int seat, int* packs, float* vals, float* makes, int avg) {
   const Persona& P = personas[seat];
   // Few worlds make the best of many noisy bid values an overestimate, so every level bids from at least 60.
-  int sims = P.sims / 4 < 60 ? 60 : P.sims / 4;
+  int sims = bidSims(P);
   int t = seat & 1, minBid = highBid + 1 < 7 ? 7 : highBid + 1;
   float val[4][14], mk[4][14], pass = 0;
   for (int s = 0; s < 4; s++) for (int b = 0; b < 14; b++) val[s][b] = mk[s][b] = 0;
@@ -754,12 +755,35 @@ static int evBidAll(int seat, int* packs, float* vals, float* makes, int avg) {
       if (legalBid(seat, b, optSuitLimit ? s : 0)) { packs[n] = b * 4 + (optSuitLimit ? s : 0); vals[n] = val[s][b] / div; makes[n] = mk[s][b] / (float)sims; n++; }
   return n;
 }
+// After the bid search: the style may take its favourite action when within the bid tolerance of the best.
+// vals are sums over div worlds; index 0 is pass.
+static int bidHabit(int seat, const int* packs, const float* vals, int n, int best, float div) {
+  int id = styles[seat].id;
+  if (!id) return best;
+  float tol = styles[seat].bidTol, rate = styles[seat].rate;
+  moodDials(seat, tol, rate);
+  float lim = vals[best] - tol * div;
+  int prop = -1;
+  if (id == 1) { // Bold bidder: the highest bid within tolerance
+    for (int i = 0; i < n; i++)
+      if (vals[i] >= lim && (prop < 0 || (packs[i] >> 2) > (packs[prop] >> 2) || ((packs[i] >> 2) == (packs[prop] >> 2) && vals[i] > vals[prop]))) prop = i;
+  } else if (id == 2) { // Cautious: pass, else the lowest bid within tolerance
+    if (vals[0] >= lim) prop = 0;
+    else for (int i = 1; i < n; i++)
+      if (vals[i] >= lim && (prop < 0 || (packs[i] >> 2) < (packs[prop] >> 2) || ((packs[i] >> 2) == (packs[prop] >> 2) && vals[i] > vals[prop]))) prop = i;
+  } else if ((id == 3 && bidOf[(seat + 2) & 3] > 0) || (id == 4 && highBidder >= 0 && (highBidder & 1) != (seat & 1))) {
+    for (int i = 1; i < n; i++) if (prop < 0 || vals[i] > vals[prop]) prop = i; // the best bid, not a pass
+  }
+  if (prop < 0 || prop == best || vals[prop] < lim || rate <= 0 || rndF() >= rate) return best;
+  habitN[seat]++;
+  return prop;
+}
 static int evBid(int seat) {
   int packs[60], n; float vals[60], makes[60];
   n = evBidAll(seat, packs, vals, makes, 0);
   int best = 0;
   for (int i = 1; i < n; i++) if (vals[i] > vals[best]) best = i;
-  return packs[best];
+  return packs[bidHabit(seat, packs, vals, n, best, (float)bidSims(personas[seat]))];
 }
 
 // Coach: the bid evaluation for a seat, each action once (without the suit limit, a bid's best suit).
@@ -783,6 +807,18 @@ EXPORT(bid_analyze) int bid_analyze(int seat) {
 
 EXPORT(score_value) float score_value(int us, int them) { return scoreValue(us, them); }
 
+// Easy bidding: the minimum bid in the suit with the best estimate, when the estimate less the margin reaches it.
+static int easyPick(int seat, const float* est, const int* minB, float margin, bool needSpare) {
+  int bestPack = 0;
+  float bestEst = -1;
+  for (int s = 0; s < 4; s++) {
+    if (minB[s] > 13) continue;
+    int need = (int)(est[s] - margin);
+    if (needSpare && highBidder == ((seat + 2) & 3)) need -= 1; // raise a partner's bid only with a trick to spare
+    if (minB[s] <= need && est[s] > bestEst) { bestEst = est[s]; bestPack = minB[s] * 4 + (optSuitLimit ? s : 0); }
+  }
+  return bestPack;
+}
 EXPORT(ai_bid) int ai_bid(int seat) {
   seat &= 3;
   if (phase != 0 || seat != bidTurn) return 0;
@@ -790,19 +826,27 @@ EXPORT(ai_bid) int ai_bid(int seat) {
   if (P.mode & 2) return evBid(seat);
   int sims = P.sims / 4 < 8 ? 8 : P.sims / 4;
   float margin = P.noise >= 0.15f ? 0.f : 0.5f; // Easy bids its estimate and so overbids; 1 trick threw in a quarter of deals
-  int bestPack = 0;
-  float bestEst = -1;
+  float est[4]; int minB[4];
   for (int s = 0; s < 4; s++) {
     int len = popc(G.hand[seat] & suitMask(s));
-    int minBid = highBid + 1 < 7 ? 7 : highBid + 1;
-    if (optSuitLimit && minBid <= len) minBid = len + 1;
-    if (minBid > 13) continue;
-    float est = estimateTricks(seat, s, sims);
-    int target = (int)(est - margin);
-    if (highBidder == ((seat + 2) & 3)) target -= 1; // raise a partner's bid only with a trick to spare
-    if (minBid <= target && est > bestEst) { bestEst = est; bestPack = minBid * 4 + (optSuitLimit ? s : 0); }
+    minB[s] = highBid + 1 < 7 ? 7 : highBid + 1;
+    if (optSuitLimit && minB[s] <= len) minB[s] = len + 1;
+    est[s] = minB[s] > 13 ? -1 : estimateTricks(seat, s, sims);
   }
-  return bestPack;
+  int pick = easyPick(seat, est, minB, margin, true);
+  int id = styles[seat].id;
+  bool oppHigh = highBidder >= 0 && (highBidder & 1) != (seat & 1);
+  if (!id || (id == 4 && !oppHigh)) return pick;
+  int alt = id == 1 ? easyPick(seat, est, minB, margin - 0.5f, true)   // Bold bidder: half a trick short is enough
+          : id == 2 ? easyPick(seat, est, minB, margin + 0.5f, true)   // Cautious: half a trick to spare
+          : id == 3 ? easyPick(seat, est, minB, margin, false)         // Partner's backer: raises without the spare trick
+          : easyPick(seat, est, minB, margin - 1.f, true);             // Spoiler: outbids an opponent a trick short
+  if (alt == pick) return pick;
+  float tol = 0, rate = styles[seat].rate;
+  moodDials(seat, tol, rate);
+  if (rate <= 0 || rndF() >= rate) return pick;
+  habitN[seat]++;
+  return alt;
 }
 
 EXPORT(ai_trump) int ai_trump(int seat) {
