@@ -64,10 +64,34 @@ if (!isMainThread) {
       }),
     };
   }
+  // Following positions (holding the suit led), for screening follow rules offline against exact costs.
+  function followFeatures(k, p, alts, hist, dealt, info) {
+    const played = new Set(hist.slice(0, k));
+    const me = p.mover, partner = (me + 2) % 4, led = suit(p.trick[0]);
+    const hand = dealt[me].filter(c => !played.has(c));
+    const voids = [0, 1, 2, 3].map(() => [false, false, false, false]);
+    for (let i = 0; i < k; i++) { const t = info[i]; if (t.trick.length && suit(hist[i]) !== suit(t.trick[0])) voids[t.mover][suit(t.trick[0])] = true; }
+    const wi = trickWinnerIdx(p.trick), win = p.trick[wi], winSeat = (p.leader + wi) % 4;
+    const teamA = me % 2 === 0;
+    const bestV = alts.reduce((b, a) => (teamA ? Math.min(b, a.v) : Math.max(b, a.v)), teamA ? 1e9 : -1e9);
+    const later = [1, 2, 3].slice(0, 3 - p.trick.length).map(d => (me + d) % 4);
+    const unseen = [...Array(52).keys()].filter(x => !played.has(x) && !hand.includes(x) && !p.trick.includes(x));
+    return {
+      k, pos: p.trick.length, trickPts: p.trick.reduce((a, c) => a + pts(c), 0), led, winRank: rank(win),
+      partnerWinning: winSeat === partner, laterVoid: later.some(s => voids[s][led]), laterPartner: later.includes(partner),
+      leekhaOut: [QS, TD].filter(x => unseen.includes(x)).length, heartsOut: unseen.filter(x => suit(x) === 3).length,
+      ledLeekhaOut: (led === 2 && unseen.includes(QS)) || (led === 1 && unseen.includes(TD)),
+      unseenInSuit: unseen.filter(x => suit(x) === led).length, len: hand.filter(x => suit(x) === led).length,
+      trickNo: Math.floor(k / 4) + 1, played: hist[k],
+      cards: alts.filter(a => suit(a.c) === led).map(a => ({ c: a.c, r: rank(a.c), cost: teamA ? a.v - bestV : bestV - a.v })),
+    };
+  }
+  const followRows = [];
   const leadRows = [];
   parentPort.on('message', ({ hands }) => {
     const found = [];
     leadRows.length = 0;
+    followRows.length = 0;
     let positions = 0, solved = 0;
     for (const h of hands) {
       W.init(1000003 * (h + 1));
@@ -105,6 +129,7 @@ if (!isMainThread) {
         solved++;
         const p = info[k], mine = hist[k];
         if (workerData.leads && p.trick.length === 0) leadRows.push(leadFeatures(k, p, alts, hist, dealt, info));
+        if (workerData.follows && p.trick.length && alts.filter(a => suit(a.c) === suit(p.trick[0])).length > 1) followRows.push(followFeatures(k, p, alts, hist, dealt, info));
         // Values are team A's (seats 0 and 2) final points: team A minimizes, team B maximizes.
         const teamA = p.mover % 2 === 0;
         const better = (a, b) => (teamA ? a < b : a > b);
@@ -142,7 +167,7 @@ if (!isMainThread) {
       }
       W.dd_done();
     }
-    parentPort.postMessage({ found, positions, solved, hands: hands.length, leads: leadRows.slice() });
+    parentPort.postMessage({ found, positions, solved, hands: hands.length, leads: leadRows.slice(), follows: followRows.slice() });
   });
 } else {
   const args = process.argv.slice(2);
@@ -151,8 +176,8 @@ if (!isMainThread) {
   const threads = Number(opt('--threads', Math.max(1, os.cpus().length - 2)));
   const wasmFile = opt('--wasm', path.join(__dirname, '..', 'web', 'leekha.wasm'));
   const jsonOut = opt('--json', null);
-  const leadsOut = opt('--leads', null);
-  const leadRowsAll = [];
+  const leadsOut = opt('--leads', null), followsOut = opt('--follows', null);
+  const leadRowsAll = [], followRowsAll = [];
   const wasm = fs.readFileSync(wasmFile);
   const all = [];
   let positions = 0, solved = 0, handsDone = 0, next = 0;
@@ -175,12 +200,13 @@ if (!isMainThread) {
     group(x => (x.tags.length ? x.tags : ['(no partner or points tag)']), 'By tag:');
     group(x => `trick ${x.trickNo}`, 'By trick:', 13);
     if (leadsOut) fs.writeFileSync(leadsOut, JSON.stringify(leadRowsAll));
+    if (followsOut) fs.writeFileSync(followsOut, JSON.stringify(followRowsAll));
     if (jsonOut) fs.writeFileSync(jsonOut, JSON.stringify({ hands: handsDone, from, positions, solved, mistakes: all }, null, 1));
   };
   const BATCH = 5;
   let active = 0;
   for (let i = 0; i < threads; i++) {
-    const w = new Worker(__filename, { workerData: { wasm, from, nodeK: 1500, leads: !!leadsOut } });
+    const w = new Worker(__filename, { workerData: { wasm, from, nodeK: 1500, leads: !!leadsOut, follows: !!followsOut } });
     active++;
     const send = () => {
       if (next >= nHands) { w.terminate(); if (--active === 0) report(); return; }
@@ -189,7 +215,7 @@ if (!isMainThread) {
       w.postMessage({ hands });
     };
     w.on('message', r => {
-      all.push(...r.found); leadRowsAll.push(...r.leads); positions += r.positions; solved += r.solved; handsDone += r.hands;
+      all.push(...r.found); leadRowsAll.push(...r.leads); followRowsAll.push(...r.follows); positions += r.positions; solved += r.solved; handsDone += r.hands;
       process.stderr.write(`\r  ${handsDone} of ${nHands} hands, ${Math.round((Date.now() - t0) / 1000)} s   `);
       send();
     });
