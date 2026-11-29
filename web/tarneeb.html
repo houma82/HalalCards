@@ -421,8 +421,8 @@ const RANKS = ['2','3','4','5','6','7','8','9','10','11','12','13','1']; // 1 is
 const NAMES = ['You', 'Rami', 'Nada', 'Ziad'];
 const POS = ['bottom', 'right', 'top', 'left'];
 const DISPLAY_SUIT_ORDER = [2, 3, 0, 1];
-// Measured with scripts/tarneeb_levels.js: Normal beats Easy 83.7% of games, Hard beats Normal 73.0%.
-const LEVELS = { easy: { sims: 10, noise: 0.35 }, normal: { sims: 30, noise: 0.1 }, hard: { sims: 300, noise: 0 } };
+// Measured with scripts/tarneeb_levels.js: Normal beats Easy 88.2% of games, Hard beats Normal 75.7%. bid is the engine's bidding mode.
+const LEVELS = { easy: { sims: 10, noise: 0.35, bid: 0 }, normal: { sims: 30, noise: 0.1, bid: 3 }, hard: { sims: 300, noise: 0, bid: 3 } };
 
 const suitOf = c => Math.floor(c / 13), rankOf = c => c % 13;
 const label = c => `${COLORS[suitOf(c)]} ${RANKS[rankOf(c)]}`;
@@ -471,6 +471,8 @@ async function pushEngineSettings() {
   const st = S.rules, L = LEVELS[st.difficulty] || LEVELS.normal;
   await call('set_options', st.scoring, st.kaboot ? 1 : 0, st.suitLimit ? 1 : 0);
   for (let s = 1; s < 4; s++) await call('set_persona', s, L.sims, L.noise);
+  for (let s = 1; s < 4; s++) await call('set_bidding', s, L.bid);
+  await call('set_target', st.target);
 }
 
 async function newGame() {
@@ -490,6 +492,7 @@ async function newGame() {
 async function startHand() {
   S.busy = true;
   S.handNo++;
+  await call('set_totals', S.totals[0], S.totals[1]);
   await call('start_hand', S.dealer);
   S.log = [];
   S.shownTrick = null; S.raised = null; S.bidSuit = null;

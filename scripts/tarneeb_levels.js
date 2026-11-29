@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const W = new WebAssembly.Instance(new WebAssembly.Module(fs.readFileSync(path.join(__dirname, '..', 'web', 'tarneeb.wasm'))), {}).exports;
 const out = n => Array.from(new Int32Array(W.memory.buffer, W.out_ptr(), 256).slice(0, n));
-const LEVELS = { easy: { sims: 10, noise: 0.35 }, normal: { sims: 30, noise: 0.1 }, hard: { sims: 300, noise: 0 } };
+const LEVELS = { easy: { sims: 10, noise: 0.35, bid: 0 }, normal: { sims: 30, noise: 0.1, bid: 3 }, hard: { sims: 300, noise: 0, bid: 3 } };
 const [a, b] = [process.argv[2] || 'normal', process.argv[3] || 'easy'];
 const games = Number(process.argv[4] || 200), target = Number(process.argv[5] || 41);
 
@@ -14,8 +14,8 @@ function playGame(g, aTeam) {
   let dealer = g % 4;
   for (let h = 0; h < 200; h++) {
     W.init(g * 1000 + h);
-    W.set_options(0, 1, 1);
-    for (let s = 0; s < 4; s++) { const L = LEVELS[s % 2 === aTeam ? a : b]; W.set_persona(s, L.sims, L.noise); }
+    W.set_options(0, 1, 1); W.set_target(target); W.set_totals(totals[0], totals[1]);
+    for (let s = 0; s < 4; s++) { const L = LEVELS[s % 2 === aTeam ? a : b]; W.set_persona(s, L.sims, L.noise); W.set_bidding(s, L.bid); }
     W.start_hand(dealer);
     dealer = (dealer + 1) % 4;
     while (W.get_phase() === 0) { const s = W.bid_turn(), x = W.ai_bid(s); W.make_bid(s, x >> 2, x & 3); }
