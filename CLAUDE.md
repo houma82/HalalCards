@@ -125,4 +125,4 @@ Both engines continue the deal's random stream by default, so an engine against 
 
 Now: nothing scheduled. Pick the next item from Later with Ali.
 
-Later: a proper tournament harness and better playout heuristics for bot strength, an Arabic right-to-left interface, the games 400 and Tarneeb, statistics, multiplayer.
+Later: a proper tournament harness and better playout heuristics for bot strength, an Arabic right-to-left interface, the games 400 and Tarneeb, statistics, multiplayer (draft design, not yet approved: `docs/superpowers/specs/2026-11-29-multiplayer-design.md`; free hosting only, server on Cloudflare Durable Objects with the room logic kept host-neutral; start by answering its Open questions).
