@@ -98,4 +98,64 @@ function bruteForce(hands, trick, leader, turn, trump) {
   assert.strictEqual(W.ai_move(W.get_turn()), a);
 }
 
+// Review values: for the last six tricks of finished hands (exact), the best card's value equals the
+// tricks the mover's team ends with when everyone then plays the perfect-play line.
+{
+  for (let h = 0; h < 8; h++) {
+    newHand(W, 4000 + h, h % 2);
+    playOut(W);
+    assert.strictEqual(W.get_phase(), 3);
+    for (let k = 28; k < 52; k += 3) {
+      const o = out(3 * W.dd_analyze(k, 100000, 0));
+      const vals = [], stats = [];
+      for (let i = 0; i < o.length; i += 3) { vals.push(o[i + 1]); stats.push(o[i + 2]); }
+      assert.ok(stats.every(s => s === 0), 'exact late in the hand');
+      W.dd_line_start(k);
+      const mover = (() => { // the seat to play after k cards, from the record
+        let leader = out(W.contract_info())[0], trick = [];
+        const trump = out(W.contract_info())[2];
+        for (let i = 0; i < k; i++) {
+          trick.push(W.history_card(i));
+          if (trick.length === 4) {
+            let w = 0;
+            for (let j = 1; j < 4; j++) {
+              const c = trick[j], b = trick[w], sc = Math.floor(c / 13), sb = Math.floor(b / 13);
+              if ((sc === trump && sb !== trump) || (sc === sb && c % 13 > b % 13)) w = j;
+            }
+            leader = (leader + w) % 4; trick = [];
+          }
+        }
+        return (leader + trick.length) % 4;
+      })();
+      let left;
+      do left = W.dd_line_step(100000, 0); while (left > 0);
+      const t = out(3);
+      assert.strictEqual(Math.max(...vals), 10 * t[mover % 2], `hand ${h} position ${k}`);
+      assert.strictEqual(t[2], 0);
+    }
+  }
+  W.dd_done();
+}
+
+// Early positions: within the page's budget every card gets a value (exact or estimated), quickly.
+{
+  newHand(W, 5000, 1);
+  playOut(W);
+  let t0 = Date.now();
+  const o = out(3 * W.dd_analyze(0, 1500, 1));
+  const first = Date.now() - t0;
+  assert.ok(o.length >= 3);
+  for (let i = 0; i < o.length; i += 3) assert.ok(o[i + 2] !== 2 && o[i + 1] >= 0 && o[i + 1] <= 130);
+  t0 = Date.now();
+  W.dd_line_start(0);
+  let left;
+  do left = W.dd_line_step(1500, 1); while (left > 0);
+  const line = Date.now() - t0;
+  const t = out(3);
+  assert.strictEqual(t[0] + t[1], 13);
+  console.log(`review speed: first card's analysis ${first} ms, whole perfect-play line ${line} ms`);
+  assert.ok(first < 4000 && line < 20000, 'fast enough for the page');
+  W.dd_done();
+}
+
 console.log('tarneeb review: ok');

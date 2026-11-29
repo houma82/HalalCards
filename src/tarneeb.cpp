@@ -280,6 +280,79 @@ EXPORT(dd_solve_current) int dd_solve_current(int nodeLimitK) {
   return ddAborted ? -1 : v;
 }
 
+static unsigned short ddGenExact, ddGenApprox;
+static bool ddFresh = false; // false after dd_done: the next analysis starts with fresh tables
+
+// Values every legal card of the player to move: the mover's team's tricks for the whole hand with
+// perfect play from here (x10), and a status (0 exact, 1 estimated, 2 unknown).
+static int ddScore(const State& st, int nodeLimitK, int approxDepth, int* cards, int* vals, int* stats) {
+  if (!ddFresh) { ddGenExact = ddNextGen(); ddGenApprox = ddNextGen(); ddFresh = true; }
+  u64 keepRng = rngS;
+  int team = st.turn & 1, n = 0, repVal[52], repStat[52];
+  u64 L = legalMask(st, st.turn), reps = ddReduce(st, st.turn, L);
+  for (u64 m = L; m; m &= m - 1) {
+    int c = lowestBit(m), rep = c;
+    if (!(reps & bit(c))) rep = highestBit(reps & suitMask(suitOf(c)) & (bit(c) - 1));
+    if (rep == c) {
+      State ch = st;
+      applyMove(ch, c);
+      ddGen = ddGenExact; ddNodes = 0; ddLimit = (long long)nodeLimitK * 1000; ddAborted = false; ddApprox = false;
+      int f = ddSearch(ch, -1, 14), status = 0;
+      if (ddAborted && approxDepth > 0) {
+        ddGen = ddGenApprox; ddApprox = true; ddApproxRoot = ch.tricksDone; ddApproxDepth = approxDepth;
+        ddNodes = 0; ddAborted = false;
+        f = ddSearch(ch, -1, 14);
+        ddApprox = false; status = 1;
+      }
+      if (ddAborted) status = 2;
+      int t0 = ch.tricks[0] + f;
+      repVal[c] = 10 * (team == 0 ? t0 : 13 - t0);
+      repStat[c] = status;
+    } else { repVal[c] = repVal[rep]; repStat[c] = repStat[rep]; }
+    cards[n] = c; vals[n] = repVal[c]; stats[n] = repStat[c]; n++;
+  }
+  rngS = keepRng;
+  return n;
+}
+
+// The recorded hand after its first k cards, with every hand visible.
+static void ddStart(State& st, int k) {
+  for (int s = 0; s < 4; s++) { st.hand[s] = dealt[s]; st.voids[s] = 0; st.playedBy[s] = 0; }
+  st.played = 0; st.trickLen = 0; st.tricksDone = 0; st.tricks[0] = st.tricks[1] = 0;
+  st.trump = G.trump; st.leader = st.turn = highBidder < 0 ? 0 : highBidder;
+  if (k > histLen) k = histLen;
+  for (int i = 0; i < k; i++) applyMove(st, hist[i]);
+}
+
+EXPORT(dd_analyze) int dd_analyze(int k, int nodeLimitK, int approxDepth) {
+  if (phase != 2 && phase != 3) return 0;
+  State st;
+  ddStart(st, k);
+  if (st.tricksDone >= 13) return 0;
+  int cards[13], vals[13], stats[13];
+  int n = ddScore(st, nodeLimitK, approxDepth, cards, vals, stats);
+  for (int i = 0; i < n; i++) { OUT[3 * i] = cards[i]; OUT[3 * i + 1] = vals[i]; OUT[3 * i + 2] = stats[i]; }
+  return n;
+}
+
+// Perfect-play line from position k, one card per call so the page can stop it.
+static State lineSt;
+static bool lineApprox;
+EXPORT(dd_line_start) void dd_line_start(int k) { ddStart(lineSt, k); lineApprox = false; }
+EXPORT(dd_line_step) int dd_line_step(int nodeLimitK, int approxDepth) {
+  if ((phase == 2 || phase == 3) && lineSt.tricksDone < 13) {
+    int cards[13], vals[13], stats[13];
+    int n = ddScore(lineSt, nodeLimitK, approxDepth, cards, vals, stats), best = -1;
+    for (int i = 0; i < n; i++) if (stats[i] != 2 && (best < 0 || vals[i] > vals[best])) best = i;
+    if (best < 0) best = 0;
+    if (stats[best] != 0) lineApprox = true;
+    applyMove(lineSt, cards[best]);
+  }
+  OUT[0] = lineSt.tricks[0]; OUT[1] = lineSt.tricks[1]; OUT[2] = lineApprox ? 1 : 0;
+  return ddCardsLeft(lineSt);
+}
+EXPORT(dd_done) void dd_done() { ddFresh = false; }
+
 // The hand's value for team t: its score change minus the opponents', with all 13 tricks worth a win.
 static float handValue(const State& st, int t, int bidder, int bid) {
   int d[2];
