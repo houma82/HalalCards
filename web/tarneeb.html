@@ -383,6 +383,10 @@ button, .card { touch-action: manipulation; }
       <label class="opt"><input type="checkbox" name="suitLimit"><span>Suit length limit</span>
         <small>Each bid names a hidden suit, and must be higher than the number of cards you hold in it. The winning bid's suit is trumps.</small></label>
       <div class="row">Game to <select name="target"><option value="31">31</option><option value="41">41</option></select></div>
+      <div class="row">Dealing
+        <select name="shuffle"><option value="0">Full shuffle</option><option value="6">Table, 6 shuffles</option><option value="2">Table, 2 shuffles</option></select>
+      </div>
+      <small class="hint">Table dealing gathers the last hand's tricks, shuffles them overhand and cuts, then deals 13 cards in a row to each player, so long suits and voids are more common. The first hand of each game is fully shuffled.</small>
     </fieldset>
     <fieldset>
       <legend>Computer players</legend>
@@ -454,7 +458,7 @@ const call = async (fn, ...args) => (await eng(fn, ...args)).r;
 const list = async (fn, ...args) => (await eng(fn, ...args)).list;
 
 const S = {
-  settings: { difficulty: 'normal', scoring: 0, kaboot: true, suitLimit: true, target: 41, speed: 'normal' },
+  settings: { difficulty: 'normal', scoring: 0, kaboot: true, suitLimit: true, target: 41, shuffle: 0, speed: 'normal' },
   totals: [0, 0], lastDelta: [0, 0], dealer: 0, handNo: 0,
   rules: null, restartPending: false, // rules: the settings in force for the current game
   phase: 'idle', busy: false, raised: null, undo: [], log: [], shownTrick: null, gameOver: null, bidSuit: null,
@@ -473,13 +477,14 @@ async function pushEngineSettings() {
   for (let s = 1; s < 4; s++) await call('set_persona', s, L.sims, L.noise);
   for (let s = 1; s < 4; s++) await call('set_bidding', s, L.bid);
   await call('set_target', st.target);
+  await call('set_shuffle', st.shuffle || 0); // also makes the game's first deal a full shuffle
 }
 
 async function newGame() {
   S.busy = true;
   S.restartPending = false;
-  const { difficulty, scoring, kaboot, suitLimit, target } = S.settings;
-  S.rules = { difficulty, scoring, kaboot, suitLimit, target };
+  const { difficulty, scoring, kaboot, suitLimit, target, shuffle } = S.settings;
+  S.rules = { difficulty, scoring, kaboot, suitLimit, target, shuffle };
   await pushEngineSettings();
   S.totals = [0, 0];
   S.lastDelta = [0, 0];
@@ -891,6 +896,7 @@ function openSettings() {
   f.kaboot.checked = !!st.kaboot;
   f.suitLimit.checked = !!st.suitLimit;
   f.target.value = String(st.target);
+  f.shuffle.value = String(st.shuffle || 0);
   f.difficulty.value = st.difficulty;
   f.speed.innerHTML = Object.entries(SPEEDS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
   f.speed.value = SPEEDS[st.speed] ? st.speed : 'normal';
@@ -922,7 +928,7 @@ function wire() {
     const f = $('formSettings');
     Object.assign(S.settings, {
       scoring: Number(f.scoring.value), kaboot: f.kaboot.checked, suitLimit: f.suitLimit.checked,
-      target: Number(f.target.value), difficulty: f.difficulty.value,
+      target: Number(f.target.value), shuffle: Number(f.shuffle.value), difficulty: f.difficulty.value,
     });
     saveSettings();
     if (!S.busy) newGame();

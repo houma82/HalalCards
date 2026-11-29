@@ -68,6 +68,9 @@ static int bidTurn, highBid, highBidder, highSuit, bidOf[4], bidSuit[4];
 static int lastTrick[4], lastLeader;
 static int bidLog[40][3], bidLogN; // seat, bid (0 a pass), lowest legal bid at that moment
 static int totals[2], target = 41;  // game scores before this hand, for score-aware bidding
+// Table dealing: each team's tricks in the order won, for building the next deal like a real table.
+static int optShuffle = 0, tableReady = 0; // 0 a full shuffle, else that many overhand shuffles
+static int pile[2][52], pileN[2];
 
 static bool legalBid(int seat, int b, int s) {
   if (b < 7 || b > 13 || b <= highBid) return false;
@@ -450,16 +453,45 @@ static void resetHand(int dealer) {
   bidTurn = (dealer + 1) & 3;
   highBid = 0; highBidder = -1; highSuit = -1;
   bidLogN = 0;
+  pileN[0] = pileN[1] = 0;
   lastLeader = -1;
   for (int i = 0; i < 4; i++) lastTrick[i] = -1;
 }
 
+// One overhand shuffle: small packets peeled off the top land on each other, so the packets' order
+// reverses while each packet stays together.
+static void overhand(int* d) {
+  int out[52], n = 52, i = 0;
+  while (i < 52) {
+    int k = 2 + rndInt(9);
+    if (k > 52 - i) k = 52 - i;
+    n -= k;
+    for (int j = 0; j < k; j++) out[n + j] = d[i + j];
+    i += k;
+  }
+  for (int j = 0; j < 52; j++) d[j] = out[j];
+}
+
+EXPORT(set_shuffle) void set_shuffle(int n) { optShuffle = n < 0 ? 0 : n > 9 ? 9 : n; tableReady = 0; }
+
 EXPORT(start_hand) void start_hand(int dealer) {
   int deck[52];
-  for (int i = 0; i < 52; i++) deck[i] = i;
-  for (int i = 51; i > 0; i--) { int j = rndInt(i + 1); int t = deck[i]; deck[i] = deck[j]; deck[j] = t; }
-  for (int s = 0; s < 4; s++) G.hand[s] = 0;
-  for (int i = 0; i < 52; i++) G.hand[i % 4] |= bit(deck[i]);
+  if (optShuffle && tableReady && (phase == 3 || phase == 4)) {
+    int n = 0;
+    if (phase == 3) { int first = rndInt(2); for (int t = 0; t < 2; t++) for (int i = 0; i < pileN[first ^ t]; i++) deck[n++] = pile[first ^ t][i]; }
+    else for (int s = 0; s < 4; s++) for (u64 m = G.hand[s]; m; m &= m - 1) deck[n++] = lowestBit(m); // thrown in: hands as held, by suit
+    for (int k = 0; k < optShuffle; k++) overhand(deck);
+    int c = 18 + rndInt(17), cut[52];
+    for (int i = 0; i < 52; i++) cut[i] = deck[(c + i) % 52];
+    for (int s = 0; s < 4; s++) G.hand[s] = 0;
+    for (int j = 0; j < 4; j++) for (int i = 0; i < 13; i++) G.hand[(dealer + 1 + j) & 3] |= bit(cut[13 * j + i]);
+  } else {
+    for (int i = 0; i < 52; i++) deck[i] = i;
+    for (int i = 51; i > 0; i--) { int j = rndInt(i + 1); int t = deck[i]; deck[i] = deck[j]; deck[j] = t; }
+    for (int s = 0; s < 4; s++) G.hand[s] = 0;
+    for (int i = 0; i < 52; i++) G.hand[i % 4] |= bit(deck[i]);
+  }
+  tableReady = 1;
   resetHand(dealer);
 }
 
@@ -536,7 +568,7 @@ EXPORT(play) int play(int card) {
   int ld = G.leader;
   int r = applyMove(G, card);
   if (r >= 0) {
-    for (int i = 0; i < 4; i++) lastTrick[i] = G.trick[i];
+    for (int i = 0; i < 4; i++) { lastTrick[i] = G.trick[i]; pile[r & 1][pileN[r & 1]++] = G.trick[i]; }
     lastLeader = ld;
     if (G.tricksDone == 13) phase = 3;
   }
@@ -569,6 +601,7 @@ struct Snapshot {
   State g; u64 rng;
   int phase, bidTurn, highBid, highBidder, highSuit, bidOf[4], bidSuit[4], lastTrick[4], lastLeader;
   int bidLog[40][3], bidLogN;
+  int pile[2][52], pileN[2];
 };
 static Snapshot snaps[32];
 static bool snapUsed[32];
@@ -581,6 +614,7 @@ EXPORT(save_state) int save_state(int slot) {
   s.lastLeader = lastLeader;
   for (int i = 0; i < 40; i++) for (int k = 0; k < 3; k++) s.bidLog[i][k] = bidLog[i][k];
   s.bidLogN = bidLogN;
+  for (int t = 0; t < 2; t++) { s.pileN[t] = pileN[t]; for (int i = 0; i < 52; i++) s.pile[t][i] = pile[t][i]; }
   snapUsed[slot] = true;
   return 1;
 }
@@ -593,5 +627,6 @@ EXPORT(load_state) int load_state(int slot) {
   lastLeader = s.lastLeader;
   for (int i = 0; i < 40; i++) for (int k = 0; k < 3; k++) bidLog[i][k] = s.bidLog[i][k];
   bidLogN = s.bidLogN;
+  for (int t = 0; t < 2; t++) { pileN[t] = s.pileN[t]; for (int i = 0; i < 52; i++) pile[t][i] = s.pile[t][i]; }
   return 1;
 }
