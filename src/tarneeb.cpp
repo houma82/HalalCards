@@ -549,6 +549,35 @@ EXPORT(ai_move) int ai_move(int seat) {
   return moveList[best];
 }
 
+// Coach: the card search for a seat, as ai_move runs it, with each card's average score value and tricks.
+EXPORT(analyze) int analyze(int seat, int sims) {
+  seat &= 3;
+  if (phase != 2 || seat != G.turn) return 0;
+  if (sims < 1) sims = 1;
+  u64 keep = rngS;
+  u64 L = legalMask(G, seat);
+  int n = 0;
+  float T[13];
+  for (u64 m = L; m; m &= m - 1) { moveList[n] = lowestBit(m); U[n] = 0; T[n] = 0; n++; }
+  State world, sim;
+  for (int w = 0; w < sims; w++) {
+    sampleFor(seat, world);
+    for (int i = 0; i < n; i++) {
+      sim = world;
+      applyMove(sim, moveList[i]);
+      rollout(sim);
+      U[i] += handValue(sim, seat & 1, highBidder, highBid);
+      T[i] += (float)sim.tricks[seat & 1];
+    }
+  }
+  for (int i = 0; i < n; i++) {
+    float u = U[i] / (float)sims * 100.f;
+    OUT[3 * i] = moveList[i]; OUT[3 * i + 1] = (int)(u + (u >= 0 ? 0.5f : -0.5f)); OUT[3 * i + 2] = (int)(T[i] / (float)sims * 100.f + 0.5f);
+  }
+  rngS = keep;
+  return n;
+}
+
 // Average tricks the team of `seat` takes with trumps s when `seat` leads, over sampled deals.
 static float estimateTricks(int seat, int s, int sims) {
   float sum = 0;
@@ -591,19 +620,20 @@ static float contractValue(int t, int bt, int bid, int tb) {
 }
 // The legal action with the highest expected game value. Each bid is valued as if it became the
 // contract; a pass leaves the current high bid (valued with its bidder leading and its likely trumps).
-static int evBid(int seat) {
+// Every legal action's expected game value and chance of making it (pass first, then each suit's bids).
+// Without the suit limit every suit packs as suit 0, so a bid appears once per suit.
+static int evBidAll(int seat, int* packs, float* vals, float* makes) {
   const Persona& P = personas[seat];
-  // Few worlds make the best of many noisy bid values an overestimate, so every level bids from at least 60.
   int sims = P.sims / 4 < 60 ? 60 : P.sims / 4;
   int t = seat & 1, minBid = highBid + 1 < 7 ? 7 : highBid + 1;
-  float val[4][14], pass = 0;
-  for (int s = 0; s < 4; s++) for (int b = 0; b < 14; b++) val[s][b] = 0;
+  float val[4][14], mk[4][14], pass = 0;
+  for (int s = 0; s < 4; s++) for (int b = 0; b < 14; b++) val[s][b] = mk[s][b] = 0;
   State world, sim;
   for (int w = 0; w < sims; w++) {
     sampleFor(seat, world);
     for (int s = 0; s < 4; s++) {
       sim = world; sim.trump = s; sim.leader = sim.turn = seat; rollout(sim);
-      for (int b = minBid; b <= 13; b++) val[s][b] += contractValue(t, t, b, sim.tricks[t]);
+      for (int b = minBid; b <= 13; b++) { val[s][b] += contractValue(t, t, b, sim.tricks[t]); if (sim.tricks[t] >= b) mk[s][b] += 1; }
     }
     if (highBidder < 0) { pass += scoreValue(totals[t], totals[1 - t]); continue; }
     int q = highBidder, qs = 0;
@@ -612,12 +642,38 @@ static int evBid(int seat) {
     sim = world; sim.trump = qs; sim.leader = sim.turn = q; rollout(sim);
     pass += contractValue(t, q & 1, highBid, sim.tricks[q & 1]);
   }
-  int bestPack = 0;
-  float best = pass;
+  int n = 0;
+  packs[n] = 0; vals[n] = pass / (float)sims; makes[n] = -1; n++;
   for (int s = 0; s < 4; s++)
     for (int b = minBid; b <= 13; b++)
-      if (legalBid(seat, b, optSuitLimit ? s : 0) && val[s][b] > best) { best = val[s][b]; bestPack = b * 4 + (optSuitLimit ? s : 0); }
-  return bestPack;
+      if (legalBid(seat, b, optSuitLimit ? s : 0)) { packs[n] = b * 4 + (optSuitLimit ? s : 0); vals[n] = val[s][b] / (float)sims; makes[n] = mk[s][b] / (float)sims; n++; }
+  return n;
+}
+static int evBid(int seat) {
+  int packs[60], n; float vals[60], makes[60];
+  n = evBidAll(seat, packs, vals, makes);
+  int best = 0;
+  for (int i = 1; i < n; i++) if (vals[i] > vals[best]) best = i;
+  return packs[best];
+}
+
+// Coach: the bid evaluation for a seat, each action once (without the suit limit, a bid's best suit).
+EXPORT(bid_analyze) int bid_analyze(int seat) {
+  seat &= 3;
+  if (phase != 0 || seat != bidTurn) return 0;
+  u64 keep = rngS;
+  int packs[60], n; float vals[60], makes[60];
+  n = evBidAll(seat, packs, vals, makes);
+  int m = 0;
+  for (int i = 0; i < n; i++) {
+    int j = 0;
+    while (j < m && OUT[3 * j] != packs[i]) j++;
+    int v = (int)(vals[i] * 1000.f + 0.5f), mk = packs[i] ? (int)(makes[i] * 100.f + 0.5f) : -1;
+    if (j == m) { OUT[3 * m] = packs[i]; OUT[3 * m + 1] = v; OUT[3 * m + 2] = mk; m++; }
+    else if (v > OUT[3 * j + 1]) { OUT[3 * j + 1] = v; OUT[3 * j + 2] = mk; }
+  }
+  rngS = keep;
+  return m;
 }
 
 EXPORT(score_value) float score_value(int us, int them) { return scoreValue(us, them); }
