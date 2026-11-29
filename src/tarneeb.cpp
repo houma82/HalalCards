@@ -177,30 +177,46 @@ static void sampleWorld(const State& real, int me, State& out) {
     }
     if (ok) return;
   }
-  for (int attempt = 0; attempt < 200; attempt++) if (dealRespectingVoids(real, me, out)) return;
+  dealRespectingVoids(real, me, out);
 }
 
-// Fallback when whole-hand draws keep failing: deal card by card, the most restricted suits first, each
-// card to a seat that may hold it, chosen in proportion to the room it has left.
+// Whether cards still to deal (per suit) fit the seats' room given the voids: for every set of seats,
+// the cards only those seats may hold must fit in their room (Hall's condition, which is enough here).
+static bool canDeal(const int left[4], const int room[4], const u64 voids[4], int me) {
+  for (int set = 1; set < 16; set++) {
+    if (set & (1 << me)) continue;
+    int cap = 0, need = 0;
+    for (int s = 0; s < 4; s++) if (set & (1 << s)) cap += room[s];
+    for (int x = 0; x < 4; x++) {
+      bool onlyHere = true;
+      for (int s = 0; s < 4; s++) if (s != me && !(set & (1 << s)) && !(voids[s] & suitMask(x))) onlyHere = false;
+      if (onlyHere) need += left[x];
+    }
+    if (need > cap) return false;
+  }
+  return true;
+}
+
+// Fallback when whole-hand draws keep failing: deal card by card, each to a seat that may hold it and
+// leaves the rest dealable, chosen in proportion to the room it has left.
 static bool dealRespectingVoids(const State& real, int me, State& out) {
   u64 unknown = ALL & ~real.played & ~real.hand[me];
-  int room[4] = {0, 0, 0, 0}, suits[4] = {0, 1, 2, 3}, open[4];
-  for (int s = 0; s < 4; s++) { open[s] = 0; if (s != me) { room[s] = popc(real.hand[s]); out.hand[s] = 0; } }
-  for (int x = 0; x < 4; x++) for (int s = 0; s < 4; s++) if (s != me && !(real.voids[s] & suitMask(x))) open[x]++;
-  for (int i = 0; i < 4; i++) for (int j = i + 1; j < 4; j++) if (open[suits[j]] < open[suits[i]]) { int t = suits[i]; suits[i] = suits[j]; suits[j] = t; }
-  for (int i = 0; i < 4; i++) {
-    int x = suits[i];
-    for (u64 m = unknown & suitMask(x); m; m &= m - 1) {
-      int c = lowestBit(m), total = 0;
-      for (int s = 0; s < 4; s++) if (s != me && !(real.voids[s] & suitMask(x))) total += room[s];
-      if (total == 0) return false;
-      int r = rndInt(total);
-      for (int s = 0; s < 4; s++) {
-        if (s == me || (real.voids[s] & suitMask(x))) continue;
-        if (r < room[s]) { out.hand[s] |= bit(c); room[s]--; break; }
-        r -= room[s];
-      }
+  int room[4] = {0, 0, 0, 0}, left[4];
+  for (int s = 0; s < 4; s++) if (s != me) { room[s] = popc(real.hand[s]); out.hand[s] = 0; }
+  for (int x = 0; x < 4; x++) left[x] = popc(unknown & suitMask(x));
+  if (!canDeal(left, room, real.voids, me)) return false;
+  for (u64 m = unknown; m; m &= m - 1) {
+    int c = lowestBit(m), x = suitOf(c), w[4] = {0, 0, 0, 0}, total = 0;
+    left[x]--;
+    for (int s = 0; s < 4; s++) {
+      if (s == me || room[s] == 0 || (real.voids[s] & suitMask(x))) continue;
+      room[s]--;
+      if (canDeal(left, room, real.voids, me)) { w[s] = room[s] + 1; total += w[s]; }
+      room[s]++;
     }
+    if (total == 0) return false;
+    int r = rndInt(total);
+    for (int s = 0; s < 4; s++) { if (r < w[s]) { out.hand[s] |= bit(c); room[s]--; break; } r -= w[s]; }
   }
   return true;
 }
@@ -353,7 +369,8 @@ static float contractValue(int t, int bt, int bid, int tb) {
 // contract; a pass leaves the current high bid (valued with its bidder leading and its likely trumps).
 static int evBid(int seat) {
   const Persona& P = personas[seat];
-  int sims = P.sims / 4 < 8 ? 8 : P.sims / 4;
+  // Few worlds make the best of many noisy bid values an overestimate, so every level bids from at least 60.
+  int sims = P.sims / 4 < 60 ? 60 : P.sims / 4;
   int t = seat & 1, minBid = highBid + 1 < 7 ? 7 : highBid + 1;
   float val[4][14], pass = 0;
   for (int s = 0; s < 4; s++) for (int b = 0; b < 14; b++) val[s][b] = 0;

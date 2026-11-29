@@ -168,4 +168,24 @@ function decide(k, bids, dealer, tot, mode = 3) {
   W.set_bidding(0, 0);
 }
 
+// A late position with many shown voids, where whole-hand draws keep failing (it crashed the match run):
+// every imagined world must still be complete, so every bot move is legal.
+{
+  W.init(165007); W.set_options(0, 1, 1); W.set_target(41); W.set_totals(-1, 37);
+  for (let s = 0; s < 4; s++) { W.set_persona(s, 30, 0.1); W.set_bidding(s, s % 2 === 1 ? 3 : 0); }
+  W.start_hand(0);
+  while (W.get_phase() === 0) { const s = W.bid_turn(), x = W.ai_bid(s); W.make_bid(s, x >> 2, x & 3); }
+  for (const c of [37, 26, 33, 31, 4, 5, 3, 6, 21, 19, 25, 18, 39, 42, 48, 44, 27, 28, 34, 38, 41, 12, 40, 49, 22, 2, 14, 32, 1, 11, 0, 13, 30, 29, 23, 36, 7, 15])
+    assert.notStrictEqual(W.play(c), -2);
+  assert.strictEqual(W.get_turn(), 3);
+  W.save_state(9);
+  for (let i = 0; i < 200; i++) {
+    W.load_state(9);
+    W.init(i + 1); // a fresh random stream each time
+    W.set_persona(3, 30, 0); W.set_bidding(3, 3);
+    const c = W.ai_move(3);
+    assert.ok(out(W.legal_list(3)).includes(c));
+  }
+}
+
 console.log('tarneeb bidding: ok');
