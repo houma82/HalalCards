@@ -178,6 +178,30 @@ static void sampleWorld(const State& real, int me, State& out) {
   }
 }
 
+// Bid strength proxy: the team tricks one hand promises with trumps s, from simple counts, so a bid
+// can be read against an imagined hand without playouts. Weights are fitted by scripts/tarneeb_bid_fit.js.
+#include "tarneeb_bid_weights.h"
+static const int NFEAT = 11;
+static void strengthFeatures(u64 h, int s, float* f) {
+  u64 t = h & suitMask(s);
+  int base = 13 * s;
+  f[0] = 1; f[1] = (float)popc(t);
+  f[2] = (float)((t >> (base + 12)) & 1); f[3] = (float)((t >> (base + 11)) & 1);
+  f[4] = (float)((t >> (base + 10)) & 1); f[5] = (float)((t >> (base + 9)) & 1);
+  float sa = 0, sk = 0, sq = 0, shortS = 0, voidS = 0;
+  for (int x = 0; x < 4; x++) {
+    if (x == s) continue;
+    u64 m = h & suitMask(x);
+    int n = popc(m), b = 13 * x;
+    sa += (float)((m >> (b + 12)) & 1); sk += (float)((m >> (b + 11)) & 1); sq += (float)((m >> (b + 10)) & 1);
+    if (n <= 1) shortS += 1;
+    if (n == 0) voidS += 1;
+  }
+  f[6] = sa; f[7] = sk; f[8] = sq; f[9] = shortS; f[10] = voidS;
+}
+static float strengthIn(u64 h, int s) { float f[NFEAT]; strengthFeatures(h, s, f); float v = 0; for (int i = 0; i < NFEAT; i++) v += BIDW[i] * f[i]; return v; }
+static float bidStrength(u64 h) { float b = -99; for (int s = 0; s < 4; s++) { float v = strengthIn(h, s); if (v > b) b = v; } return b; }
+
 static float U[13];
 static int moveList[13];
 
@@ -223,6 +247,15 @@ static float estimateTricks(int seat, int s, int sims) {
   }
   return sum / (float)sims;
 }
+
+EXPORT(strength_features) int strength_features(int seat, int s) {
+  float f[NFEAT]; strengthFeatures(G.hand[seat & 3], s & 3, f);
+  for (int i = 0; i < NFEAT; i++) OUT[i] = (int)f[i];
+  return NFEAT;
+}
+EXPORT(est_tricks) float est_tricks(int seat, int s, int sims) { return estimateTricks(seat & 3, s & 3, sims < 1 ? 1 : sims); }
+EXPORT(strength_in) float strength_in(int seat, int s) { return strengthIn(G.hand[seat & 3], s & 3); }
+EXPORT(bid_strength) float bid_strength(int seat) { return bidStrength(G.hand[seat & 3]); }
 
 EXPORT(ai_bid) int ai_bid(int seat) {
   seat &= 3;

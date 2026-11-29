@@ -36,4 +36,19 @@ assert.strictEqual(deal(new Array(52).fill(0), 3), 0);
 W.set_totals(10, -5); W.set_target(31); W.set_bidding(0, 3);
 W.set_totals(0, 0); W.set_target(41); W.set_bidding(0, 0);
 
+// The strength proxy tracks the playout estimate it was fitted to (fresh deals, not the fitting ones).
+{
+  let errBest = 0, errSuit = 0, n = 0;
+  for (let k = 0; k < 150; k++) {
+    W.init(7000 + k); W.set_options(0, 1, 0); W.start_hand(k % 4);
+    const seat = W.bid_turn();
+    let best = -1;
+    for (let s = 0; s < 4; s++) { const e = W.est_tricks(seat, s, 200); best = Math.max(best, e); errSuit += Math.abs(W.strength_in(seat, s) - e); }
+    errBest += Math.abs(W.bid_strength(seat) - best); n++;
+  }
+  console.log(`strength proxy: mean error ${(errBest / n).toFixed(2)} tricks (best suit), ${(errSuit / n / 4).toFixed(2)} (each suit)`);
+  assert.ok(errBest / n < 0.75, 'proxy error on the best suit');
+  assert.ok(errSuit / n / 4 < 0.85, 'proxy error per suit');
+}
+
 console.log('tarneeb bidding: ok');
