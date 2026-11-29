@@ -8,7 +8,9 @@ const ready = fetch('tarneeb.wasm')
 
 const out = n => Array.from(new Int32Array(W.memory.buffer, W.out_ptr(), 256).slice(0, n));
 // How many ints each list-writing export leaves in OUT per returned item.
-const WIDTH = { hand_list: 1, legal_list: 1, legal_bids: 1, contract_info: 1, hand_result: 1 };
+const WIDTH = { hand_list: 1, legal_list: 1, legal_bids: 1, contract_info: 1, hand_result: 1, dealt_list: 1, bid_log: 3, bid_suits: 1, dd_analyze: 3 };
+// Exports that write a fixed number of ints to OUT whatever they return.
+const FIXED = { dd_line_step: 3 };
 
 function view() {
   const phase = W.get_phase(), turn = W.get_turn();
@@ -34,7 +36,7 @@ self.onmessage = async e => {
     await ready;
     if (typeof W[fn] !== 'function') throw new Error(`unknown engine call ${fn}`);
     const r = W[fn](...args);
-    const list = WIDTH[fn] ? out(r * WIDTH[fn]) : null;
+    const list = WIDTH[fn] ? out(r * WIDTH[fn]) : FIXED[fn] ? out(FIXED[fn]) : null;
     self.postMessage({ id, r, list, view: view() });
   } catch (err) {
     self.postMessage({ id, error: String(err && err.message || err) });

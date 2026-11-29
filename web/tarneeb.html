@@ -294,6 +294,8 @@ button, .card { touch-action: manipulation; }
 .seat .bidtag { font-size: 12.5px; color: var(--muted); }
 .seat .bidtag b { color: var(--ink); }
 .contract-line { margin: 2px 0; }
+.hand-note { font-size: 12.5px; color: var(--muted); margin: 6px 0 0; }
+.rv-bids { margin-top: 6px; font-size: 13.5px; }
 .tally { grid-area: tl; align-self: start; justify-self: start; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
 .tally[hidden] { display: none; }
 .bid-others { font-size: 13px; color: var(--muted); margin-top: 2px; }
@@ -411,13 +413,42 @@ button, .card { touch-action: manipulation; }
   <h3 id="handTitle">Hand over</h3>
   <div class="result" id="handResult"></div>
   <table class="scores" id="handTable"></table>
+  <p class="hand-note" id="handNote"></p>
   <div class="dlg-actions wrap">
     <button class="btn" id="btnHandUndo">Undo last card</button>
     <button class="btn" id="btnHandReplay">Replay hand</button>
+    <button class="btn" id="btnReview">Review hand</button>
     <button class="btn primary" id="btnNext">Next hand</button>
   </div>
 </dialog>
 
+<dialog id="dlgReview">
+  <div class="rv-top">
+    <h3>Hand review</h3>
+    <button class="btn" id="rvFirst" aria-label="Start of hand">⏮</button>
+    <button class="btn" id="rvPrev" aria-label="Previous card">◀</button>
+    <span class="rv-step" id="rvStep"></span>
+    <button class="btn" id="rvNext" aria-label="Next card">▶</button>
+    <button class="btn" id="rvLast" aria-label="End of hand">⏭</button>
+  </div>
+  <div class="rv-board">
+    <div class="rv-seat" id="rvSeat2" style="grid-area: top"></div>
+    <div class="rv-seat" id="rvSeat3" style="grid-area: left"></div>
+    <div class="rv-mid" id="rvMid"></div>
+    <div class="rv-seat" id="rvSeat1" style="grid-area: right"></div>
+    <div class="rv-seat" id="rvSeat0" style="grid-area: bottom"></div>
+  </div>
+  <div class="rv-info" id="rvInfo"></div>
+  <ul class="rv-alts" id="rvAlts"></ul>
+  <div class="rv-mistakes" id="rvMistakes"></div>
+  <div class="dlg-actions wrap">
+    <button class="btn" id="rvScan">Find my costly plays</button>
+    <button class="btn" id="rvCopy">Copy hand</button>
+    <button class="btn primary" id="rvClose">Back to scores</button>
+  </div>
+</dialog>
+
+<script src="tarneeb-handtext.js"></script>
 <script>
 
 const COLORS = ['green', 'yellow', 'blue', 'red']; // clubs, diamonds, spades, hearts
@@ -434,6 +465,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const $ = id => document.getElementById(id);
 const teamName = t => (t === 0 ? 'Us' : 'Them');
 const dot = s => `<span class="dot s${s}"></span>`;
+const chip = (c, extra = '') => `<span class="cc s${suitOf(c)}${extra}">${RANKS[rankOf(c)]}</span>`;
 
 // The engine runs in a Web Worker. eng() calls one export; V is the latest table snapshot.
 let worker = null, V = null, seq = 0;
@@ -496,6 +528,7 @@ async function newGame() {
 
 async function startHand() {
   S.busy = true;
+  await stopBestLine();
   S.handNo++;
   await call('set_totals', S.totals[0], S.totals[1]);
   await call('start_hand', S.dealer);
@@ -645,11 +678,226 @@ async function endHand() {
   $('handTitle').textContent = S.gameOver ? (S.gameOver.winner === 0 ? 'You win the game!' : 'They win the game') : `Hand ${S.handNo} done`;
   $('handResult').textContent = `${who} bid ${c.bid} with ${COLORS[c.trump]} trumps and ${made ? 'made it' : 'went down'}: ` +
     `${teamName(bt).toLowerCase()} took ${V.teamTricks[bt]} tricks.` + (S.gameOver ? ` ${teamName(S.gameOver.winner)} ${S.gameOver.how}.` : '');
-  $('handTable').innerHTML = `<tr><td></td><td>Tricks</td><td>Hand</td><td>Total</td></tr>` + [0, 1].map(t =>
-    `<tr><td>${t === 0 ? 'Us (You, Nada)' : 'Them (Rami, Ziad)'}</td><td>${V.teamTricks[t]}</td><td>${S.lastDelta[t] > 0 ? '+' : ''}${S.lastDelta[t]}</td><td>${S.totals[t]}</td></tr>`).join('');
+  S.bestLine = null;
+  renderHandTable();
   $('btnNext').textContent = S.gameOver ? 'New game' : 'Next hand';
   S.busy = false;
   render('');
+  $('dlgHand').showModal();
+  computeBestLine();
+}
+
+// ---------- Best play column ----------
+// Tricks each team takes if all four play perfectly with every card visible, from the deal.
+// Computed one card at a time, so a new hand, undo or replay can stop it.
+let lineToken = 0;
+function renderHandTable() {
+  const b = S.bestLine;
+  $('handTable').innerHTML = `<tr><td></td><td>Tricks</td><td title="Tricks with perfect play by all four, all cards visible">Best play</td><td>Hand</td><td>Total</td></tr>` +
+    [0, 1].map(t => `<tr><td>${t === 0 ? 'Us (You, Nada)' : 'Them (Rami, Ziad)'}</td><td>${V.teamTricks[t]}</td>` +
+      `<td class="best">${b ? (b.approx ? '≈' : '') + b.tricks[t] : '…'}</td>` +
+      `<td>${S.lastDelta[t] > 0 ? '+' : ''}${S.lastDelta[t]}</td><td>${S.totals[t]}</td></tr>`).join('');
+  $('handNote').textContent = (b ? '' : 'Working out best play… ') +
+    'Best play: tricks each team takes if all four play perfectly with every card visible, from the deal.' +
+    (b && b.approx ? ' ≈ marks an estimate: the opening tricks are too long to solve exactly.' : '');
+}
+async function computeBestLine() {
+  const token = ++lineToken;
+  await call('dd_line_start', 0);
+  let step;
+  do {
+    step = await eng('dd_line_step', 1500, 1); // r: cards left; list: each team's tricks and an estimate flag
+    if (token !== lineToken) return;
+  } while (step.r > 0);
+  S.bestLine = { tricks: step.list.slice(0, 2), approx: step.list[2] === 1 };
+  if ($('dlgHand').open) renderHandTable();
+}
+async function stopBestLine() {
+  lineToken++;
+  await call('dd_done');
+}
+
+// ---------- Hand review (perfect play) ----------
+const R = { k: 0, hist: [], dealt: [], bids: [], suits: [], leader: 0, trump: 0, bid: 0, bidder: 0, cache: new Map(), scanning: false, token: 0 };
+
+async function openReview() {
+  $('dlgHand').close();
+  R.dealt = [];
+  for (let s = 0; s < 4; s++) R.dealt.push(await list('dealt_list', s));
+  R.hist = [];
+  for (let i = 0, n = await call('history_len'); i < n; i++) R.hist.push(await call('history_card', i));
+  const log = await list('bid_log');
+  R.bids = [];
+  for (let i = 0; i < log.length; i += 3) R.bids.push([log[i], log[i + 1]]);
+  R.suits = await list('bid_suits');
+  R.bidder = V.contract.bidder; R.bid = V.contract.bid; R.trump = V.contract.trump; R.leader = R.bidder;
+  R.cache = new Map();
+  R.scanning = false;
+  $('rvMistakes').innerHTML = '';
+  $('rvScan').disabled = false;
+  $('dlgReview').showModal();
+  reviewGo(0);
+}
+
+function trickWinner(trick, leader, trump) {
+  let w = 0;
+  for (let i = 1; i < trick.length; i++) {
+    const c = trick[i], b = trick[w];
+    if ((suitOf(c) === trump && suitOf(b) !== trump) || (suitOf(c) === suitOf(b) && rankOf(c) > rankOf(b))) w = i;
+  }
+  return (leader + w) % 4;
+}
+
+function replay(k) {
+  const hands = R.dealt.map(h => new Set(h));
+  let trick = [], leader = R.leader, turn = leader;
+  const tricks = [0, 0];
+  for (let i = 0; i < k; i++) {
+    const c = R.hist[i];
+    hands[turn].delete(c);
+    trick.push(c);
+    if (trick.length === 4) {
+      const w = trickWinner(trick, leader, R.trump);
+      tricks[w % 2]++;
+      trick = []; leader = w; turn = w;
+    } else turn = (turn + 1) % 4;
+  }
+  return { hands, trick, leader, turn, tricks };
+}
+
+async function ddAt(k) {
+  if (R.cache.has(k)) return R.cache.get(k);
+  const o = await list('dd_analyze', k, 1500, 1);
+  const a = [];
+  for (let i = 0; i < o.length; i += 3) a.push({ c: o[i], v: o[i + 1] / 10, st: o[i + 2] });
+  R.cache.set(k, a);
+  return a;
+}
+
+// Values are the mover's team's tricks for the whole hand, so the mover always wants the highest.
+function lossOf(alts, card) {
+  const known = alts.filter(a => a.st !== 2), mine = alts.find(a => a.c === card);
+  if (!known.length || !mine || mine.st === 2) return null;
+  const best = Math.max(...known.map(a => a.v));
+  return { best, loss: best - mine.v, approx: known.some(a => a.st === 1) };
+}
+const fmtV = a => (a.st === 2 ? '?' : (a.st === 1 ? '≈' : '') + a.v);
+// Whether the contract is made when the mover's team ends with v tricks.
+const contractNote = (turn, v) => {
+  const bidderTricks = turn % 2 === R.bidder % 2 ? v : 13 - v;
+  return bidderTricks >= R.bid ? 'made' : 'down';
+};
+
+function reviewGo(k) {
+  k = Math.max(0, Math.min(R.hist.length, k));
+  R.k = k;
+  const token = ++R.token;
+  const pos = replay(k);
+  const next = k < R.hist.length ? R.hist[k] : -1;
+  for (let s = 0; s < 4; s++) {
+    let rows = '';
+    for (const su of DISPLAY_SUIT_ORDER) {
+      const cs = [...pos.hands[s]].filter(c => suitOf(c) === su).sort((a, b) => rankOf(b) - rankOf(a));
+      rows += `<div>${dot(su)}${su === R.trump ? ' trumps' : ''} ${cs.length ? cs.map(c => chip(c, c === next ? ' next' : '')).join('') : 'none'}</div>`;
+    }
+    const el = $('rvSeat' + s);
+    el.className = 'rv-seat' + (next >= 0 && pos.turn === s ? ' mover' : '');
+    el.innerHTML = `<b>${NAMES[s]}${s === 2 ? ' (partner)' : ''}</b>${rows}`;
+  }
+  const areas = ['b', 'r', 't', 'l'];
+  $('rvMid').innerHTML = pos.trick.map((c, i) => `<span style="grid-area:${areas[(pos.leader + i) % 4]}">${chip(c)}</span>`).join('');
+  const done = k >= R.hist.length;
+  $('rvStep').textContent = done ? 'End of hand' : `Trick ${Math.floor(k / 4) + 1}, card ${(k % 4) + 1}`;
+  $('rvFirst').disabled = $('rvPrev').disabled = k === 0;
+  $('rvNext').disabled = $('rvLast').disabled = done;
+  $('rvAlts').innerHTML = '';
+  const bidsLine = k === 0
+    ? `<div class="rv-bids">Bidding: ${R.bids.map(([s, b], i) => `${NAMES[s]} ${b ? b + (R.suits[i] >= 0 ? ' ' + dot(R.suits[i]) : '') : 'pass'}`).join(', ')}. ` +
+      `${NAMES[R.bidder]} won with ${R.bid}, trumps ${dot(R.trump)} ${COLORS[R.trump]}.</div>`
+    : '';
+  if (done) {
+    $('rvInfo').innerHTML = `Your team took ${pos.tricks[0]} tricks, they took ${pos.tricks[1]}. ${NAMES[R.bidder]} bid ${R.bid}: ` +
+      `${(R.bidder % 2 === 0 ? pos.tricks[0] : pos.tricks[1]) >= R.bid ? 'made' : 'went down'}.`;
+    return;
+  }
+  if (!R.cache.has(k)) $('rvInfo').innerHTML = `${NAMES[pos.turn]} to play. Solving with all hands visible…` + bidsLine;
+  setTimeout(async () => {
+    if (token !== R.token) return;
+    const alts = await ddAt(k);
+    if (token !== R.token) return;
+    const res = lossOf(alts, next);
+    const side = pos.turn % 2 === 0 ? 'your team' : 'their team';
+    let info = `${NAMES[pos.turn]} to play.`;
+    if (res) info += ` With perfect play from here, ${side} ends with ${res.approx ? 'about ' : ''}${res.best} tricks (contract ${contractNote(pos.turn, res.best)}).`;
+    if (res && res.loss >= (res.approx ? 2 : 1))
+      info += ` <span class="cost">${NAMES[pos.turn]} played ${label(next)}, which costs ${side} ${res.approx ? 'about ' : ''}${res.loss} trick${res.loss === 1 ? '' : 's'}.</span>`;
+    if (alts.some(a => a.st === 1)) info += '<div class="note">≈ marks estimates: this early in the hand an exact solve takes too long, so the engine looks a trick ahead, plays on with the bots\' habits and solves the last tricks exactly.</div>';
+    if (alts.some(a => a.st === 2)) info += '<div class="note">? marks cards the engine ran out of time on.</div>';
+    $('rvInfo').innerHTML = info + bidsLine;
+    const sorted = alts.slice().sort((a, b) => (a.st === 2) - (b.st === 2) || b.v - a.v);
+    $('rvAlts').innerHTML = sorted.map(a => {
+      const tags = [];
+      if (a.c === next) tags.push('played');
+      if (res && a.st !== 2 && a.v === res.best) tags.push('best');
+      return `<li class="${a.c === next ? 'played' : ''}">${chip(a.c)}<span>${side}: ${fmtV(a)} tricks, ${a.st === 2 ? '' : contractNote(pos.turn, a.v)}</span><span class="tag">${tags.join(', ')}</span></li>`;
+    }).join('');
+  }, 30);
+}
+
+async function scanMistakes() {
+  if (R.scanning) return;
+  R.scanning = true;
+  $('rvScan').disabled = true;
+  const ks = [];
+  for (let k = 0; k < R.hist.length; k++) if (replay(k).turn === 0) ks.push(k);
+  ks.reverse(); // late positions solve fastest
+  const found = [], box = $('rvMistakes');
+  for (let i = 0; i < ks.length; i++) {
+    if (!R.scanning) return;
+    box.innerHTML = `<div class="msg">Checking your plays: ${i + 1} of ${ks.length}…</div>`;
+    await sleep(20);
+    if (!R.scanning) return;
+    const k = ks[i], res = lossOf(await ddAt(k), R.hist[k]);
+    if (res && res.loss >= (res.approx ? 2 : 1)) found.push({ k, loss: res.loss, approx: res.approx });
+  }
+  R.scanning = false;
+  found.sort((a, b) => a.k - b.k);
+  box.innerHTML = found.length
+    ? `<div>${found.length} of your plays cost tricks with perfect play:</div>` + found.map(f =>
+        `<button type="button" data-k="${f.k}">Trick ${Math.floor(f.k / 4) + 1}: you played ${label(R.hist[f.k])}, costing ${f.approx ? 'about ' : ''}${f.loss} trick${f.loss === 1 ? '' : 's'}</button>`).join('')
+    : '<div>None of your plays lost a trick against perfect play.</div>';
+  box.querySelectorAll('button').forEach(b => { b.onclick = () => reviewGo(+b.dataset.k); });
+}
+
+function handTextNow() {
+  const start = S.undo[0];
+  return TarneebText.handText({
+    rules: { scoring: S.rules.scoring, kaboot: !!S.rules.kaboot, suitLimit: !!S.rules.suitLimit, target: S.rules.target, shuffle: S.rules.shuffle || 0 },
+    level: S.rules.difficulty, scores: start ? start.totals : S.totals, dealer: (S.dealer + 3) % 4, // S.dealer already names the next dealer
+    bids: R.bids.map(([s, b], i) => [s, b, R.suits[i]]), trump: R.trump, dealt: R.dealt, hist: R.hist,
+  });
+}
+async function copyHand() {
+  const text = handTextNow(), b = $('rvCopy');
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {
+    const t = document.createElement('textarea');
+    t.value = text;
+    $('dlgReview').appendChild(t);
+    t.select();
+    try { ok = document.execCommand('copy'); } catch (e2) {}
+    t.remove();
+  }
+  b.textContent = ok ? 'Copied' : 'Copy failed';
+  setTimeout(() => { b.textContent = 'Copy hand'; }, 2000);
+}
+
+function closeReview() {
+  R.scanning = false;
+  R.token++;
+  $('dlgReview').close();
+  call('dd_done');
+  renderHandTable();
   $('dlgHand').showModal();
 }
 
@@ -734,6 +982,7 @@ async function undo() {
   const p = S.undo.pop();
   S.busy = true;
   $('dlgHand').close();
+  await stopBestLine();
   await restorePoint(p);
   S.busy = false;
   setMsg('Took back your last card.');
@@ -744,6 +993,7 @@ async function replayHand() {
   if (!canReplay()) return;
   S.busy = true;
   $('dlgHand').close();
+  await stopBestLine();
   S.undo.length = 1;
   await restorePoint(S.undo[0]);
   setMsg('Replaying this hand from the deal.');
@@ -914,6 +1164,15 @@ function wire() {
   $('btnReplay').onclick = replayHand;
   $('btnHandUndo').onclick = undo;
   $('btnHandReplay').onclick = replayHand;
+  $('btnReview').onclick = openReview;
+  $('rvFirst').onclick = () => reviewGo(0);
+  $('rvPrev').onclick = () => reviewGo(R.k - 1);
+  $('rvNext').onclick = () => reviewGo(R.k + 1);
+  $('rvLast').onclick = () => reviewGo(R.hist.length);
+  $('rvScan').onclick = scanMistakes;
+  $('rvCopy').onclick = copyHand;
+  $('rvClose').onclick = closeReview;
+  $('dlgReview').addEventListener('cancel', e => { e.preventDefault(); closeReview(); });
   $('btnInstall').onclick = () => { $('dlgSettings').close('cancel'); installApp(); };
   $('btnSettings').onclick = openSettings;
   $('btnNew').onclick = () => { if (!S.busy) newGame(); };
