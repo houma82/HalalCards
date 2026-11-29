@@ -63,6 +63,11 @@ for (let k = 0; k < 12; k++) {
   const steady = playHand(7000 + k, 0, { tol: 0, rate: 0 });
   for (let style = 1; style <= 4; style++) assert.deepStrictEqual(playHand(7000 + k, style, { tol: 1e9, rate: 0 }), steady, `deal ${k} style ${style} at rate 0`);
 }
+// Also when the team is behind, where the mood raises the rate: rate 0 stays off.
+for (let k = 0; k < 12; k++) {
+  const steady = playHand(7050 + k, 0, { tol: 0, rate: 0, totals: [0, 20] });
+  for (let style = 1; style <= 4; style++) assert.deepStrictEqual(playHand(7050 + k, style, { tol: 1e9, rate: 0, totals: [0, 20] }), steady, `deal ${k} style ${style} at rate 0, behind`);
+}
 
 // Card habits, forced on (huge tolerance, rate 1).
 let checks = { bold: 0, cautious: 0, under: 0, lead: 0, spoil: 0, single: 0 };

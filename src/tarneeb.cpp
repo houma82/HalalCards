@@ -113,7 +113,7 @@ static void initStyles() { for (int s = 0; s < 4; s++) { styles[s] = {0, 0, 0, 0
 static void moodDials(int seat, float& tol, float& rate) {
   int t = seat & 1;
   if (target - totals[t] <= 7) { tol *= 0.5f; rate *= 0.5f; }
-  else if (totals[1 - t] - totals[t] >= (target + 2) / 4) { tol *= 1.5f; rate = rate + 0.1f > 1 ? 1 : rate + 0.1f; }
+  else if (rate > 0 && totals[1 - t] - totals[t] >= (target + 2) / 4) { tol *= 1.5f; rate = rate + 0.1f > 1 ? 1 : rate + 0.1f; } // rate 0 stays off
 }
 
 // Cards in m ordered by rank: lowest and highest.
