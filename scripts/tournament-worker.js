@@ -1,6 +1,7 @@
 // Plays duplicate deals with two engines in lockstep. Started by scripts/tournament.js.
 // Each deal is played twice: candidate on seats 0 and 2, then on seats 1 and 3.
 const { parentPort, workerData } = require('worker_threads');
+const { gameOutcome } = require('./tournament-stats');
 
 function load(bytes) {
   const W = new WebAssembly.Instance(new WebAssembly.Module(bytes), {}).exports;
@@ -37,25 +38,26 @@ function setPersonas(side, sims) {
   for (let s = 0; s < 4; s++) eng[side].W.set_persona(s, sims, c.noise, c.ws, c.wp, c.wo, c.risk);
 }
 
-// Seats s with s % 2 === candParity are played by the candidate.
-function playGame(k, candParity) {
+// Plays one hand. Seats s with s % 2 === candParity are played by the candidate. k labels errors;
+// seed fixes the cards (and the shared random stream), dealer and totals come from the game so far.
+function playHand(k, seed, dealer, totals, candParity) {
   const sideOf = s => (s % 2 === candParity ? 'cand' : 'base');
   for (const side of ['cand', 'base']) {
     const { W } = eng[side];
-    W.init(dealSeed(k)); // also resets personas, so they are set after this
+    W.init(seed); // also resets personas, so they are set after this
     W.set_options(1, 1, 1, 1);
     W.set_solver(cfg[side].solver, 200);
     if (cfg[side].policy !== undefined) W.set_policy(cfg[side].policy);
     if (cfg[side].jitter !== undefined) W.set_policy_jitter(Math.round(cfg[side].jitter * 1000));
-    W.set_totals(0, 0, 0, 0);
-    W.start_hand(k % 4);
+    W.set_totals(...totals);
+    W.start_hand(dealer);
   }
   checkSync(k, 'dealing');
   // By default both engines continue the dealing seed's random stream (common random numbers, which
   // makes small differences easier to detect). Independent streams are for checking the statistics.
   if (workerData.independentRng)
     for (const side of ['cand', 'base'])
-      eng[side].W.set_seed(dealSeed(k) ^ (side === 'cand' ? 0x6a09e667 : 0xbb67ae85) ^ (candParity ? 0x3c6ef372 : 0));
+      eng[side].W.set_seed(seed ^ (side === 'cand' ? 0x6a09e667 : 0xbb67ae85) ^ (candParity ? 0x3c6ef372 : 0));
 
   const packs = [];
   for (let s = 0; s < 4; s++) {
@@ -77,7 +79,40 @@ function playGame(k, candParity) {
     checkSync(k, `seat ${seat} played card ${card}`);
   }
   const pts = [0, 1, 2, 3].map(s => eng.cand.W.get_hand_pts(s));
-  return { candPts: pts[candParity] + pts[candParity + 2], basePts: pts[1 - candParity] + pts[3 - candParity] };
+  return { pts, qsTaker: eng.cand.W.get_qs_taker(), candPts: pts[candParity] + pts[candParity + 2], basePts: pts[1 - candParity] + pts[3 - candParity] };
+}
+
+const playGame = (k, candParity) => playHand(k, dealSeed(k), k % 4, [0, 0, 0, 0], candParity);
+
+// A whole game to 101. Hand i of game g gets the same cards in both copies; whoever took the queen
+// of spades deals next, as on the page.
+const MAX_HANDS = 200;
+function playWholeGame(g, candParity) {
+  const totals = [0, 0, 0, 0];
+  let dealer = g % 4, candPts = 0, basePts = 0;
+  for (let i = 0; i < MAX_HANDS; i++) {
+    const h = playHand(`${g} hand ${i}`, dealSeed((dealSeed(g) + i) >>> 0), dealer, totals, candParity);
+    for (let s = 0; s < 4; s++) totals[s] += h.pts[s];
+    candPts += h.candPts;
+    basePts += h.basePts;
+    dealer = h.qsTaker;
+    const end = gameOutcome(totals);
+    if (end.over) {
+      const score = end.loser === -1 ? 0.5 : end.loser === candParity ? 0 : 1;
+      return { hands: i + 1, totals, score, candPts, basePts };
+    }
+  }
+  throw new Error(`game ${g} did not end after ${MAX_HANDS} hands`);
+}
+
+// Score is the candidate's share of the pair: 1 for a win, 0.5 for a draw, averaged over both seatings.
+function playGamePair(k) {
+  const copies = [playWholeGame(k, 0), playWholeGame(k, 1)];
+  return {
+    k, score: (copies[0].score + copies[1].score) / 2, hands: copies[0].hands + copies[1].hands,
+    candPts: copies[0].candPts + copies[1].candPts, basePts: copies[0].basePts + copies[1].basePts,
+    copies: copies.map(c => ({ hands: c.hands, totals: c.totals, score: c.score })),
+  };
 }
 
 function playDeal(k) {
@@ -88,7 +123,7 @@ function playDeal(k) {
 
 parentPort.on('message', ({ deals }) => {
   try {
-    parentPort.postMessage({ results: deals.map(playDeal) });
+    parentPort.postMessage({ results: deals.map(workerData.games ? playGamePair : playDeal) });
   } catch (e) {
     parentPort.postMessage({ error: e instanceof SyncError ? e.message : `engine error: ${e && e.message || e}`, sync: e instanceof SyncError });
   }

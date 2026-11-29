@@ -84,8 +84,26 @@ try {
   assert.strictEqual(pr.status, 0, pr.stderr);
   assert.strictEqual(JSON.parse(fs.readFileSync(jp)).cand.cfg.policy, 1);
 
+  // Whole games to 101: reproducible across thread counts, and shared-stream self-play wins exactly
+  // half of every pair (the same game is played with the teams swapped).
+  const g1 = path.join(tmp, 'g1.json'), g3 = path.join(tmp, 'g3.json');
+  for (const [t, j] of [['1', g1], ['3', g3]]) {
+    const r = run('--base-wasm', WASM, '--cand-wasm', WASM, '--games', '4', '--threads', t, '--json', j);
+    assert.strictEqual(r.status, 0, r.stderr);
+    assert.match(r.stdout, /win rate/);
+  }
+  const ga = JSON.parse(fs.readFileSync(g1)), gb = JSON.parse(fs.readFileSync(g3));
+  assert.strictEqual(ga.mode, 'games');
+  assert.strictEqual(ga.perGame.length, 4);
+  assert.deepStrictEqual(ga.perGame, gb.perGame);
+  for (const r of ga.perGame) {
+    assert.strictEqual(r.score, 0.5, 'shared-stream self-play should win exactly half of each pair');
+    assert.ok(r.hands >= 2 && r.candPts + r.basePts === 36 * r.hands, 'every hand deals 36 points');
+    assert.ok(r.copies.every(c => Math.max(...c.totals) >= 101), 'each copy ends with someone at 101 or more');
+  }
+
   // Option errors exit 2 without a stack trace.
-  for (const args of [['--deals', 'x'], ['--base', 'no-such-ref-xyz'], ['--cand-opts', 'sims'], ['--alpha', '0.7'], ['--frobnicate'], ['--sprt', '--max-deals', '500']]) {
+  for (const args of [['--games', '0'], ['--games', '10', '--sprt'], ['--deals', 'x'], ['--base', 'no-such-ref-xyz'], ['--cand-opts', 'sims'], ['--alpha', '0.7'], ['--frobnicate'], ['--sprt', '--max-deals', '500']]) {
     const r = run(...args);
     assert.strictEqual(r.status, 2, `${args.join(' ')}: ${r.stderr}`);
     assert.doesNotMatch(r.stderr, /at .*\.js:\d+/);

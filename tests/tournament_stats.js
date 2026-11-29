@@ -56,3 +56,13 @@ for (const seed of [1, 2, 3]) {
   assert.strictEqual(sprtRun(0, seed).d, 'reject', `seed ${seed}: gain 0 not rejected`);
 }
 console.log('tournament stats: all checks passed');
+
+// End of a game to 101: the highest score loses; a tie at the top between opponents goes against the
+// team with the higher combined score, otherwise a draw. Teams are seats 0+2 (team 0) and 1+3 (team 1).
+assert.deepStrictEqual(S.gameOutcome([50, 60, 70, 100]), { over: false, loser: null });
+assert.deepStrictEqual(S.gameOutcome([101, 20, 30, 40]), { over: true, loser: 0 });
+assert.deepStrictEqual(S.gameOutcome([90, 20, 30, 105]), { over: true, loser: 1 });
+assert.deepStrictEqual(S.gameOutcome([101, 101, 10, 20]), { over: true, loser: 1 });
+assert.deepStrictEqual(S.gameOutcome([101, 101, 20, 20]), { over: true, loser: -1 });
+assert.deepStrictEqual(S.gameOutcome([102, 50, 102, 60]), { over: true, loser: 0 });
+assert.deepStrictEqual(S.gameOutcome([60, 110, 90, 110]), { over: true, loser: 1 });

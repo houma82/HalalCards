@@ -31,6 +31,8 @@ const USAGE = `Compares two Leekha engine builds on duplicate deals (partnership
   --base-opts k=v,...    baseline overrides, keys: ${OPT_KEYS.join(', ')}
   --cand-opts k=v,...    candidate overrides, same keys
   --deals N              fixed-length run of N deals (default 10000)
+  --games N              play N pairs of whole games to 101 instead of single deals, and report the
+                         candidate's win rate (fixed length only)
   --sprt                 sequential test instead: stops when the answer is clear
   --h1 X                 SPRT: gain to detect, points per hand (default 0.25)
   --alpha A, --beta B    SPRT error rates (default 0.05 each)
@@ -41,7 +43,8 @@ const USAGE = `Compares two Leekha engine builds on duplicate deals (partnership
                          the statistics with self-play (default: both continue the deal's stream)
   --json <file>          write the full result record
 
-Gain is points per hand the candidate saves against the baseline: positive is better.`;
+Gain is points per hand the candidate saves against the baseline: positive is better.
+With --games, each game is played twice with the teams swapped; a draw counts as half a win.`;
 
 class UsageError extends Error {}
 
@@ -59,7 +62,7 @@ function parseSideOpts(text) {
 function parseArgs(argv) {
   const a = {
     base: 'HEAD', baseWasm: null, candWasm: null, level: 'normal', baseOpts: {}, candOpts: {},
-    deals: 10000, sprt: false, h1: 0.25, alpha: 0.05, beta: 0.05, maxDeals: 40000, set: 'tune',
+    deals: 10000, games: 0, sprt: false, h1: 0.25, alpha: 0.05, beta: 0.05, maxDeals: 40000, set: 'tune',
     threads: Math.max(1, os.cpus().length - 2), json: null, help: false, independentRng: false,
   };
   const int = (name, v, min) => {
@@ -86,6 +89,7 @@ function parseArgs(argv) {
       case '--base-opts': a.baseOpts = parseSideOpts(val()); break;
       case '--cand-opts': a.candOpts = parseSideOpts(val()); break;
       case '--deals': a.deals = int('--deals', val(), 2); break;
+      case '--games': a.games = int('--games', val(), 1); break;
       case '--sprt': a.sprt = true; break;
       case '--h1': a.h1 = Number(val()); if (!(a.h1 > 0)) throw new UsageError('--h1 must be a positive number'); break;
       case '--alpha': a.alpha = rate('--alpha', val()); break;
@@ -102,6 +106,7 @@ function parseArgs(argv) {
       default: throw new UsageError(`unknown option ${flag} (see --help)`);
     }
   }
+  if (a.games && a.sprt) throw new UsageError('--games runs a fixed number of games; it does not combine with --sprt');
   return a;
 }
 
@@ -157,14 +162,14 @@ function fileEngine(file) {
 // ---------- Running ----------
 function runDeals(a, base, cand, onProgress) {
   const first = a.set === 'confirm' ? CONFIRM_START : 0;
-  const limit = a.sprt ? a.maxDeals : a.deals;
+  const limit = a.games || (a.sprt ? a.maxDeals : a.deals);
   const results = new Array(limit);
   const bounds = stats.sprtBounds(a.alpha, a.beta);
   let next = 0, stopAt = limit, inFlight = 0, prefix = 0, checked = 0, failure = null, finished = false;
   let sprt = a.sprt ? { h1: a.h1, alpha: a.alpha, beta: a.beta, bounds, llr: 0, decision: 'continue', deals: 0 } : null;
   const workerData = {
     baseBytes: fs.readFileSync(base.file), candBytes: fs.readFileSync(cand.file), baseCfg: base.cfg, candCfg: cand.cfg,
-    independentRng: a.independentRng,
+    independentRng: a.independentRng, games: a.games > 0,
   };
 
   return new Promise(resolve => {
@@ -228,6 +233,38 @@ function runDeals(a, base, cand, onProgress) {
 // ---------- Report ----------
 const fmt = (x, d = 2) => (x >= 0 ? '+' : '') + x.toFixed(d);
 
+function reportGames(a, base, cand, run, started) {
+  const s = stats.summarize(run.perDeal.map(r => r.score));
+  const hands = run.perDeal.reduce((t, r) => t + r.hands, 0);
+  const candPtsPerHand = run.perDeal.reduce((t, r) => t + r.candPts, 0) / hands;
+  const basePtsPerHand = run.perDeal.reduce((t, r) => t + r.basePts, 0) / hands;
+  const copies = run.perDeal.flatMap(r => r.copies);
+  const wins = copies.filter(c => c.score === 1).length, draws = copies.filter(c => c.score === 0.5).length;
+  const pct = x => `${(100 * x).toFixed(1)}%`;
+  const verdict = s.n < 2 ? 'not enough games' : s.lo > 0.5 ? 'stronger' : s.hi < 0.5 ? 'weaker' : 'no clear difference';
+  console.log([
+    '',
+    `Result over ${run.perDeal.length} game pairs (${copies.length} games, ${hands} hands, ${(hands / copies.length).toFixed(1)} hands per game):`,
+    `  candidate won ${wins}, drew ${draws}, lost ${copies.length - wins - draws}`,
+    `  win rate ${pct(s.mean)}, 95% interval ${pct(s.lo)} to ${pct(s.hi)} (draws count as half)`,
+    `  candidate takes ${candPtsPerHand.toFixed(2)} points per hand, baseline ${basePtsPerHand.toFixed(2)}`,
+    `  verdict: ${verdict}`,
+  ].join('\n'));
+  if (a.json) {
+    const record = {
+      version: 1, started: started.toISOString(), durationSec: Math.round((Date.now() - started) / 1000),
+      node: process.version, threads: a.threads, level: a.level, rules: 'partnership, all optional rules, games to 101',
+      set: a.set, firstGame: run.first, mode: 'games', rng: a.independentRng ? 'independent' : 'shared',
+      base: { label: base.label, commit: base.commit, dirty: base.dirty, sha256: base.sha256, cfg: base.cfg },
+      cand: { label: cand.label, commit: cand.commit, dirty: cand.dirty, sha256: cand.sha256, cfg: cand.cfg },
+      selfTest: base.sha256 === cand.sha256 && JSON.stringify(base.cfg) === JSON.stringify(cand.cfg),
+      summary: s, winRate: s.mean, wins, draws, losses: copies.length - wins - draws, verdict, candPtsPerHand, basePtsPerHand, perGame: run.perDeal,
+    };
+    fs.writeFileSync(a.json, JSON.stringify(record, null, 1) + '\n');
+    console.log(`  record written to ${a.json}`);
+  }
+}
+
 function report(a, base, cand, run, started) {
   const gains = run.perDeal.map(r => r.gain);
   const summary = stats.summarize(gains);
@@ -287,12 +324,12 @@ async function main() {
   }
   const selfTest = base.sha256 === cand.sha256 && JSON.stringify(base.cfg) === JSON.stringify(cand.cfg);
   const first = a.set === 'confirm' ? CONFIRM_START : 0;
-  const count = a.sprt ? `up to ${a.maxDeals}` : String(a.deals);
+  const count = a.games ? `${a.games} game pairs to 101` : a.sprt ? `up to ${a.maxDeals} deals` : `${a.deals} deals`;
   console.log([
     'Leekha tournament',
     `  baseline:  ${base.label}  engine ${base.sha256.slice(0, 12)}  ${JSON.stringify(a.baseOpts)}`,
     `  candidate: ${cand.label}  engine ${cand.sha256.slice(0, 12)}  ${JSON.stringify(a.candOpts)}`,
-    `  ${a.level}, partnership with all optional rules, ${a.set} deals from ${first}, ${count} deals, ${a.threads} threads`,
+    `  ${a.level}, partnership with all optional rules, ${a.set} set from ${first}, ${count}, ${a.threads} threads`,
     a.independentRng ? '  each side has its own random stream (--independent-rng)' : null,
     selfTest ? '  note: both sides are the same engine with the same settings, so this is a self-test' : null,
   ].filter(Boolean).join('\n'));
@@ -305,7 +342,7 @@ async function main() {
     lastPrint = now;
     const secs = (now - t0) / 1000;
     const extra = sprt ? `, LLR ${sprt.llr.toFixed(2)}` : '';
-    process.stderr.write(`\r  ${n} of ${limit} deals, ${Math.round(secs)} s, ${Math.round(n / Math.max(secs, 0.001))} deals/s${extra}   `);
+    process.stderr.write(`\r  ${n} of ${limit} ${a.games ? 'game pairs' : 'deals'}, ${Math.round(secs)} s, ${(n / Math.max(secs, 0.001)).toFixed(a.games ? 1 : 0)} per second${extra}   `);
   };
   const run = await runDeals(a, base, cand, progress);
   process.stderr.write('\n');
@@ -313,7 +350,7 @@ async function main() {
     console.error(run.failure.sync ? `Sync error: ${run.failure.error}\nThe two engines disagree about the game, so the comparison is meaningless. Did the candidate change a rule or the dealing?` : run.failure.error);
     return 1;
   }
-  report(a, base, cand, run, started);
+  (a.games ? reportGames : report)(a, base, cand, run, started);
   return 0;
 }
 

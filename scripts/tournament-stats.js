@@ -40,4 +40,16 @@ function sprtDecision(llr, bounds) {
   return 'continue';
 }
 
-module.exports = { Z95, summarize, fixedVerdict, sprtBounds, sprtLLR, sprtDecision };
+// End of a partnership game: over once anyone has 101 or more. loser is the losing team (seats 0+2 are
+// team 0, 1+3 team 1) or -1 for a draw. A tie at the top between opponents goes against the team with
+// the higher combined score; equal combined scores are a draw.
+function gameOutcome(totals) {
+  const top = Math.max(...totals);
+  if (top < 101) return { over: false, loser: null };
+  const teams = new Set([0, 1, 2, 3].filter(s => totals[s] === top).map(s => s % 2));
+  if (teams.size === 1) return { over: true, loser: [...teams][0] };
+  const t0 = totals[0] + totals[2], t1 = totals[1] + totals[3];
+  return { over: true, loser: t0 > t1 ? 0 : t1 > t0 ? 1 : -1 };
+}
+
+module.exports = { Z95, summarize, gameOutcome, fixedVerdict, sprtBounds, sprtLLR, sprtDecision };
