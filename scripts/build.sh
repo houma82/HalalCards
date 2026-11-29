@@ -6,3 +6,6 @@ CLANG=${CLANG:-clang}
 $CLANG --target=wasm32 -O3 -std=c++17 -nostdlib -fno-exceptions -fno-rtti -mbulk-memory \
   -Wl,--no-entry -Wl,-z,stack-size=1048576 -fuse-ld=lld -o web/leekha.wasm src/leekha.cpp
 echo "built web/leekha.wasm ($(wc -c < web/leekha.wasm) bytes)"
+$CLANG --target=wasm32 -O3 -std=c++17 -nostdlib -fno-exceptions -fno-rtti -mbulk-memory \
+  -Wl,--no-entry -Wl,-z,stack-size=1048576 -fuse-ld=lld -o web/tarneeb.wasm src/tarneeb.cpp
+echo "built web/tarneeb.wasm ($(wc -c < web/tarneeb.wasm) bytes)"
