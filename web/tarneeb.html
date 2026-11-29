@@ -737,11 +737,13 @@ async function stopBestLine() {
 const R = { k: 0, hist: [], dealt: [], bids: [], suits: [], leader: 0, trump: 0, bid: 0, bidder: 0, cache: new Map(), scanning: false, token: 0 };
 
 async function openReview() {
-  $('dlgHand').close();
+  // The scores dialog stays open (and input blocked) until the record is read, so Undo, Replay or a new
+  // game cannot change the hand underneath; the reads may wait behind a Best play step.
+  if (S.busy) return;
+  S.busy = true;
   R.dealt = [];
   for (let s = 0; s < 4; s++) R.dealt.push(await list('dealt_list', s));
-  R.hist = [];
-  for (let i = 0, n = await call('history_len'); i < n; i++) R.hist.push(await call('history_card', i));
+  R.hist = await list('history_list');
   const log = await list('bid_log');
   R.bids = [];
   for (let i = 0; i < log.length; i += 3) R.bids.push([log[i], log[i + 1]]);
@@ -751,7 +753,9 @@ async function openReview() {
   R.scanning = false;
   $('rvMistakes').innerHTML = '';
   $('rvScan').disabled = false;
+  $('dlgHand').close();
   $('dlgReview').showModal();
+  S.busy = false;
   reviewGo(0);
 }
 

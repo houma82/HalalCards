@@ -192,4 +192,11 @@ function bruteForce(hands, trick, leader, turn, trump) {
   }
 }
 
+// The whole history in one call (the review reads it while the Best play line may be running).
+{
+  newHand(W, 7100);
+  playOut(W, 30);
+  assert.deepStrictEqual(out(W.history_list()), Array.from({ length: 30 }, (_, i) => W.history_card(i)));
+}
+
 console.log('tarneeb review: ok');

@@ -756,6 +756,7 @@ EXPORT(set_trump) int set_trump(int s) {
 EXPORT(dealt_list) int dealt_list(int seat) { int n = 0; for (u64 m = dealt[seat & 3]; m; m &= m - 1) OUT[n++] = lowestBit(m); return n; }
 EXPORT(history_len) int history_len() { return histLen; }
 EXPORT(history_card) int history_card(int i) { return i >= 0 && i < histLen ? hist[i] : -1; }
+EXPORT(history_list) int history_list() { for (int i = 0; i < histLen; i++) OUT[i] = hist[i]; return histLen; }
 EXPORT(bid_suits) int bid_suits() { for (int i = 0; i < bidLogN; i++) OUT[i] = bidLogSuit[i]; return bidLogN; }
 
 EXPORT(bid_log) int bid_log() {
