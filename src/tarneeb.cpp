@@ -101,6 +101,20 @@ struct Persona { int sims; float noise; int mode; }; // mode: bit 1 reads bids, 
 static Persona personas[4];
 static void initPersonas() { for (int s = 0; s < 4; s++) personas[s] = {60, 0.05f, 0}; }
 
+// ---------- Styles: habits played after the search when nearly as good (see the personalities spec) ----------
+struct Style { int id; float cardTol, bidTol, rate; }; // id 0 Steady, 1 Bold bidder, 2 Cautious, 3 Partner's backer, 4 Spoiler
+static Style styles[4];
+static int habitN[4];
+static const float STYLE_DIALS[5][3] = { {0, 0, 0}, {1.0f, 0.03f, 0.8f}, {1.0f, 0.03f, 0.8f}, {1.0f, 0.03f, 0.9f}, {1.0f, 0.03f, 0.8f} };
+static void initStyles() { for (int s = 0; s < 4; s++) { styles[s] = {0, 0, 0, 0}; habitN[s] = 0; } }
+
+// Near the end (7 points or fewer to go) a team is careful; far behind, bolder.
+static void moodDials(int seat, float& tol, float& rate) {
+  int t = seat & 1;
+  if (target - totals[t] <= 7) { tol *= 0.5f; rate *= 0.5f; }
+  else if (totals[1 - t] - totals[t] >= (target + 2) / 4) { tol *= 1.5f; rate = rate + 0.1f > 1 ? 1 : rate + 0.1f; }
+}
+
 // Cards in m ordered by rank: lowest and highest.
 static int lowestRank(u64 m) { int b = -1; for (; m; m &= m - 1) { int c = lowestBit(m); if (b < 0 || rankOf(c) < rankOf(b)) b = c; } return b; }
 
@@ -530,6 +544,15 @@ static int moveList[13];
 
 EXPORT(set_persona) void set_persona(int seat, int sims, float noise) { personas[seat & 3].sims = sims < 1 ? 1 : sims; personas[seat & 3].noise = noise; }
 EXPORT(set_bidding) void set_bidding(int seat, int mode) { personas[seat & 3].mode = mode & 7; }
+EXPORT(set_style) void set_style(int seat, int style) {
+  int id = style < 0 || style > 4 ? 0 : style;
+  styles[seat & 3] = {id, STYLE_DIALS[id][0], STYLE_DIALS[id][1], STYLE_DIALS[id][2]};
+}
+EXPORT(set_style_dials) void set_style_dials(int seat, float cardTol, float bidTol, float rate) {
+  Style& st = styles[seat & 3]; st.cardTol = cardTol; st.bidTol = bidTol; st.rate = rate;
+}
+EXPORT(get_style) int get_style(int seat) { return styles[seat & 3].id; }
+EXPORT(habit_count) int habit_count(int seat) { return habitN[seat & 3]; }
 EXPORT(set_totals) void set_totals(int a, int b) { totals[0] = a; totals[1] = b; }
 EXPORT(set_target) void set_target(int p) { target = p > 0 ? p : 41; }
 
@@ -727,6 +750,7 @@ EXPORT(init) void init(u32 seed) {
   if (!rngS) rngS = 1;
   for (int i = 0; i < 8; i++) rnd();
   initPersonas();
+  initStyles();
 }
 
 EXPORT(set_options) void set_options(int scoring, int kabootWins, int suitLimit) {
