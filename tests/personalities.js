@@ -47,6 +47,7 @@ const ledSuitCards = (t, cs) => [...cs].filter(c => suit(c) === suit(t[0]));
 // Proposals choose among legal cards (forced leekha rules can narrow them); voids are about the hand.
 assert.ok(walk(2, (seat, c, id, t, h, L) => {
   if (id === 1) { assert.strictEqual(t.length, 0); assert.strictEqual(suit(c), 2); assert.ok(rank(c) < rank(QS)); assert.ok(!h.has(QS)); assert.strictEqual(c, Math.min(...[...h].filter(x => suit(x) === 2))); }
+  else if (id === 10) { assert.strictEqual(t.length, 0); assert.strictEqual(suit(c), 1); assert.ok(rank(c) < rank(TD) && !h.has(TD)); }
   else if (id === 2) { assert.ok(t.length > 0 && t.length < 3); assert.ok(t.every(x => pts(x) === 0)); assert.strictEqual(c, [...ledSuitCards(t, L)].sort((a, b) => rank(b) - rank(a))[0]); }
   else assert.fail(`Gambler proposed habit ${id}`);
 }) > 0, 'Gambler habits never applied');
@@ -79,5 +80,40 @@ for (const style of [1, 2, 3, 4, 5]) assert.deepStrictEqual(cards(style, [3000, 
 // With a huge tolerance and rate 1 the habits change play and are counted.
 cards(2, [100000, 1000]);
 assert.ok([0, 1, 2, 3].some(s => W.habit_count(s) > 0), 'no habit plays counted');
+
+// Pass habits: the proposal is a valid pass with the habit's property.
+const unpack = p => [p & 63, (p >> 8) & 63, (p >> 16) & 63];
+let passHabits = 0;
+for (let k = 0; k < 60; k++) for (const style of [1, 2]) {
+  W.init(700 + k); W.set_options(1, 1, 1, 1); W.set_totals(0, 0, 0, 0);
+  for (let s = 0; s < 4; s++) { W.set_persona(s, 60, 0, 1, 1, 0.5, 0); W.set_style(s, style); }
+  W.start_hand(k % 4);
+  for (let s = 0; s < 4; s++) {
+    const h = new Set(out(W.hand_list(s)));
+    const p = W.pass_habit(s), id = W.last_habit();
+    if (p < 0) continue;
+    const cs = unpack(p);
+    assert.ok(W.valid_pass(s, ...cs), 'pass habit proposed an invalid pass');
+    if (id === 21) { assert.ok(h.has(QS) && !cs.includes(QS)); }
+    else if (id === 22) { const n = cs.filter(c => DANGER.has(c)).length; assert.ok(n === Math.min(3, [...h].filter(c => DANGER.has(c)).length) || n >= 1); }
+    else assert.fail(`unexpected pass habit ${id}`);
+    passHabits++;
+  }
+}
+assert.ok(passHabits > 0, 'no pass habits applied');
+// Avenger passes a leekha to its grudge target when it passes to that seat.
+let aven = 0;
+for (let k = 0; k < 80 && !aven; k++) {
+  W.init(800 + k); W.set_options(1, 1, 1, 1); W.set_totals(0, 0, 0, 0);
+  for (let s = 0; s < 4; s++) { W.set_persona(s, 60, 0, 1, 1, 0.5, 0); W.set_style(s, 5); W.set_memory(s, (s + 1) % 4, 0); }
+  W.start_hand(k % 4);
+  for (let s = 0; s < 4; s++) {
+    const h = new Set(out(W.hand_list(s)));
+    if (!h.has(QS) && !h.has(TD)) continue;
+    const p = W.pass_habit(s);
+    if (p >= 0) { assert.strictEqual(W.last_habit(), 23); assert.ok(unpack(p).some(c => c === QS || c === TD)); aven++; }
+  }
+}
+assert.ok(aven > 0, 'Avenger never passed a leekha to its target');
 
 console.log('personalities: all checks passed');

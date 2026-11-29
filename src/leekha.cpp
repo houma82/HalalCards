@@ -658,6 +658,11 @@ static int habitCard(const State& st, int me) {
       u64 low = L & suitMask(2) & (bit(QS) - 1);
       if (low) { lastHabit = 1; return lowestIn(low); }
     }
+    // Hunting the ten of diamonds it passed away.
+    if (style == 2 && (passedMask[me] & bit(TD)) && !(st.played & bit(TD))) {
+      u64 low = L & suitMask(1) & (bit(TD) - 1);
+      if (low) { lastHabit = 10; return lowestIn(low); }
+    }
     if (style == 3 && g_opts.partnership)
       for (int s = 0; s < 4; s++)
         if ((L & suitMask(s)) && knownVoid(st, partner, s)) { lastHabit = 6; return lowestIn(L & suitMask(s)); }
@@ -759,9 +764,14 @@ static float passScore[PASS_K];
 static float passU[PASS_K][512];
 
 // Simulate candidate passes: deal the unseen cards, let the others pass by heuristic, play it out.
-static int simulatePasses(int seat, int sims) {
+static int simulatePasses(int seat, int sims, u64 extra) {
   float hs[PASS_K];
   int k = topPasses(G.hand[seat], passCand, hs, PASS_K, false);
+  if (extra) {
+    bool have = false;
+    for (int i = 0; i < k; i++) have = have || passCand[i] == extra;
+    if (!have) { if (k < PASS_K) passCand[k++] = extra; else passCand[PASS_K - 1] = extra; }
+  }
   if (sims > 512) sims = 512;
   if (k <= 1 || sims < 1) { for (int i = 0; i < k; i++) passScore[i] = -(float)i; return k; }
   State base = G;
@@ -792,6 +802,25 @@ static int simulatePasses(int seat, int sims) {
   }
   for (int c = 0; c < k; c++) passScore[c] = aggregate(passU[c], sims, personas[seat].risk);
   return k;
+}
+
+// The style's pass habit as a pass mask, or 0. Searches the 64 best heuristic passes. Sets lastHabit.
+static u64 passHabit(int seat) {
+  lastHabit = 0;
+  int style = styleOf[seat];
+  u64 h = G.hand[seat];
+  if (style != 1 && style != 2 && style != 5) return 0;
+  if (style == 2 && !(h & bit(QS))) return 0;
+  if (style == 5 && (grudgeOf[seat] != ((seat + 1) & 3) || !(h & (bit(QS) | bit(TD))))) return 0;
+  static u64 P[64]; static float Sc[64];
+  int k = topPasses(h, P, Sc, 64, false), best = -1, bestN = -1;
+  for (int i = 0; i < k; i++) {
+    if (style == 2 && !(P[i] & bit(QS))) { lastHabit = 21; return P[i]; }
+    if (style == 5 && (P[i] & (bit(QS) | bit(TD)))) { lastHabit = 23; return P[i]; }
+    if (style == 1) { int n = 0; for (u64 m = P[i]; m; m &= m - 1) n += isDanger(lowestBit(m)); if (n > bestN) { bestN = n; best = i; } }
+  }
+  if (style == 1 && bestN > 0) { lastHabit = 22; return P[best]; }
+  return 0;
 }
 
 // ---------- Hand record for review ----------
@@ -900,17 +929,33 @@ static int unpackPass(int packed, u64* pm) {
 EXPORT(ai_pass) int ai_pass(int seat) {
   seat &= 3;
   int sims = personas[seat].sims / 4;
-  if (sims < 8 || (personas[seat].noise > 0 && rndF() < personas[seat].noise))
+  float tol0, rate0;
+  styleDials(seat, tol0, rate0);
+  u64 hp = (styleOf[seat] && rate0 > 0) ? passHabit(seat) : 0; // rate 0 must leave the pass search untouched
+  if (sims < 8 || (personas[seat].noise > 0 && rndF() < personas[seat].noise)) {
+    float tol, rate;
+    if (hp) { styleDials(seat, tol, rate); if (rate > 0 && rndF() < rate) { habitCount[seat]++; return packPass(hp); } }
     return packPass(heuristicPass(G.hand[seat], true));
-  int k = simulatePasses(seat, sims);
-  int best = 0;
+  }
+  int k = simulatePasses(seat, sims, hp);
+  int best = 0, hi = -1;
   for (int i = 1; i < k; i++) if (passScore[i] > passScore[best]) best = i;
+  for (int i = 0; i < k; i++) if (passCand[i] == hp) hi = i;
+  if (hp && hi >= 0 && hi != best) {
+    float tol, rate;
+    styleDials(seat, tol, rate);
+    if (passScore[best] - passScore[hi] <= tol && rate > 0 && rndF() < rate) { habitCount[seat]++; return packPass(hp); }
+  }
   return packPass(passCand[best]);
 }
 
+EXPORT(pass_habit) int pass_habit(int seat) { u64 p = passHabit(seat & 3); return p ? packPass(p) : -1; }
+
+EXPORT(set_memory) void set_memory(int seat, int grudgeTarget, int tilted) { grudgeOf[seat & 3] = grudgeTarget; tiltedOf[seat & 3] = tilted; }
+
 // Writes (packed pass, score*100) pairs for the candidate passes of `seat`. Returns the count.
 EXPORT(pass_analyze) int pass_analyze(int seat, int sims) {
-  int k = simulatePasses(seat & 3, sims);
+  int k = simulatePasses(seat & 3, sims, 0);
   for (int i = 0; i < k; i++) { OUT[2 * i] = packPass(passCand[i]); OUT[2 * i + 1] = (int)(passScore[i] * 100.0f); }
   return k;
 }
