@@ -97,7 +97,7 @@ static int scoreHand(const int tricks[2], int bidder, int bid, int d[2]) {
 }
 
 // ---------- Computer players ----------
-struct Persona { int sims; float noise; int mode; }; // mode: bit 1 reads bids, bit 2 bids by expected game value
+struct Persona { int sims; float noise; int mode; }; // mode: bit 1 reads bids, bit 2 bids by expected game value, bit 4 knows table dealing's hand shapes
 static Persona personas[4];
 static void initPersonas() { for (int s = 0; s < 4; s++) personas[s] = {60, 0.05f, 0}; }
 
@@ -469,6 +469,17 @@ static float bidFit(int q, u64 h) {
   }
   return w;
 }
+// Hand shapes under table dealing, from scripts/tarneeb_shape_fit.js: how much likelier each shape is
+// than with a full shuffle. Bots that know table dealing weight imagined hands by it.
+#include "tarneeb_shape_weights.h"
+static float shapeWeight(u64 h) {
+  int l[4];
+  for (int s = 0; s < 4; s++) l[s] = popc(h & suitMask(s));
+  for (int i = 1; i < 4; i++) { int x = l[i], j = i - 1; while (j >= 0 && l[j] < x) { l[j + 1] = l[j]; j--; } l[j + 1] = x; }
+  for (int i = 0; i < (int)(sizeof(SHAPES) / sizeof(SHAPES[0])); i++)
+    if (SHAPES[i][0] == l[0] && SHAPES[i][1] == l[1] && SHAPES[i][2] == l[2]) return SHAPEW[optShuffle <= 3 ? 1 : 0][i];
+  return 1;
+}
 static const int CANDIDATES = 24;
 static State cand[CANDIDATES];
 // Like sampleWorld, then picks one of several candidates in proportion to how well its hands fit the bids.
@@ -477,7 +488,12 @@ static void sampleWorldBids(const State& real, int me, State& out) {
   for (int k = 0; k < CANDIDATES; k++) {
     sampleWorld(real, me, cand[k]);
     float w = 1;
-    for (int q = 0; q < 4; q++) if (q != me) w *= bidFit(q, cand[k].hand[q] | real.playedBy[q]);
+    bool shapes = optShuffle && (personas[me].mode & 4);
+    for (int q = 0; q < 4; q++) if (q != me) {
+      u64 whole = cand[k].hand[q] | real.playedBy[q];
+      w *= bidFit(q, whole);
+      if (shapes) w *= shapeWeight(whole);
+    }
     wt[k] = w; sum += w;
   }
   float r = rndF() * sum;
@@ -505,7 +521,7 @@ static float U[13];
 static int moveList[13];
 
 EXPORT(set_persona) void set_persona(int seat, int sims, float noise) { personas[seat & 3].sims = sims < 1 ? 1 : sims; personas[seat & 3].noise = noise; }
-EXPORT(set_bidding) void set_bidding(int seat, int mode) { personas[seat & 3].mode = mode & 3; }
+EXPORT(set_bidding) void set_bidding(int seat, int mode) { personas[seat & 3].mode = mode & 7; }
 EXPORT(set_totals) void set_totals(int a, int b) { totals[0] = a; totals[1] = b; }
 EXPORT(set_target) void set_target(int p) { target = p > 0 ? p : 41; }
 

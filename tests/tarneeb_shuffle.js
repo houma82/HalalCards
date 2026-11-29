@@ -90,4 +90,28 @@ const fmt = r => `longest suit ${r.mean.toFixed(2)}, 6+ cards ${(100 * r.six).to
 console.log(`per player: full: ${fmt(full)}; table 6 shuffles: ${fmt(t6)}; table 2 shuffles: ${fmt(t2)}`);
 assert.ok(t6.mean > full.mean + 0.3 && t2.mean > t6.mean + 0.1, 'fewer shuffles leave longer suits');
 
+// Bots that know table dealing (bidding mode bit 4) imagine longer suits; with a full shuffle they
+// imagine exactly the same hands as before.
+{
+  const longestImagined = (mode, shuffle, deals) => {
+    let sum = 0, n = 0;
+    for (let g = 0; g < deals; g++) {
+      setup(W, 7000 + g, shuffle);
+      W.start_hand(0); playOut();
+      W.start_hand(1); // table-dealt when shuffle > 0
+      W.set_bidding(2, mode);
+      for (let k = 0; k < 20; k++) for (const q of [0, 1, 3]) {
+        const h = out(W.sample_hand(2, q));
+        sum += Math.max(...[0, 1, 2, 3].map(s => h.filter(c => Math.floor(c / 13) === s).length)); n++;
+      }
+      W.set_bidding(2, 0);
+    }
+    return sum / n;
+  };
+  const plain = longestImagined(3, 2, 30), aware = longestImagined(7, 2, 30);
+  console.log(`imagined longest suit with 2 shuffles: ${plain.toFixed(2)} not knowing table dealing, ${aware.toFixed(2)} knowing it`);
+  assert.ok(aware > plain + 0.2, 'shape-aware bots imagine longer suits');
+  assert.strictEqual(longestImagined(7, 0, 10), longestImagined(3, 0, 10), 'a full shuffle changes nothing');
+}
+
 console.log('tarneeb shuffle: ok');
