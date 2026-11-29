@@ -154,6 +154,7 @@ static float handValue(const State& st, int t, int bidder, int bid) {
 }
 
 // Deals the cards `me` cannot see, consistent with the known voids; the most constrained seats first.
+static bool dealRespectingVoids(const State& real, int me, State& out);
 static void sampleWorld(const State& real, int me, State& out) {
   out = real;
   u64 unknown = ALL & ~real.played & ~real.hand[me];
@@ -162,12 +163,12 @@ static void sampleWorld(const State& real, int me, State& out) {
   for (int i = 0; i < 3; i++)
     for (int j = i + 1; j < 3; j++)
       if (popc(unknown & ~real.voids[order[j]]) < popc(unknown & ~real.voids[order[i]])) { int t = order[i]; order[i] = order[j]; order[j] = t; }
-  for (int attempt = 0; attempt < 20; attempt++) {
+  for (int attempt = 0; attempt < 19; attempt++) {
     u64 rest = unknown;
     bool ok = true;
     for (int i = 0; i < 3 && ok; i++) {
       int s = order[i], need = popc(real.hand[s]);
-      u64 pool = rest & (attempt < 19 ? ~real.voids[s] : ALL);
+      u64 pool = rest & ~real.voids[s];
       if (popc(pool) < need) { ok = false; break; }
       u64 got = 0;
       for (int k = 0; k < need; k++) { int c = nthBit(pool, rndInt(popc(pool))); got |= bit(c); pool &= ~bit(c); }
@@ -176,6 +177,32 @@ static void sampleWorld(const State& real, int me, State& out) {
     }
     if (ok) return;
   }
+  for (int attempt = 0; attempt < 200; attempt++) if (dealRespectingVoids(real, me, out)) return;
+}
+
+// Fallback when whole-hand draws keep failing: deal card by card, the most restricted suits first, each
+// card to a seat that may hold it, chosen in proportion to the room it has left.
+static bool dealRespectingVoids(const State& real, int me, State& out) {
+  u64 unknown = ALL & ~real.played & ~real.hand[me];
+  int room[4] = {0, 0, 0, 0}, suits[4] = {0, 1, 2, 3}, open[4];
+  for (int s = 0; s < 4; s++) { open[s] = 0; if (s != me) { room[s] = popc(real.hand[s]); out.hand[s] = 0; } }
+  for (int x = 0; x < 4; x++) for (int s = 0; s < 4; s++) if (s != me && !(real.voids[s] & suitMask(x))) open[x]++;
+  for (int i = 0; i < 4; i++) for (int j = i + 1; j < 4; j++) if (open[suits[j]] < open[suits[i]]) { int t = suits[i]; suits[i] = suits[j]; suits[j] = t; }
+  for (int i = 0; i < 4; i++) {
+    int x = suits[i];
+    for (u64 m = unknown & suitMask(x); m; m &= m - 1) {
+      int c = lowestBit(m), total = 0;
+      for (int s = 0; s < 4; s++) if (s != me && !(real.voids[s] & suitMask(x))) total += room[s];
+      if (total == 0) return false;
+      int r = rndInt(total);
+      for (int s = 0; s < 4; s++) {
+        if (s == me || (real.voids[s] & suitMask(x))) continue;
+        if (r < room[s]) { out.hand[s] |= bit(c); room[s]--; break; }
+        r -= room[s];
+      }
+    }
+  }
+  return true;
 }
 
 // Bid strength proxy: the team tricks one hand promises with trumps s, from simple counts, so a bid
@@ -202,6 +229,54 @@ static void strengthFeatures(u64 h, int s, float* f) {
 static float strengthIn(u64 h, int s) { float f[NFEAT]; strengthFeatures(h, s, f); float v = 0; for (int i = 0; i < NFEAT; i++) v += BIDW[i] * f[i]; return v; }
 static float bidStrength(u64 h) { float b = -99; for (int s = 0; s < 4; s++) { float v = strengthIn(h, s); if (v > b) b = v; } return b; }
 
+// ---------- Reading bids ----------
+static const float BID_TAU = 0.75f; // how softly a hand's strength must match its bids, in tricks
+static float smoothStep(float x) { float y = 0.5f + 0.5f * x; return y < 0.02f ? 0.02f : y > 1.f ? 1.f : y; } // a ramp, floored above 0
+// How well seat q's whole hand fits its bidding: a bid of b fits strength near b or above, a pass at
+// minimum m fits strength below m. Once trumps are known, the bidder is read in the trump suit.
+static float bidFit(int q, u64 h) {
+  float all = bidStrength(h);
+  float asBidder = (phase >= 2 && q == highBidder && G.trump >= 0) ? strengthIn(h, G.trump) : all;
+  float w = 1;
+  for (int i = 0; i < bidLogN; i++) {
+    if (bidLog[i][0] != q) continue;
+    int b = bidLog[i][1], m = bidLog[i][2];
+    w *= b ? smoothStep((asBidder - ((float)b - 0.5f)) / BID_TAU) : smoothStep((((float)m - 0.5f) - all) / BID_TAU);
+  }
+  return w;
+}
+static const int CANDIDATES = 24;
+static State cand[CANDIDATES];
+// Like sampleWorld, then picks one of several candidates in proportion to how well its hands fit the bids.
+static void sampleWorldBids(const State& real, int me, State& out) {
+  float wt[CANDIDATES], sum = 0;
+  for (int k = 0; k < CANDIDATES; k++) {
+    sampleWorld(real, me, cand[k]);
+    float w = 1;
+    for (int q = 0; q < 4; q++) if (q != me) w *= bidFit(q, cand[k].hand[q] | real.playedBy[q]);
+    wt[k] = w; sum += w;
+  }
+  float r = rndF() * sum;
+  for (int k = 0; k < CANDIDATES - 1; k++) { r -= wt[k]; if (r <= 0) { out = cand[k]; return; } }
+  out = cand[CANDIDATES - 1];
+}
+static void sampleFor(int seat, State& out) {
+  if (personas[seat & 3].mode & 1) sampleWorldBids(G, seat & 3, out);
+  else sampleWorld(G, seat & 3, out);
+}
+
+EXPORT(sample_strength) float sample_strength(int seat, int q, int n) {
+  State w; float t = 0;
+  for (int i = 0; i < n; i++) { sampleFor(seat, w); t += bidStrength(w.hand[q & 3] | G.playedBy[q & 3]); }
+  return n > 0 ? t / (float)n : 0.f;
+}
+EXPORT(sample_hand) int sample_hand(int seat, int q) {
+  State w; sampleFor(seat, w);
+  int n = 0;
+  for (u64 m = w.hand[q & 3]; m; m &= m - 1) OUT[n++] = lowestBit(m);
+  return n;
+}
+
 static float U[13];
 static int moveList[13];
 
@@ -221,7 +296,7 @@ EXPORT(ai_move) int ai_move(int seat) {
   for (u64 m = L; m; m &= m - 1) { moveList[n] = lowestBit(m); U[n++] = 0; }
   State world, sim;
   for (int w = 0; w < P.sims; w++) {
-    sampleWorld(G, seat, world);
+    sampleFor(seat, world);
     for (int i = 0; i < n; i++) {
       sim = world;
       applyMove(sim, moveList[i]);
@@ -239,7 +314,7 @@ static float estimateTricks(int seat, int s, int sims) {
   float sum = 0;
   State world;
   for (int w = 0; w < sims; w++) {
-    sampleWorld(G, seat, world);
+    sampleFor(seat, world);
     world.trump = s; world.leader = world.turn = seat;
     world.trickLen = 0; world.tricksDone = 0; world.tricks[0] = world.tricks[1] = 0;
     rollout(world);

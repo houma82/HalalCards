@@ -51,4 +51,60 @@ W.set_totals(0, 0); W.set_target(41); W.set_bidding(0, 0);
   assert.ok(errSuit / n / 4 < 0.85, 'proxy error per suit');
 }
 
+// Reading bids: a seat that bid 9 is imagined stronger than one that passed; with mode 0 bids are ignored.
+{
+  let readGap = 0, blindGap = 0;
+  const N = 60;
+  for (let k = 0; k < N; k++) {
+    for (const mode of [1, 0]) {
+      W.init(8000 + k); W.set_options(0, 1, 0); W.start_hand(1); // bidding order 2, 3, 0, 1
+      W.make_bid(2, 9, 0); W.make_bid(3, 0, 0);
+      W.set_bidding(0, mode);
+      const gap = W.sample_strength(0, 2, 200) - W.sample_strength(0, 3, 200);
+      if (mode) readGap += gap; else blindGap += gap;
+    }
+  }
+  console.log(`reading bids: strength gap ${(readGap / N).toFixed(2)} with reading, ${(blindGap / N).toFixed(2)} without`);
+  assert.ok(readGap / N > 1.0, 'a bidder is imagined clearly stronger than a passer');
+  assert.ok(Math.abs(blindGap / N) < 0.3, 'mode 0 reads nothing');
+  W.set_bidding(0, 0);
+}
+
+// Imagined hands keep the known facts (no played cards, none of mine, shown voids), and a wild bid
+// (13 on any hand) does not break sampling or play.
+{
+  for (let k = 0; k < 20; k++) {
+    W.init(8500 + k); W.set_options(0, 1, 0); W.start_hand(3); // seat 0 bids first
+    for (let s = 0; s < 4; s++) { W.set_persona(s, 20, 0); W.set_bidding(s, 3); }
+    W.make_bid(0, 13, 0); // a wild human bid
+    for (const s of [1, 2, 3]) W.make_bid(s, 0, 0);
+    assert.strictEqual(W.get_phase(), 1);
+    W.set_trump(0);
+    const voids = [0, 0, 0, 0].map(() => new Set()), played = new Set();
+    let lead = -1;
+    while (W.get_phase() === 2) {
+      const s = W.get_turn();
+      if (W.get_trick_len() === 0) lead = -1;
+      if (s !== 0 && W.get_tricks_done() >= 3) {
+        const mine = new Set(out(W.hand_list(s)));
+        for (let q = 0; q < 4; q++) {
+          if (q === s) continue;
+          const got = out(W.sample_hand(s, q));
+          assert.strictEqual(got.length, W.hand_list(q));
+          for (const c of got) {
+            assert.ok(!played.has(c) && !mine.has(c), 'imagined card is unseen');
+            assert.ok(!voids[q].has(Math.floor(c / 13)), 'imagined hand respects a shown void');
+          }
+        }
+      }
+      const c = W.ai_move(s);
+      if (W.get_trick_len() === 0) lead = Math.floor(c / 13);
+      else if (Math.floor(c / 13) !== lead) voids[s].add(lead);
+      assert.notStrictEqual(W.play(c), -2);
+      played.add(c);
+    }
+  }
+  for (let s = 0; s < 4; s++) W.set_bidding(s, 0);
+}
+
 console.log('tarneeb bidding: ok');
