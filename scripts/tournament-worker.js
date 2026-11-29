@@ -34,7 +34,7 @@ function checkSync(k, step) {
 }
 
 // Must match styleTol and styleRate in src/leekha.cpp, so a missing tol= or rate= keeps the default.
-const DEFAULT_DIALS = { 1: [1.5, 0.9], 2: [3, 0.8], 3: [2, 0.9], 4: [2, 0.8], 5: [3, 0.9] };
+const DEFAULT_DIALS = { 1: [1.5, 0.9], 2: [3, 0.8], 3: [3, 1], 4: [3, 1], 5: [4.5, 1] };
 
 function setPersonas(side, sims) {
   const c = cfg[side], { W } = eng[side];

@@ -50,8 +50,8 @@ static float totals[4];
 static Persona personas[4];
 // Personality: habits chosen after the search, with moods from the score and a per-hand memory.
 static int styleOf[4];
-static float styleTol[6] = {0.f, 1.5f, 3.0f, 2.0f, 2.0f, 3.0f};
-static float styleRate[6] = {0.f, 0.9f, 0.8f, 0.9f, 0.8f, 0.9f};
+static float styleTol[6] = {0.f, 1.5f, 3.0f, 3.0f, 3.0f, 4.5f};
+static float styleRate[6] = {0.f, 0.9f, 0.8f, 1.0f, 1.0f, 1.0f};
 static int grudgeOf[4] = {-1, -1, -1, -1};
 static int tiltedOf[4];
 static int habitCount[4];
