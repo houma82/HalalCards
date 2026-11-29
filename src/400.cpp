@@ -100,6 +100,24 @@ struct Persona { int sims; float noise; int mode; }; // mode: bit 1 reads bids, 
 static Persona personas[4];
 static void initPersonas() { for (int s = 0; s < 4; s++) personas[s] = {60, 0.05f, 0}; }
 
+// ---------- Styles: habits played after the search when nearly as good (see the 400 spec) ----------
+struct Style { int id; float cardTol, bidTol, rate; }; // id 0 Steady, 1 Bold bidder, 2 Cautious, 3 Partner's backer, 4 Spoiler
+static Style styles[4];
+static int habitN[4];
+// Card tolerance (points), bid tolerance (game value), habit rate.
+static const float STYLE_DIALS[5][3] = { {0, 0, 0}, {0.5f, 0.015f, 0.8f}, {1.0f, 0.03f, 0.8f}, {1.0f, 0.03f, 0.9f}, {1.5f, 0.045f, 1.0f} };
+static void initStyles() { for (int s = 0; s < 4; s++) { styles[s] = {0, 0, 0, 0}; habitN[s] = 0; } }
+
+// A team's score for the mood is its better player's. Near the end (7 points or fewer to go) a team is
+// careful; far behind, bolder.
+static void moodDials(int seat, float& tol, float& rate) {
+  int t = seat & 1;
+  int us = totals[t] > totals[t + 2] ? totals[t] : totals[t + 2];
+  int them = totals[1 - t] > totals[3 - t] ? totals[1 - t] : totals[3 - t];
+  if (target - us <= 7) { tol *= 0.5f; rate *= 0.5f; }
+  else if (rate > 0 && them - us >= (target + 2) / 4) { tol *= 1.5f; rate = rate + 0.1f > 1 ? 1 : rate + 0.1f; } // rate 0 stays off
+}
+
 // The hand's value for team t: its players' score changes minus the opponents'; with the 13 option,
 // a made 13 is a win (100) or a loss.
 static float handValue(const State& st, int t) {
@@ -539,8 +557,90 @@ static int moveList[13];
 
 EXPORT(set_persona) void set_persona(int seat, int sims, float noise) { personas[seat & 3].sims = sims < 1 ? 1 : sims; personas[seat & 3].noise = noise; }
 EXPORT(set_bidding) void set_bidding(int seat, int mode) { personas[seat & 3].mode = mode & 3; }
+EXPORT(set_style) void set_style(int seat, int style) {
+  int id = style < 0 || style > 4 ? 0 : style;
+  styles[seat & 3] = {id, STYLE_DIALS[id][0], STYLE_DIALS[id][1], STYLE_DIALS[id][2]};
+}
+EXPORT(set_style_dials) void set_style_dials(int seat, float cardTol, float bidTol, float rate) {
+  Style& st = styles[seat & 3]; st.cardTol = cardTol; st.bidTol = bidTol; st.rate = rate;
+}
+EXPORT(get_style) int get_style(int seat) { return styles[seat & 3].id; }
+EXPORT(habit_count) int habit_count(int seat) { return habitN[seat & 3]; }
 EXPORT(set_totals) void set_totals(int a, int b, int c, int d) { totals[0] = a; totals[1] = b; totals[2] = c; totals[3] = d; }
 EXPORT(set_target) void set_target(int p) { target = p > 0 ? p : 41; }
+
+// Whether card c would win the trick in progress so far.
+static bool beatsTrick(const State& st, int c) {
+  if (st.trickLen == 0) return true;
+  int w = st.trick[trickWinIdx(st)];
+  return (suitOf(c) == TRUMP && suitOf(w) != TRUMP) || (suitOf(c) == suitOf(w) && rankOf(c) > rankOf(w));
+}
+static int needOf(const State& st, int p) { return st.bid[p] > st.tricks[p] ? st.bid[p] - st.tricks[p] : 0; }
+
+// The suit the partner of seat last led this hand, from the play record, or -1.
+static int partnerLastLed(int seat) {
+  int p = (seat + 2) & 3, lead = (handDealer + 1) & 3, last = -1;
+  State t; t.trickLen = 4;
+  for (int i = 0; i < histLen; i += 4) {
+    if (lead == p) last = suitOf(hist[i]);
+    if (i + 4 > histLen) break;
+    for (int k = 0; k < 4; k++) t.trick[k] = hist[i + k];
+    lead = (lead + trickWinIdx(t)) & 3;
+  }
+  return last;
+}
+
+// The style's habit as a set of legal cards to choose from, or 0 when no habit applies.
+static u64 habitCards(int seat, u64 L, int bestCard) {
+  int id = styles[seat].id;
+  u64 hearts = suitMask(TRUMP), h = G.hand[seat];
+  bool leading = G.trickLen == 0;
+  if (id == 1 && leading) { // Bold bidder: run the long side suit
+    int bs = -1, bl = 0, bh = 0;
+    for (int s = 3; s >= 0; s--) {
+      if (s == TRUMP) continue;
+      u64 m = h & suitMask(s);
+      int len = popc(m), hi = 0;
+      for (u64 x = m; x; x &= x - 1) if (rankOf(lowestBit(x)) >= 9) hi++;
+      if (len > bl || (len == bl && len && hi > bh)) { bs = s; bl = len; bh = hi; }
+    }
+    return bs >= 0 ? L & suitMask(bs) : 0;
+  }
+  if (id == 2) return suitOf(bestCard) == TRUMP && (L & ~hearts) ? L & ~hearts : 0; // Cautious: save hearts
+  if (id == 3) { // Partner's backer
+    int p = (seat + 2) & 3;
+    if (!leading) {
+      if (((G.leader + trickWinIdx(G)) & 3) != p || !needOf(G, p)) return 0;
+      u64 under = 0;
+      for (u64 m = L; m; m &= m - 1) if (!beatsTrick(G, lowestBit(m))) under |= bit(lowestBit(m));
+      return under; // never overtake a partner who needs the trick
+    }
+    int s = partnerLastLed(seat);
+    return s >= 0 ? L & suitMask(s) : 0; // lead the partner's suit
+  }
+  if (id == 4 && leading && (h & hearts)) { // Spoiler: draw hearts from an opponent who needs tricks
+    u64 outside = hearts & ~G.played & ~h;
+    bool target = false;
+    for (int o = (seat + 1) & 3, k = 0; k < 2; k++, o = (o + 2) & 3)
+      if (needOf(G, o) && !(G.voids[o] & hearts)) target = true;
+    return outside && target ? L & hearts : 0;
+  }
+  return 0;
+}
+
+// After the search (U[i] summed over sims), the style may play its habit card instead of the best one.
+static int cardHabit(int seat, int n, int best, int sims) {
+  if (!styles[seat].id) return best;
+  u64 set = habitCards(seat, legalMask(G, seat), moveList[best]);
+  int prop = -1;
+  for (int i = 0; i < n; i++) if ((set & bit(moveList[i])) && (prop < 0 || U[i] > U[prop])) prop = i;
+  if (prop < 0 || prop == best) return best;
+  float tol = styles[seat].cardTol, rate = styles[seat].rate;
+  moodDials(seat, tol, rate);
+  if (rate <= 0 || (U[best] - U[prop]) / (float)sims > tol || rndF() >= rate) return best; // rate 0 draws nothing, as Steady
+  habitN[seat]++;
+  return prop;
+}
 
 EXPORT(ai_move) int ai_move(int seat) {
   seat &= 3;
@@ -563,7 +663,7 @@ EXPORT(ai_move) int ai_move(int seat) {
   }
   int best = 0;
   for (int i = 1; i < n; i++) if (U[i] > U[best]) best = i;
-  return moveList[best];
+  return moveList[cardHabit(seat, n, best, P.sims)];
 }
 
 // Coach: the card search for a seat, as ai_move runs it, with each card's average hand value and the
@@ -616,8 +716,35 @@ EXPORT(strength_features) int strength_features(int seat) {
 EXPORT(est_tricks) float est_tricks(int seat, int sims) { return estimateTricks(seat & 3, sims < 1 ? 1 : sims); }
 EXPORT(bid_strength) float bid_strength(int seat) { return bidStrength(G.hand[seat & 3]); }
 
-// Easy bidding: the estimate rounded down, within the player's legal range.
-static int easyBid(int seat, float est) { return clampBid(seat, (int)est); }
+// The style's favourite among the candidate bids (bit b set for bid b), or 0 when its habit does not apply.
+static int habitBid(int seat, u32 cand) {
+  int id = styles[seat].id, others = 0, pb = G.bid[(seat + 2) & 3];
+  for (int q = 0; q < 4; q++) if (q != seat) others += G.bid[q];
+  for (int b = 13; b >= 2; b--) {
+    if (!(cand & (1u << b))) continue;
+    if (id == 1) return b;                                // Bold bidder: the highest
+    if (id == 3 && pb && b + pb <= 13) return b;          // Partner's backer: the team's total closest to 13
+    if (id == 4 && nBids == 3 && others + b >= 11) return b; // Spoiler bidding last: high, keeping the deal alive
+  }
+  if (id == 2) for (int b = 2; b <= 13; b++) if (cand & (1u << b)) return b; // Cautious: the lowest
+  return 0;
+}
+static u32 bidRange(int lo, int hi) { u32 m = 0; for (int b = lo; b <= hi; b++) m |= 1u << b; return m; }
+
+// Easy bidding: the estimate rounded down, within the player's legal range. A style shifts it: Bold half a
+// trick up, Cautious half a trick down, the others apply their habit within a trick of the estimate.
+static int easyBid(int seat, float est) {
+  int pick = clampBid(seat, (int)est), id = styles[seat].id;
+  if (!id) return pick;
+  int alt = id == 1 ? clampBid(seat, (int)(est + 0.5f)) : id == 2 ? clampBid(seat, (int)(est - 0.5f))
+          : habitBid(seat, bidRange(clampBid(seat, (int)(est - 1.f)), clampBid(seat, (int)(est + 1.f))));
+  if (!alt || alt == pick) return pick;
+  float tol = 0, rate = styles[seat].rate;
+  moodDials(seat, tol, rate);
+  if (rate <= 0 || rndF() >= rate) return pick;
+  habitN[seat]++;
+  return alt;
+}
 
 // ---------- Bidding by expected game value ----------
 // A team's distance from winning: its closer player's gap to the target plus the partner's deficit below 0.
@@ -670,8 +797,21 @@ static int evBidAll(int seat, int* bids, float* vals, float* makes) {
   for (int b = mn; b <= 13; b++) { bids[n] = b; vals[n] = val[b]; makes[n] = mk[b] / (float)sims; n++; }
   return n;
 }
-// After the bid search: the style may take its favourite bid (added with the styles).
-static int bidHabit(int seat, const int* bids, const float* vals, int n, int best, float div) { (void)seat; (void)bids; (void)vals; (void)n; (void)div; return best; }
+// After the bid search (bids ascending, vals summed over div worlds): the style may take its favourite
+// among the bids within the bid tolerance of the best.
+static int bidHabit(int seat, const int* bids, const float* vals, int n, int best, float div) {
+  if (!styles[seat].id) return best;
+  float tol = styles[seat].bidTol, rate = styles[seat].rate;
+  moodDials(seat, tol, rate);
+  float lim = vals[best] - tol * div;
+  u32 cand = 0;
+  for (int i = 0; i < n; i++) if (vals[i] >= lim) cand |= 1u << bids[i];
+  int want = habitBid(seat, cand), prop = -1;
+  for (int i = 0; i < n; i++) if (bids[i] == want) prop = i;
+  if (prop < 0 || prop == best || rate <= 0 || rndF() >= rate) return best;
+  habitN[seat]++;
+  return prop;
+}
 static int evBid(int seat) {
   int bids[14], n; float vals[14], makes[14];
   n = evBidAll(seat, bids, vals, makes);
@@ -709,6 +849,7 @@ EXPORT(init) void init(u32 seed) {
   if (!rngS) rngS = 1;
   for (int i = 0; i < 8; i++) rnd();
   initPersonas();
+  initStyles();
 }
 
 EXPORT(set_options) void set_options(int win13) { optWin13 = win13 ? 1 : 0; }
