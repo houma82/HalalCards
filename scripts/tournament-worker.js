@@ -34,7 +34,7 @@ function checkSync(k, step) {
 }
 
 // Must match styleTol and styleRate in src/leekha.cpp, so a missing tol= or rate= keeps the default.
-const DEFAULT_DIALS = { 1: [1.5, 0.9], 2: [3, 0.8], 3: [3, 1], 4: [3, 1], 5: [4.5, 1] };
+const DEFAULT_DIALS = { 1: [1.5, 0.9], 2: [3, 0.8], 3: [3, 1], 4: [3, 1] };
 
 function setPersonas(side, sims) {
   const c = cfg[side], { W } = eng[side];
@@ -58,7 +58,7 @@ function playHand(k, seed, dealer, totals, candParity, memory = null) {
     if (cfg[side].policy !== undefined) W.set_policy(cfg[side].policy);
     if (cfg[side].jitter !== undefined) W.set_policy_jitter(Math.round(cfg[side].jitter * 1000));
     W.set_totals(...totals);
-    if (memory && W.set_memory) for (let s = 0; s < 4; s++) W.set_memory(s, memory[s].grudge, memory[s].tilt);
+    if (memory && W.set_memory) for (let s = 0; s < 4; s++) W.set_memory(s, memory[s].tilt);
     W.start_hand(dealer);
   }
   checkSync(k, 'dealing');
@@ -90,7 +90,7 @@ function playHand(k, seed, dealer, totals, candParity, memory = null) {
   const pts = [0, 1, 2, 3].map(s => eng.cand.W.get_hand_pts(s));
   const C = eng.cand.W;
   const habits = C.habit_count ? C.habit_count(candParity) + C.habit_count(candParity + 2) : 0;
-  return { pts, habits, giver: C.queen_giver ? C.queen_giver() : -1, qsTaker: C.get_qs_taker(), candPts: pts[candParity] + pts[candParity + 2], basePts: pts[1 - candParity] + pts[3 - candParity] };
+  return { pts, habits, qsTaker: C.get_qs_taker(), candPts: pts[candParity] + pts[candParity + 2], basePts: pts[1 - candParity] + pts[3 - candParity] };
 }
 
 const playGame = (k, candParity) => playHand(k, dealSeed(k), k % 4, [0, 0, 0, 0], candParity);
@@ -101,18 +101,14 @@ const MAX_HANDS = 200;
 function playWholeGame(g, candParity) {
   const totals = [0, 0, 0, 0];
   let dealer = g % 4, candPts = 0, basePts = 0, habits = 0;
-  const memory = [0, 1, 2, 3].map(() => ({ grudge: -1, left: 0, tilt: 0 }));
+  const memory = [0, 1, 2, 3].map(() => ({ tilt: 0 }));
   for (let i = 0; i < MAX_HANDS; i++) {
     const h = playHand(`${g} hand ${i}`, dealSeed((dealSeed(g) + i) >>> 0), dealer, totals, candParity, memory);
     for (let s = 0; s < 4; s++) totals[s] += h.pts[s];
     candPts += h.candPts;
     habits += h.habits;
-    // Grudges and tilt, as the page keeps them: an Avenger that took the queen from someone other
-    // than its partner targets the giver for 3 hands.
-    const taker = h.qsTaker;
-    memory.forEach((m, s) => { m.tilt = taker === s ? 1 : 0; if (m.left > 0 && --m.left === 0) m.grudge = -1; });
-    if (taker >= 0 && cfg[taker % 2 === candParity ? 'cand' : 'base'].style === 5 && h.giver >= 0 && h.giver !== (taker ^ 2))
-      Object.assign(memory[taker], { grudge: h.giver, left: 3 });
+    // Tilt, as the page keeps it: a Gambler that took the queen is bolder next hand.
+    memory.forEach((m, s) => { m.tilt = h.qsTaker === s ? 1 : 0; });
     basePts += h.basePts;
     dealer = h.qsTaker;
     const end = gameOutcome(totals);

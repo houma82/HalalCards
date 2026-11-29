@@ -1,5 +1,7 @@
 # Bot personalities: habits and moods
 
+> Update 2026-11-29: the Avenger style and its grudge memory were dropped after measurement (its habit showed only 0.10 times per hand). Tilt now applies to the Gambler only.
+
 ## Goal
 
 Make the bot styles feel like different people at the table, with visible habits and risk taking. Strength is secondary: Steady stays the strong, plain option, and the other styles may be weaker in exchange for character.

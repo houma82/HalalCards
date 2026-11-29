@@ -110,7 +110,7 @@ try {
   const sty = JSON.parse(fs.readFileSync(jsty));
   assert.strictEqual(sty.cand.cfg.style, 2);
   assert.ok(sty.perDeal.some(d => d.habits > 0), 'Gambler made no habit plays');
-  sr = run('--base-wasm', WASM, '--cand-wasm', WASM, '--cand-opts', 'style=5', '--games', '2', '--threads', '2', '--json', jgam);
+  sr = run('--base-wasm', WASM, '--cand-wasm', WASM, '--cand-opts', 'style=2', '--games', '2', '--threads', '2', '--json', jgam);
   assert.strictEqual(sr.status, 0, sr.stderr);
 
   // Option errors exit 2 without a stack trace.

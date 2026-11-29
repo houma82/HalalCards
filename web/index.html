@@ -456,7 +456,6 @@ const STYLES = {
   gambler: { id: 2, label: 'Gambler',     desc: 'Keeps the queen of spades, hunts the leekhas with low cards and plays high on clean tricks.' },
   loyal:   { id: 3, label: 'Team player', desc: 'Never overtakes its partner and leads suits its partner is out of.' },
   loner:   { id: 4, label: 'Lone wolf',   desc: 'Ignores its partner: dumps points on them and takes over their tricks.' },
-  avenger: { id: 5, label: 'Avenger',     desc: 'Holds a grudge against whoever gave it the queen and aims points at them for 3 hands.' },
 };
 // passSims: samples while choosing a pass. Below 32 the engine uses the passing rule of thumb instead
 // of simulating; simulated passing measured +1.27 points per hand at Normal (2026-11-29).
@@ -539,7 +538,7 @@ async function newGame() {
   S.busy = true;
   await pushEngineSettings();
   S.totals = [0, 0, 0, 0];
-  S.memory = [0, 1, 2, 3].map(() => ({ grudge: -1, left: 0, tilt: 0 }));
+  S.memory = [0, 1, 2, 3].map(() => ({ tilt: 0 }));
   S.lastHand = [0, 0, 0, 0];
   S.handNo = 0;
   S.gameOver = null;
@@ -558,7 +557,7 @@ async function startHand() {
   S.phase = 'dealing';
   render('Dealing…');
   await setBots((DIFF[S.settings.difficulty] || DIFF.normal).passSims);
-  for (let s = 1; s < 4; s++) await call('set_memory', s, S.memory[s].grudge, S.memory[s].tilt);
+  for (let s = 1; s < 4; s++) await call('set_memory', s, S.memory[s].tilt);
   S.botPasses = [0];
   S.myPass = undefined;
   for (let s = 1; s < 4; s++) S.botPasses.push(await call('ai_pass', s));
@@ -877,11 +876,10 @@ function endHand() {
   const pts = V.pts.slice();
   S.lastHand = pts;
   for (let s = 0; s < 4; s++) S.totals[s] += pts[s];
-  const q = V.qsTaker, giver = V.qsGiver;
+  const q = V.qsTaker;
   S.dealer = q >= 0 ? q : (S.dealer + 1) % 4;
-  // Memory for the bots' moods: tilt after taking the queen, and an Avenger's 3-hand grudge.
-  S.memory.forEach((m, s) => { m.tilt = q === s ? 1 : 0; if (m.left > 0 && --m.left === 0) m.grudge = -1; });
-  if (q > 0 && S.settings.styles[q] === 'avenger' && giver >= 0 && !(team() && giver === (q ^ 2))) Object.assign(S.memory[q], { grudge: giver, left: 3 });
+  // Memory for the bots' moods: a Gambler that took the queen is bolder next hand.
+  S.memory.forEach((m, s) => { m.tilt = q === s ? 1 : 0; });
   S.gameOver = gameOutcome();
   render('');
   $('handTitle').textContent = S.gameOver ? 'Game over' : `Hand ${S.handNo} done`;

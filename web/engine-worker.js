@@ -15,7 +15,7 @@ const FIXED = { dd_line_step: 5 };
 function view() {
   const turn = W.get_turn(), tricksDone = W.get_tricks_done();
   const v = {
-    turn, tricksDone, leader: W.get_leader(), qsTaker: W.get_qs_taker(), qsGiver: W.queen_giver ? W.queen_giver() : -1,
+    turn, tricksDone, leader: W.get_leader(), qsTaker: W.get_qs_taker(),
     trick: [], pts: [], counts: [], lastTrick: [], lastLeader: W.last_trick_leader(),
     histLen: W.history_len(),
   };
