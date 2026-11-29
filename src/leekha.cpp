@@ -161,7 +161,7 @@ static bool validPass(u64 h, u64 pm) {
 static const int NF = 32;
 #include "policy_weights.h"
 static_assert(sizeof(POLICY_W) == sizeof(float) * 3 * NF, "policy_weights.h has the wrong shape");
-static int policyKind = 0;
+static int policyKind = 0;  // 0 hand-written, 1 learned, 2 learned for leads and discards only
 static float FEAT[NF];
 
 static int situationOf(const State& st, int p) {  // 0 lead, 1 follow suit, 2 discard
@@ -250,7 +250,7 @@ static int learnedPolicy(const State& st, int p) {
 
 // ---------- Rollout policy (fast heuristic) ----------
 static int policyMove(const State& st, int p) {
-  if (policyKind == 1) return learnedPolicy(st, p);
+  if (policyKind == 1 || (policyKind == 2 && situationOf(st, p) != 1)) return learnedPolicy(st, p);
   u64 L = legalMask(st, p);
   if (popc(L) == 1) return lowestBit(L);
   if ((rnd() & 15) == 0) return randomFromMask(L);
@@ -757,7 +757,7 @@ EXPORT(set_solver) void set_solver(int cards, int nodeLimitK) {
   solveNodeLimit = (long long)nodeLimitK * 1000;
 }
 
-EXPORT(set_policy) void set_policy(int kind) { policyKind = kind ? 1 : 0; }
+EXPORT(set_policy) void set_policy(int kind) { policyKind = (kind >= 0 && kind <= 2) ? kind : 0; }
 EXPORT(feat_count) int feat_count() { return NF; }
 EXPORT(feat_ptr) int feat_ptr() { return (int)(unsigned long)FEAT; }
 // Features of a card for `seat` in the game in play; returns the situation (0 lead, 1 follow, 2 discard).
