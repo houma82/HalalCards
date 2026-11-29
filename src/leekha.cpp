@@ -56,6 +56,7 @@ static int grudgeOf[4] = {-1, -1, -1, -1};
 static int tiltedOf[4];
 static int habitCount[4];
 static int lastHabit;
+static int qsPlayer = -1; // seat that played the queen of spades this hand
 static int lastTrick[4];
 static int lastLeader;
 static int OUT[128];
@@ -706,8 +707,17 @@ static int habitCard(const State& st, int me) {
   return -1;
 }
 
-// Tolerance and rate after moods (Task 3 fills in the moods; here they are the style's dials).
-static void styleDials(int me, float& tol, float& rate) { tol = styleTol[styleOf[me]]; rate = styleRate[styleOf[me]]; }
+// Tolerance and rate after moods: Nervous near 101, Reckless when far behind, Tilted after taking the queen.
+static void styleDials(int me, float& tol, float& rate) {
+  int st = styleOf[me];
+  tol = styleTol[st]; rate = styleRate[st];
+  if (st == 0) return;
+  float lo = totals[0];
+  for (int s = 1; s < 4; s++) if (totals[s] < lo) lo = totals[s];
+  if (totals[me] >= 80.f) { tol *= 0.5f; rate *= 0.5f; }
+  else if (totals[me] - lo >= 25.f) { tol *= 1.5f; rate += 0.1f; if (rate > 1.f) rate = 1.f; }
+  if (tiltedOf[me] && (st == 2 || st == 5)) tol *= 1.5f;
+}
 
 // ---------- Passing ----------
 static float danger(int c, u64 h) {
@@ -903,6 +913,7 @@ EXPORT(start_hand) void start_hand(int dealer) {
   G.trickLen = 0;
   G.tricksDone = 0;
   G.qsTaker = -1;
+  qsPlayer = -1;
   G.leader = G.turn = (dealer + 1) & 3;
   rehash(G);
   histLen = 0;
@@ -951,7 +962,19 @@ EXPORT(ai_pass) int ai_pass(int seat) {
 
 EXPORT(pass_habit) int pass_habit(int seat) { u64 p = passHabit(seat & 3); return p ? packPass(p) : -1; }
 
-EXPORT(set_memory) void set_memory(int seat, int grudgeTarget, int tilted) { grudgeOf[seat & 3] = grudgeTarget; tiltedOf[seat & 3] = tilted; }
+EXPORT(set_memory) void set_memory(int seat, int grudgeTarget, int tilted) {
+  seat &= 3;
+  grudgeOf[seat] = (grudgeTarget >= 0 && grudgeTarget <= 3 && grudgeTarget != seat) ? grudgeTarget : -1;
+  tiltedOf[seat] = tilted ? 1 : 0;
+}
+
+EXPORT(queen_giver) int queen_giver() {
+  int t = G.qsTaker;
+  if (t < 0) return -1;
+  if (qsPlayer >= 0 && qsPlayer != t) return qsPlayer;
+  int from = (t + 3) & 3;
+  return (passedMask[from] & bit(QS)) ? from : -1;
+}
 
 // Writes (packed pass, score*100) pairs for the candidate passes of `seat`. Returns the count.
 EXPORT(pass_analyze) int pass_analyze(int seat, int sims) {
@@ -1000,8 +1023,9 @@ EXPORT(legal_list) int legal_list(int seat) {
 EXPORT(play) int play(int card) {
   if (card < 0 || card > 51 || G.tricksDone >= 13) return -2;
   if (!(legalMask(G, G.turn) & bit(card))) return -2;
-  int ld = G.leader;
+  int ld = G.leader, who = G.turn;
   int r = applyMove(G, card);
+  if (card == QS) qsPlayer = who;
   if (histLen < 52) history[histLen++] = card;
   if (r >= 0) {
     for (int i = 0; i < 4; i++) lastTrick[i] = G.trick[i];
@@ -1180,7 +1204,7 @@ struct Snapshot {
   u64 passed[4], dealt[4], rng;
   float totals[4];
   int lastTrick[4], lastLeader, dealLeader, histLen, history[52];
-  int styleOf[4], grudgeOf[4], tiltedOf[4];
+  int styleOf[4], grudgeOf[4], tiltedOf[4], qsPlayer;
 };
 static const int SNAP_SLOTS = 32;
 static Snapshot snaps[SNAP_SLOTS];
@@ -1194,6 +1218,7 @@ EXPORT(save_state) int save_state(int slot) {
     s.passed[i] = passedMask[i]; s.dealt[i] = dealt[i]; s.totals[i] = totals[i]; s.lastTrick[i] = lastTrick[i];
     s.styleOf[i] = styleOf[i]; s.grudgeOf[i] = grudgeOf[i]; s.tiltedOf[i] = tiltedOf[i];
   }
+  s.qsPlayer = qsPlayer;
   s.rng = rngS; s.lastLeader = lastLeader; s.dealLeader = dealLeader; s.histLen = histLen;
   for (int i = 0; i < 52; i++) s.history[i] = history[i];
   snapUsed[slot] = true;
@@ -1208,6 +1233,7 @@ EXPORT(load_state) int load_state(int slot) {
     passedMask[i] = s.passed[i]; dealt[i] = s.dealt[i]; totals[i] = s.totals[i]; lastTrick[i] = s.lastTrick[i];
     styleOf[i] = s.styleOf[i]; grudgeOf[i] = s.grudgeOf[i]; tiltedOf[i] = s.tiltedOf[i];
   }
+  qsPlayer = s.qsPlayer;
   rngS = s.rng; lastLeader = s.lastLeader; dealLeader = s.dealLeader; histLen = s.histLen;
   for (int i = 0; i < 52; i++) history[i] = s.history[i];
   return 1;

@@ -116,4 +116,38 @@ for (let k = 0; k < 80 && !aven; k++) {
 }
 assert.ok(aven > 0, 'Avenger never passed a leekha to its target');
 
+// Moods: at 85 points (Nervous) a style deviates less often than at 0, on the same positions.
+function habitsAt(total) {
+  let n = 0;
+  for (let k = 0; k < 30; k++) {
+    W.init(1200 + k); W.set_options(1, 1, 1, 1); W.set_solver(0, 200); W.set_totals(total, total, total, total);
+    for (let s = 0; s < 4; s++) { W.set_persona(s, 60, 0, 1, 1, 0.5, 0); W.set_style(s, 2); }
+    W.start_hand(k % 4);
+    W.apply_passes(...[0, 1, 2, 3].map(s => W.ai_pass(s)));
+    while (W.get_tricks_done() < 13) W.play(W.ai_move(W.get_turn()));
+    n += [0, 1, 2, 3].reduce((t, s) => t + W.habit_count(s), 0);
+  }
+  return n;
+}
+const calm = habitsAt(0), nervous = habitsAt(85);
+assert.ok(nervous < 0.75 * calm, `Nervous should deviate less: ${nervous} against ${calm}`);
+
+// queen_giver: whoever played the queen onto the taker's trick, else whoever passed it to the taker, else -1.
+const cases = new Set();
+for (let k = 0; k < 200 && cases.size < 3; k++) {
+  W.init(1500 + k); W.set_options(1, 1, 1, 1); W.set_solver(0, 200); W.set_totals(0, 0, 0, 0);
+  for (let s = 0; s < 4; s++) W.set_persona(s, 30, 0, 1, 1, 0.5, 0);
+  W.start_hand(k % 4);
+  const packs = [0, 1, 2, 3].map(s => W.ai_pass(s));
+  W.apply_passes(...packs);
+  let player = -1;
+  while (W.get_tricks_done() < 13) { const s = W.get_turn(), c = W.ai_move(s); if (c === QS) player = s; W.play(c); }
+  const taker = W.get_qs_taker(), from = (taker + 3) % 4;
+  const passedToTaker = unpack(packs[from]).includes(QS);
+  const want = player !== taker ? player : passedToTaker ? from : -1;
+  assert.strictEqual(W.queen_giver(), want, `deal ${1500 + k}`);
+  cases.add(player !== taker ? 'played' : passedToTaker ? 'passed' : 'kept');
+}
+assert.strictEqual(cases.size, 3, `only saw ${[...cases]}`);
+
 console.log('personalities: all checks passed');
