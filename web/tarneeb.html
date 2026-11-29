@@ -803,7 +803,7 @@ function render(status) {
   if (myBid) {
     const legal = new Set(V.legalBids), lim = S.rules.suitLimit;
     // The panel can cover the side seats on a phone, so it repeats the other players' bids.
-    $('bidOthers').innerHTML = [1, 2, 3].map(q => `${NAMES[q]} ${V.bids[q] > 0 ? `<b>${V.bids[q]}</b>` : V.bids[q] === -1 ? 'pass' : '–'}`).join(' · ');
+    $('bidOthers').innerHTML = [1, 2, 3].map(q => `${NAMES[q]} ${V.bids[q] > 0 ? `<b>${V.bids[q]}</b>` : V.bids[q] === -1 ? 'pass' : 'yet to bid'}`).join(' · ');
     const suitsEl = $('bidSuits');
     suitsEl.hidden = !lim;
     suitsEl.innerHTML = '';
