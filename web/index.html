@@ -931,42 +931,23 @@ async function openReview() {
   reviewGo(0);
 }
 
-// The whole hand as text to paste into a bug report: readable lines, then one data line with engine
-// card numbers so the hand can be replayed exactly.
+// The whole hand as compact text to paste into a report, for replaying it exactly. Seats are numbers
+// (0 you, 1 Rami, 2 Nada, 3 Ziad); cards are g/y/b/r (clubs, diamonds, spades, hearts) plus the shown
+// rank (2 to 13, 1 the ace). Plays are grouped by trick in play order; the first trick starts with lead.
 function handText() {
-  const st = S.settings, names = s => NAMES[s];
+  const st = S.settings, cc = c => 'gybr'[suitOf(c)] + RANKS[rankOf(c)], cards = cs => [...cs].map(cc).join(',');
   const start = S.undo.find(p => p.phase === 'pass');
   const passes = [S.myPass, S.botPasses[1], S.botPasses[2], S.botPasses[3]].map(p => (p === undefined ? [] : unpack(p)));
-  const rules = [team() ? 'partnership' : 'individual', st.passRestrict && 'pass restriction', st.queenFirst && 'queen first', st.avoid && 'avoid taking a leekha'].filter(Boolean);
-  const lines = [
-    `Leekha hand, ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`,
-    `Rules: ${rules.join(', ')}`,
-    `Bots: ${cap(st.difficulty)}; ${[1, 2, 3].map(s => `${names(s)} ${(STYLES[st.styles[s]] || STYLES.steady).label}`).join(', ')}`,
-  ];
-  if (start) lines.push(`Scores before the hand: ${start.totals.map((t, s) => `${names(s)} ${t}`).join(', ')}`);
-  const dealer = (R.leader + 3) % 4; // S.dealer already names the next hand's dealer
-  lines.push(`Dealer: ${names(dealer)}`);
-  lines.push('Passes:');
-  for (let s = 0; s < 4; s++) lines.push(`  ${names(s)} to ${names((s + 1) % 4)}: ${passes[s].map(label).join(', ')}`);
-  lines.push('Hands after passing:');
-  for (let s = 0; s < 4; s++) lines.push(`  ${names(s)}: ${[...R.dealt[s]].sort((a, b) => sortKey(a) - sortKey(b)).map(label).join(', ')}`);
-  let leader = R.leader, trick = [];
-  R.hist.forEach((c, i) => {
-    trick.push(c);
-    if (trick.length === 4 || i === R.hist.length - 1) {
-      const who = trick.map((x, j) => `${names((leader + j) % 4)} ${label(x)}`).join(', ');
-      const w = trick.length === 4 ? trickWinner(trick, leader) : null;
-      lines.push(`Trick ${Math.floor(i / 4) + 1}: ${who}${w === null ? '' : ` (${names(w)} ${w === 0 ? 'take' : 'takes'} it)`}`);
-      if (w !== null) leader = w;
-      trick = [];
-    }
-  });
-  const data = {
-    v: 1, team: team() ? 1 : 0, opts: [st.passRestrict, st.queenFirst, st.avoid].map(x => (x ? 1 : 0)), level: st.difficulty,
-    styles: st.styles, totals: start ? start.totals : null, dealer, passes, dealt: R.dealt, leader: R.leader, plays: R.hist,
-  };
-  lines.push(`Data: ${JSON.stringify(data)}`);
-  return lines.join('\n');
+  const tricks = [];
+  for (let i = 0; i < R.hist.length; i += 4) tricks.push(cards(R.hist.slice(i, i + 4)));
+  return [
+    `leekha1 team=${team() ? 1 : 0} opts=${[st.passRestrict, st.queenFirst, st.avoid].map(x => (x ? 1 : 0)).join('')}` +
+      ` level=${st.difficulty} styles=${st.styles.slice(1).join(',')} scores=${start ? start.totals.join(',') : '?'}` +
+      ` dealer=${(R.leader + 3) % 4} lead=${R.leader}`, // S.dealer already names the next hand's dealer
+    `pass ${passes.map(cards).join(' ')}`,
+    `hand ${R.dealt.map(h => cards([...h].sort((a, b) => a - b))).join(' ')}`,
+    `play ${tricks.join(' ')}`,
+  ].join('\n');
 }
 
 async function copyHand() {
