@@ -33,6 +33,15 @@ Optional rules (toggles in settings, all on by default):
 - Queen first: void in the suit led and holding both leekhas, you must play the queen of spades.
 - Avoid taking a leekha: if the trick already holds a leekha and you can follow suit under the currently winning card, you must play under it, even if your partner then takes it. Leekhas only, not hearts.
 
+## Tarneeb
+
+A second game in the same app (design: `docs/superpowers/specs/2026-11-29-tarneeb-design.md`, house rules: `docs/rules/tarneeb.md`). It has its own engine and page and shares no code file with Leekha.
+- `src/tarneeb.cpp` builds to `web/tarneeb.wasm` (`scripts/build.sh` builds both engines). Same conventions as Leekha's engine (card encoding, `OUT`, `EXPORT`). Phases (`get_phase`): 0 bidding, 1 choosing trumps, 2 playing, 3 hand over, 4 thrown in. Bids are packed as `bid * 4 + suit`, a pass is 0. Exports: init, set_options(scoring, kabootWins, suitLimit), set_persona(seat, sims, noise), start_hand(dealer), bid_turn, get_bid, legal_bids, make_bid, ai_bid, set_trump, ai_trump, contract_info, legal_list, play, ai_move, hand_result, table queries, save_state, load_state.
+- Bots: play by determinization like Leekha, scoring each playout by the hand's score change for their team minus the opponents' (taking all 13 tricks counts as a win when that rule is on). They bid by estimating their team's tricks per trump suit with playouts and bidding the minimum legal bid if it is at most the estimate minus 1 (Easy uses no margin and overbids); a partner's bid is raised only with a trick to spare. Other players' bids are not read.
+- Levels (`LEVELS` in `web/tarneeb.html`, measured with `node scripts/tarneeb_levels.js A B [games]`, 200 to 300 game pairs to 41): Easy 10 samples with 35% random moves, Normal 30 and 10%, Hard 300 and none. Normal beats Easy 77.5% of games, Hard beats Normal 66.2%, Hard beats Easy 92.0%. Searching bots gain 7.9 points per hand over random play.
+- `web/tarneeb.html` with `web/tarneeb-worker.js`: bidding panel (with the suit limit, pick a hidden suit then a number; combinations not in `legal_bids` are disabled), trump choice when the suit limit is off, contract panel, end-of-hand dialog, undo (your last card) and replay (from the deal), settings in `tarneeb-settings` (difficulty, scoring, all 13 tricks wins, suit limit, target 31 or 41, speed). Not yet: coach, hand review, personalities, Copy hand.
+- Switching games: header buttons on both pages. `localStorage['leekha-last-game']` remembers the last game, and `index.html` forwards to `tarneeb.html` when it was Tarneeb.
+
 ## Card design (UI)
 
 An original numbered four-color deck. Keep it original: do not imitate the look of commercial card games.
@@ -58,7 +67,7 @@ Key parts:
 
 Build: `sh scripts/build.sh` (any clang with the wasm32 target plus lld works; on macOS, Apple clang with Homebrew's `lld`). Run it after cloning: the tests and local preview need `web/leekha.wasm`. The module has no imports. CI uses clang 17; other versions produce different bytes with the same behavior.
 
-Tests: `node tests/rules_crosscheck.js`, `node tests/solver_vs_bruteforce.js` and `node tests/save_restore.js`, `node tests/dd_line.js`, `node tests/policy_features.js`, `node tests/policy_train.js`, `node tests/personalities.js`, `node tests/tournament_stats.js` and `node tests/tournament_runs.js` (seconds each, non-zero exit on failure; the last needs clang with lld).
+Tests: `node tests/rules_crosscheck.js`, `node tests/solver_vs_bruteforce.js` and `node tests/save_restore.js`, `node tests/dd_line.js`, `node tests/policy_features.js`, `node tests/policy_train.js`, `node tests/personalities.js`, `node tests/tournament_stats.js`, `node tests/tournament_runs.js`, `node tests/tarneeb_rules.js` and `node tests/tarneeb_ai.js` (seconds each, non-zero exit on failure; the last needs clang with lld).
 
 ## Page (`web/index.html`)
 

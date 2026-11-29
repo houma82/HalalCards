@@ -292,6 +292,7 @@ button, .card { touch-action: manipulation; }
 <div class="app">
   <header>
     <h1>Leekha <small>prototype</small></h1>
+    <button class="btn" id="btnTarneeb">Tarneeb</button>
     <button class="btn" id="btnSettings">Rules and players</button>
     <button class="btn" id="btnNew">New game</button>
   </header>
@@ -1293,6 +1294,10 @@ function wire() {
   $('btnHandUndo').onclick = undo;
   $('btnHandReplay').onclick = replayHand;
   $('btnSettings').onclick = openSettings;
+  $('btnTarneeb').onclick = () => {
+    try { localStorage.setItem('leekha-last-game', 'tarneeb'); } catch (e) {}
+    location.href = 'tarneeb.html';
+  };
   $('btnNew').onclick = () => { if (!S.busy) newGame(); };
   $('btnReview').onclick = openReview;
   $('rvClose').onclick = closeReview;
@@ -1412,6 +1417,10 @@ function setupPwa() {
 }
 
 async function boot() {
+  // The app opens on the game played last; Tarneeb's Leekha button resets this before coming back.
+  let last = null;
+  try { last = localStorage.getItem('leekha-last-game'); } catch (e) {}
+  if (last === 'tarneeb') { location.replace('tarneeb.html'); return; }
   setupPwa();
   try {
     worker = new Worker('engine-worker.js');

@@ -2,6 +2,7 @@
 const VERSION = 'leekha-dev'; // replaced with a unique value by the deploy workflow
 const FILES = [
   './', './index.html', './engine-worker.js', './leekha.wasm', './manifest.webmanifest',
+  './tarneeb.html', './tarneeb-worker.js', './tarneeb.wasm',
   './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png',
 ];
 
