@@ -78,6 +78,12 @@ try {
   assert.ok(!('lo' in sj.summary) && !('hi' in sj.summary), 'SPRT record should not carry an interval');
   assert.strictEqual(sj.perDeal.length, sj.sprt.deals);
 
+  // The policy switch: policy=1 runs on an engine that has it; the record keeps it in cfg.
+  const jp = path.join(tmp, 'p.json');
+  const pr = run('--base-wasm', WASM, '--cand-wasm', WASM, '--cand-opts', 'policy=1', '--deals', '4', '--threads', '2', '--json', jp);
+  assert.strictEqual(pr.status, 0, pr.stderr);
+  assert.strictEqual(JSON.parse(fs.readFileSync(jp)).cand.cfg.policy, 1);
+
   // Option errors exit 2 without a stack trace.
   for (const args of [['--deals', 'x'], ['--base', 'no-such-ref-xyz'], ['--cand-opts', 'sims'], ['--alpha', '0.7'], ['--frobnicate'], ['--sprt', '--max-deals', '500']]) {
     const r = run(...args);

@@ -45,6 +45,7 @@ function playGame(k, candParity) {
     W.init(dealSeed(k)); // also resets personas, so they are set after this
     W.set_options(1, 1, 1, 1);
     W.set_solver(cfg[side].solver, 200);
+    if (cfg[side].policy !== undefined) W.set_policy(cfg[side].policy);
     W.set_totals(0, 0, 0, 0);
     W.start_hand(k % 4);
   }

@@ -18,7 +18,7 @@ const LEVELS = {
   normal: { sims: 300, noise: 0.03, passSims: 1500, solver: 0 },
   hard: { sims: 1500, noise: 0, passSims: 1500, solver: 0 },
 };
-const OPT_KEYS = ['sims', 'noise', 'passSims', 'solver', 'ws', 'wp', 'wo', 'risk'];
+const OPT_KEYS = ['sims', 'noise', 'passSims', 'solver', 'ws', 'wp', 'wo', 'risk', 'policy'];
 
 const USAGE = `Compares two Leekha engine builds on duplicate deals (partnership, all optional rules).
 
@@ -135,7 +135,8 @@ function baseEngine(ref) {
 
 function workingEngine() {
   const h = crypto.createHash('sha1');
-  for (const f of ['src/leekha.cpp', 'scripts/build.sh']) h.update(fs.readFileSync(path.join(ROOT, f)));
+  const srcFiles = fs.readdirSync(path.join(ROOT, 'src')).sort().map(f => path.join('src', f));
+  for (const f of [...srcFiles, 'scripts/build.sh']) h.update(f).update(fs.readFileSync(path.join(ROOT, f)));
   const dir = path.join(CACHE, `working-${h.digest('hex').slice(0, 12)}`), wasm = path.join(dir, 'web', 'leekha.wasm');
   if (!fs.existsSync(wasm)) {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -279,6 +280,8 @@ async function main() {
     e.sha256 = sha256(e.file);
     if (a.independentRng && !WebAssembly.Module.exports(new WebAssembly.Module(fs.readFileSync(e.file))).some(x => x.name === 'set_seed'))
       throw new UsageError(`--independent-rng needs an engine with set_seed, which ${e.label} predates`);
+    if (e.cfg.policy !== undefined && !WebAssembly.Module.exports(new WebAssembly.Module(fs.readFileSync(e.file))).some(x => x.name === 'set_policy'))
+      throw new UsageError(`policy= needs an engine with set_policy, which ${e.label} predates`);
   }
   const selfTest = base.sha256 === cand.sha256 && JSON.stringify(base.cfg) === JSON.stringify(cand.cfg);
   const first = a.set === 'confirm' ? CONFIRM_START : 0;
