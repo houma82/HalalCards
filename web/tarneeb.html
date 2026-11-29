@@ -400,14 +400,16 @@ button, .card { touch-action: manipulation; }
 </dialog>
 
 <script>
-try { localStorage.setItem('leekha-last-game', 'tarneeb'); } catch (e) {}
+const markLastGame = () => { try { localStorage.setItem('leekha-last-game', 'tarneeb'); } catch (e) {} };
+markLastGame();
+window.addEventListener('pageshow', e => { if (e.persisted) markLastGame(); });
 
 const COLORS = ['green', 'yellow', 'blue', 'red']; // clubs, diamonds, spades, hearts
 const RANKS = ['2','3','4','5','6','7','8','9','10','11','12','13','1']; // 1 is the ace, the highest card
 const NAMES = ['You', 'Rami', 'Nada', 'Ziad'];
 const POS = ['bottom', 'right', 'top', 'left'];
 const DISPLAY_SUIT_ORDER = [2, 3, 0, 1];
-// Measured with scripts/tarneeb_levels.js: Normal beats Easy 77.5% of games, Hard beats Normal 66.2%.
+// Measured with scripts/tarneeb_levels.js: Normal beats Easy 83.7% of games, Hard beats Normal 73.0%.
 const LEVELS = { easy: { sims: 10, noise: 0.35 }, normal: { sims: 30, noise: 0.1 }, hard: { sims: 300, noise: 0 } };
 
 const suitOf = c => Math.floor(c / 13), rankOf = c => c % 13;
@@ -442,6 +444,7 @@ const list = async (fn, ...args) => (await eng(fn, ...args)).list;
 const S = {
   settings: { difficulty: 'normal', scoring: 0, kaboot: true, suitLimit: true, target: 41, speed: 'normal' },
   totals: [0, 0], lastDelta: [0, 0], dealer: 0, handNo: 0,
+  rules: null, restartPending: false, // rules: the settings in force for the current game
   phase: 'idle', busy: false, raised: null, undo: [], log: [], shownTrick: null, gameOver: null, bidSuit: null,
 };
 
@@ -453,13 +456,16 @@ function saveSettings() {
 }
 
 async function pushEngineSettings() {
-  const st = S.settings, L = LEVELS[st.difficulty] || LEVELS.normal;
+  const st = S.rules, L = LEVELS[st.difficulty] || LEVELS.normal;
   await call('set_options', st.scoring, st.kaboot ? 1 : 0, st.suitLimit ? 1 : 0);
   for (let s = 1; s < 4; s++) await call('set_persona', s, L.sims, L.noise);
 }
 
 async function newGame() {
   S.busy = true;
+  S.restartPending = false;
+  const { difficulty, scoring, kaboot, suitLimit, target } = S.settings;
+  S.rules = { difficulty, scoring, kaboot, suitLimit, target };
   await pushEngineSettings();
   S.totals = [0, 0];
   S.lastDelta = [0, 0];
@@ -480,6 +486,14 @@ async function startHand() {
   await runBidding();
 }
 
+// Settings applied while the bots were busy start the new game at the next safe point.
+function restartIfPending() {
+  if (!S.restartPending) return false;
+  S.busy = false;
+  newGame();
+  return true;
+}
+
 const bidText = b => (b > 0 ? `bids ${b}` : 'passes');
 
 // Bots bid until it's your turn or the bidding ends.
@@ -493,7 +507,9 @@ async function runBidding() {
     await call('make_bid', t, x >> 2, x & 3);
     S.log.push(`${NAMES[t]} ${bidText(x >> 2)}.`);
     render();
+    if (restartIfPending()) return;
   }
+  if (restartIfPending()) return;
   if (V.phase === 0) { S.busy = false; setMsg(''); render('Your bid.'); return; }
   if (V.phase === 4) {
     S.log.push('Everyone passed.');
@@ -516,11 +532,11 @@ async function runBidding() {
 
 async function humanBid(b) {
   if (S.phase !== 'bid' || S.busy || V.bidTurn !== 0) return;
-  const s = S.settings.suitLimit ? S.bidSuit : 0;
+  const s = S.rules.suitLimit ? S.bidSuit : 0;
   if (b && s === null) return;
   S.busy = true;
   if (!(await call('make_bid', 0, b, s ?? 0))) { S.busy = false; setMsg('That bid is not allowed.', true); return; }
-  S.log.push(b ? `You bid ${b}${S.settings.suitLimit ? ` (${COLORS[s]})` : ''}.` : 'You pass.');
+  S.log.push(b ? `You bid ${b}${S.rules.suitLimit ? ` (${COLORS[s]})` : ''}.` : 'You pass.');
   S.bidSuit = null;
   await runBidding();
 }
@@ -551,7 +567,9 @@ async function runBots() {
     render(`${NAMES[t]} is thinking…`);
     const [card] = await Promise.all([call('ai_move', t), sleep(420 * pace())]);
     await doPlay(card);
+    if (restartIfPending()) return;
   }
+  if (restartIfPending()) return;
   S.busy = false;
   if (S.phase === 'play' && V.phase === 3) endHand();
   else render(V.turn === 0 ? 'Your turn.' : '');
@@ -593,6 +611,7 @@ async function humanPlay(card) {
 }
 
 async function endHand() {
+  S.busy = true;
   S.phase = 'handEnd';
   const [d0, d1, kaboot] = await list('hand_result');
   const c = V.contract, bt = c.bidder % 2, made = V.teamTricks[bt] >= c.bid;
@@ -600,7 +619,7 @@ async function endHand() {
   S.totals = [S.totals[0] + d0, S.totals[1] + d1];
   S.dealer = (S.dealer + 1) % 4;
   if (kaboot >= 0) S.gameOver = { winner: kaboot, how: 'took all 13 tricks' };
-  else for (const t of [0, 1]) if (S.totals[t] >= S.settings.target) S.gameOver = { winner: t, how: `reached ${S.settings.target}` };
+  else for (const t of [0, 1]) if (S.totals[t] >= S.rules.target) S.gameOver = { winner: t, how: `reached ${S.rules.target}` };
   render('');
   const who = c.bidder === 0 ? 'You' : NAMES[c.bidder];
   $('handTitle').textContent = S.gameOver ? (S.gameOver.winner === 0 ? 'You win the game!' : 'They win the game') : `Hand ${S.handNo} done`;
@@ -609,6 +628,8 @@ async function endHand() {
   $('handTable').innerHTML = `<tr><td></td><td>Tricks</td><td>Hand</td><td>Total</td></tr>` + [0, 1].map(t =>
     `<tr><td>${t === 0 ? 'Us (You, Nada)' : 'Them (Rami, Ziad)'}</td><td>${V.teamTricks[t]}</td><td>${S.lastDelta[t] > 0 ? '+' : ''}${S.lastDelta[t]}</td><td>${S.totals[t]}</td></tr>`).join('');
   $('btnNext').textContent = S.gameOver ? 'New game' : 'Next hand';
+  S.busy = false;
+  render('');
   $('dlgHand').showModal();
 }
 
@@ -759,7 +780,7 @@ function render(status) {
   const myBid = S.phase === 'bid' && V.phase === 0 && V.bidTurn === 0 && !S.busy;
   $('bidPanel').hidden = !myBid;
   if (myBid) {
-    const legal = new Set(V.legalBids), lim = S.settings.suitLimit;
+    const legal = new Set(V.legalBids), lim = S.rules.suitLimit;
     const suitsEl = $('bidSuits');
     suitsEl.hidden = !lim;
     suitsEl.innerHTML = '';
@@ -826,13 +847,13 @@ function render(status) {
   // Contract and scores
   const c = V.contract;
   let ch;
-  if (V.phase >= 2 || S.phase === 'handEnd') {
+  if (V.phase === 2 || V.phase === 3) {
     ch = `<div class="contract-line"><b>${NAMES[c.bidder]}</b> bid <b>${c.bid}</b>, trumps ${dot(c.trump)} ${COLORS[c.trump]}</div>` +
       `<div class="contract-line">Tricks: us ${V.teamTricks[0]}, them ${V.teamTricks[1]}</div>`;
   } else if (c.bidder >= 0) ch = `<div class="contract-line">Highest bid so far: ${c.bid} by ${NAMES[c.bidder]}</div>`;
   else ch = '<div class="contract-line">Bidding</div>';
   $('contract').innerHTML = ch;
-  $('scores').innerHTML = `<tr><td style="color:var(--muted)">Game to ${S.settings.target}</td><td style="color:var(--muted)">Last</td><td style="color:var(--muted)">Total</td></tr>` +
+  $('scores').innerHTML = `<tr><td style="color:var(--muted)">Game to ${S.rules.target}</td><td style="color:var(--muted)">Last</td><td style="color:var(--muted)">Total</td></tr>` +
     [0, 1].map(t => `<tr><td>${t === 0 ? 'Us (You, Nada)' : 'Them (Rami, Ziad)'}</td><td>${S.lastDelta[t] ? (S.lastDelta[t] > 0 ? '+' : '') + S.lastDelta[t] : ''}</td><td>${S.totals[t]}</td></tr>`).join('');
   $('log').innerHTML = S.log.map(l => `<div>${l}</div>`).join('');
   $('log').scrollTop = 1e6;
@@ -866,7 +887,7 @@ function wire() {
   $('btnNew').onclick = () => { if (!S.busy) newGame(); };
   $('btnLeekha').onclick = () => {
     try { localStorage.setItem('leekha-last-game', 'leekha'); } catch (e) {}
-    location.href = 'index.html';
+    location.replace('index.html');
   };
   $('dlgHand').addEventListener('cancel', e => e.preventDefault());
   $('btnNext').onclick = () => {
@@ -882,6 +903,7 @@ function wire() {
     });
     saveSettings();
     if (!S.busy) newGame();
+    else { S.restartPending = true; setMsg('Settings saved: a new game starts after this move.'); }
   });
 }
 

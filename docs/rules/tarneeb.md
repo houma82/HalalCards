@@ -1,6 +1,6 @@
 # Tarneeb house rules
 
-Recorded from Ali's answers on 2026-11-29. Not implemented yet.
+Recorded from Ali's answers on 2026-11-29. Implemented in `src/tarneeb.cpp` and `web/tarneeb.html`.
 
 ## Bidding
 

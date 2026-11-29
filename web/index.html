@@ -1296,7 +1296,7 @@ function wire() {
   $('btnSettings').onclick = openSettings;
   $('btnTarneeb').onclick = () => {
     try { localStorage.setItem('leekha-last-game', 'tarneeb'); } catch (e) {}
-    location.href = 'tarneeb.html';
+    location.replace('tarneeb.html');
   };
   $('btnNew').onclick = () => { if (!S.busy) newGame(); };
   $('btnReview').onclick = openReview;
@@ -1421,6 +1421,9 @@ async function boot() {
   let last = null;
   try { last = localStorage.getItem('leekha-last-game'); } catch (e) {}
   if (last === 'tarneeb') { location.replace('tarneeb.html'); return; }
+  const markLastGame = () => { try { localStorage.setItem('leekha-last-game', 'leekha'); } catch (e) {} };
+  markLastGame();
+  window.addEventListener('pageshow', e => { if (e.persisted) markLastGame(); });
   setupPwa();
   try {
     worker = new Worker('engine-worker.js');

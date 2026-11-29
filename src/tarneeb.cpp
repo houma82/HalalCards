@@ -223,7 +223,7 @@ EXPORT(ai_bid) int ai_bid(int seat) {
   if (phase != 0 || seat != bidTurn) return 0;
   const Persona& P = personas[seat];
   int sims = P.sims / 4 < 8 ? 8 : P.sims / 4;
-  float margin = P.noise >= 0.15f ? 0.f : 1.f; // Easy bids its estimate and so overbids
+  float margin = P.noise >= 0.15f ? 0.f : 0.5f; // Easy bids its estimate and so overbids; 1 trick threw in a quarter of deals
   int bestPack = 0;
   float bestEst = -1;
   for (int s = 0; s < 4; s++) {

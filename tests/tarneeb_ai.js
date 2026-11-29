@@ -55,4 +55,14 @@ const a = playHand(false);
 W.load_state(3);
 const b = playHand(false);
 assert.deepStrictEqual(a, b);
+// Bots at Normal settings should not throw in too many deals: four passes mean a redeal.
+let thrown = 0;
+for (let k = 0; k < 300; k++) {
+  W.init(2000 + k); W.set_options(0, 1, 1);
+  for (let s = 0; s < 4; s++) W.set_persona(s, 30, 0.1);
+  W.start_hand(k % 4);
+  while (W.get_phase() === 0) { const s = W.bid_turn(), x = W.ai_bid(s); W.make_bid(s, x >> 2, x & 3); }
+  if (W.get_phase() === 4) thrown++;
+}
+assert.ok(thrown < 45, `${thrown} of 300 deals were thrown in`);
 console.log(`tarneeb ai: all checks passed (search gains ${(diff / played).toFixed(2)} points per hand over random play)`);
