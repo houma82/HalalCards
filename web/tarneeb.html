@@ -294,6 +294,19 @@ button, .card { touch-action: manipulation; }
 .seat .bidtag { font-size: 12.5px; color: var(--muted); }
 .seat .bidtag b { color: var(--ink); }
 .contract-line { margin: 2px 0; }
+.tally { grid-area: tl; align-self: start; justify-self: start; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.tally[hidden] { display: none; }
+.bid-others { font-size: 13px; color: var(--muted); margin-top: 2px; }
+.bid-others b { color: var(--ink); }
+.tally div { background: rgba(0,0,0,.28); border-radius: 8px; padding: 3px 8px; white-space: nowrap; }
+.tally b { font-size: 17px; }
+.tally .bidder { box-shadow: 0 0 0 2px var(--glow); }
+@media (max-width: 600px) {
+  .tally { font-size: 12px; gap: 3px; } .tally div { padding: 2px 6px; } .tally b { font-size: 15px; }
+  .bid-panel { width: min(330px, calc(100vw - 40px)); max-width: none; padding: 10px; }
+  .bid-panel .suits .btn { flex: 0 0 calc(50% - 3px); white-space: nowrap; }
+  .bid-panel .nums .btn { flex: 0 0 calc(25% - 5px); min-width: 0; }
+}
 </style>
 </head>
 <body>
@@ -313,12 +326,14 @@ button, .card { touch-action: manipulation; }
         <div class="seat left" id="seat3"></div>
         <div class="seat right" id="seat1"></div>
         <div class="seat bottom" id="seat0"></div>
+        <div class="tally" id="tally" hidden aria-label="Tricks taken"></div>
         <div class="center" id="center">
           <div class="slot bottom" id="slot0"></div><div class="slot right" id="slot1"></div>
           <div class="slot top" id="slot2"></div><div class="slot left" id="slot3"></div>
           <div class="status" id="status"></div>
           <div class="recv-panel bid-panel" id="bidPanel" hidden>
             <div class="recv-title" id="bidTitle">Your bid</div>
+            <div class="bid-others" id="bidOthers"></div>
             <div class="suits" id="bidSuits"></div>
             <div class="nums" id="bidNums"></div>
             <button class="btn" id="btnBidPass">Pass</button>
@@ -773,11 +788,22 @@ function render(status) {
   } else if (playing) V.trick.forEach((c, i) => $('slot' + ((V.leader + i) % 4)).appendChild(cardEl(c)));
   if (status !== undefined) $('status').textContent = status;
 
+  // Tricks per team, on the table; the bidding team shows its target.
+  const showTally = V.phase >= 2 && V.contract.bidder >= 0;
+  $('tally').hidden = !showTally;
+  if (showTally) {
+    const bt = V.contract.bidder % 2;
+    $('tally').innerHTML = [0, 1].map(t =>
+      `<div${t === bt ? ' class="bidder"' : ''}>${teamName(t)} <b>${V.teamTricks[t]}</b>${t === bt ? ` / ${V.contract.bid}` : ''}</div>`).join('');
+  }
+
   // Bidding panel: with the suit limit, pick a suit, then a number.
   const myBid = S.phase === 'bid' && V.phase === 0 && V.bidTurn === 0 && !S.busy;
   $('bidPanel').hidden = !myBid;
   if (myBid) {
     const legal = new Set(V.legalBids), lim = S.rules.suitLimit;
+    // The panel can cover the side seats on a phone, so it repeats the other players' bids.
+    $('bidOthers').innerHTML = [1, 2, 3].map(q => `${NAMES[q]} ${V.bids[q] > 0 ? `<b>${V.bids[q]}</b>` : V.bids[q] === -1 ? 'pass' : '–'}`).join(' · ');
     const suitsEl = $('bidSuits');
     suitsEl.hidden = !lim;
     suitsEl.innerHTML = '';
