@@ -158,4 +158,38 @@ function bruteForce(hands, trick, leader, turn, trump) {
   W.dd_done();
 }
 
+// Copy hand: the text replays to the same hand in a fresh engine, with the suit limit on and off.
+{
+  const { handText, parseHandText } = require(path.join(__dirname, '..', 'web', 'tarneeb-handtext.js'));
+  for (const suitLimit of [1, 0]) {
+    newHand(W, 6000 + suitLimit, suitLimit);
+    playOut(W);
+    const nBids = W.bid_log(), log = out(3 * nBids), suits = out(W.bid_suits());
+    const rec = {
+      rules: { scoring: 0, kaboot: true, suitLimit: !!suitLimit, target: 41, shuffle: 2 }, level: 'normal', scores: [12, -3],
+      dealer: (6000 + suitLimit) % 4,
+      bids: Array.from({ length: nBids }, (_, i) => [log[3 * i], log[3 * i + 1], suits[i]]),
+      trump: out(W.contract_info())[2],
+      dealt: [0, 1, 2, 3].map(s => out(W.dealt_list(s))),
+      hist: Array.from({ length: 52 }, (_, i) => W.history_card(i)),
+    };
+    const text = handText(rec);
+    assert.strictEqual(text.split('\n').length, 4);
+    assert.ok(text.startsWith('tarneeb1 '));
+    const p = parseHandText(text);
+    assert.deepStrictEqual(p, rec);
+    // Replay in a fresh engine.
+    const X = load(), xo = outOf(X);
+    X.init(1); X.set_options(p.rules.scoring, p.rules.kaboot ? 1 : 0, p.rules.suitLimit ? 1 : 0);
+    const m = new Int32Array(X.memory.buffer, X.out_ptr(), 256);
+    p.dealt.forEach((h, s) => h.forEach(c => { m[c] = s; }));
+    assert.strictEqual(X.load_deal(p.dealer), 1);
+    for (const [s, b, su] of p.bids) assert.strictEqual(X.make_bid(s, b, su < 0 ? 0 : su), 1);
+    if (X.get_phase() === 1) X.set_trump(p.trump);
+    for (const c of p.hist) assert.notStrictEqual(X.play(c), -2);
+    assert.strictEqual(X.get_phase(), 3);
+    assert.deepStrictEqual(xo(X.hand_result()), out(W.hand_result()));
+  }
+}
+
 console.log('tarneeb review: ok');
