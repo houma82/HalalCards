@@ -163,6 +163,9 @@ static const int NF = 32;
 static_assert(sizeof(POLICY_W) == sizeof(float) * 3 * NF, "policy_weights.h has the wrong shape");
 static int policyKind = 0;  // 0 hand-written, 1 learned, 2 learned for leads and discards only
 static float FEAT[NF];
+// Random noise added to each card's score, so imagined hands don't all follow one scripted line.
+// Without it the learned policy measured -0.85 points per hand; with 0.5, about even.
+static float policyJitter = 0.5f;
 
 static int situationOf(const State& st, int p) {  // 0 lead, 1 follow suit, 2 discard
   if (st.trickLen == 0) return 0;
@@ -241,7 +244,7 @@ static int learnedPolicy(const State& st, int p) {
   for (u64 m = L; m; m &= m - 1) {
     int c = lowestBit(m);
     cardFeatures(st, p, c, f);
-    float sc = 0;
+    float sc = policyJitter * rndF();
     for (int i = 0; i < NF; i++) sc += w[i] * f[i];
     if (best < 0 || sc > bestScore) { best = c; bestScore = sc; }
   }
@@ -758,6 +761,7 @@ EXPORT(set_solver) void set_solver(int cards, int nodeLimitK) {
 }
 
 EXPORT(set_policy) void set_policy(int kind) { policyKind = (kind >= 0 && kind <= 2) ? kind : 0; }
+EXPORT(set_policy_jitter) void set_policy_jitter(int milli) { policyJitter = milli < 0 ? 0.0f : milli / 1000.0f; }
 EXPORT(feat_count) int feat_count() { return NF; }
 EXPORT(feat_ptr) int feat_ptr() { return (int)(unsigned long)FEAT; }
 // Features of a card for `seat` in the game in play; returns the situation (0 lead, 1 follow, 2 discard).

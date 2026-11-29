@@ -23,4 +23,9 @@ assert.ok(W2.flat().every(Number.isFinite), 'NaN weights on flat scores');
 const hdr = header(W, { note: 'test' });
 assert.match(hdr, /static const float POLICY_W\[3\]\[32\] = \{/);
 assert.strictEqual((hdr.match(/-?\d[\d.e+-]*f\b/g) || []).length, 96, 'header should hold 3 x 32 weights');
+// Fair comparison: with every move random, the measured cost is the average cost of a random card.
+const sample = make(200);
+const avgRandom = sample.reduce((a, d) => { const b = Math.max(...d.cards.map(c => c.s)); return a + d.cards.reduce((x, c) => x + b - c.s, 0) / d.cards.length; }, 0) / sample.length;
+const allRandom = evaluate(sample, W, null, 1);
+assert.ok(Math.abs(allRandom.regret - avgRandom) < 1e-9, `random rate 1 should cost the random average: ${allRandom.regret} vs ${avgRandom}`);
 console.log(`policy train: recovered ${(r.top1 * 100).toFixed(1)}% agreement; all checks passed`);

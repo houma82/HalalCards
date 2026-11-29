@@ -46,6 +46,7 @@ function playGame(k, candParity) {
     W.set_options(1, 1, 1, 1);
     W.set_solver(cfg[side].solver, 200);
     if (cfg[side].policy !== undefined) W.set_policy(cfg[side].policy);
+    if (cfg[side].jitter !== undefined) W.set_policy_jitter(Math.round(cfg[side].jitter * 1000));
     W.set_totals(0, 0, 0, 0);
     W.start_hand(k % 4);
   }

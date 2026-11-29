@@ -28,6 +28,26 @@ for (let g = 0; g < 40; g++) {
 // Every situation and trick position was covered: leads (0:0), follows and discards at seats 2 to 4.
 for (const k of ['0:0', '1:1', '1:2', '1:3', '2:1', '2:2', '2:3']) if (!seen.has(k)) { fails++; console.log('situation not covered', k); }
 if (NF !== 32) { fails++; console.log('feature count', NF); }
+// The learned policy must not be a pure argmax: imagined hands need some variety (the spec's jitter).
+{
+  W.init(77); W.set_options(1, 1, 1, 1); W.set_totals(0, 0, 0, 0); W.start_hand(1);
+  for (let s = 0; s < 4; s++) W.set_persona(s, 40, 0, 1, 1, 0.5, 0);
+  W.apply_passes(...[0, 1, 2, 3].map(s => W.ai_pass(s)));
+  W.set_policy(1);
+  let varied = 0, positions = 0;
+  while (W.get_tricks_done() < 6) {
+    const p = W.get_turn();
+    if (OUT(W.legal_list(p)).length > 2) {
+      positions++;
+      const n = {}; for (let i = 0; i < 64; i++) { const c = W.policy_pick(p); n[c] = (n[c] || 0) + 1; }
+      // A 1-in-16 random move alone leaves about 4 of 64 off the favorite; jitter between close cards gives far more.
+      if (64 - Math.max(...Object.values(n)) >= 16) varied++;
+    }
+    W.play(W.ai_move(p));
+  }
+  W.set_policy(0);
+  if (varied < 1) { fails++; console.log('learned policy too deterministic', { varied, positions }); }
+}
 const pick = W.policy_pick(W.get_turn());
 console.log({ checks, fails, NF, pickIsNumber: Number.isInteger(pick) });
 process.exitCode = fails ? 1 : 0;
