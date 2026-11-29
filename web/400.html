@@ -1,0 +1,1455 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>400</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#4a2f1b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="HalalCards">
+<style>
+:root {
+  color-scheme: light;
+  --bg: #e9e2d4;
+  --ink: #241a12;
+  --muted: #6b5a49;
+  --panel: #f6f1e7;
+  --line: #d6cab4;
+  --accent: #2f5d47;
+  --accent-ink: #f6f1e7;
+  --warn: #9a3b17;
+  --table: #6a4528;
+  --table-dark: #4a2f1b;
+  --inlay: #e4d9c3;
+  --table-ink: #f3ead9;
+  --card: #fffdf8;
+  --card-ink: #1d1a17;
+  --card-red: #b3262e;
+  --back: #2f5d47;
+  --glow: #f0c46a;
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #17110c; --ink: #efe6d6; --muted: #a99886; --panel: #221912; --line: #3d2f23;
+    --accent: #6fae8b; --accent-ink: #11241a; --warn: #f08a5d;
+    --table: #57381f; --table-dark: #352213; --inlay: #c9bba2; --table-ink: #f3ead9;
+    --card: #f4efe6; --back: #3d7058; --glow: #f0c46a;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #17110c; --ink: #efe6d6; --muted: #a99886; --panel: #221912; --line: #3d2f23;
+  --accent: #6fae8b; --accent-ink: #11241a; --warn: #f08a5d;
+  --table: #57381f; --table-dark: #352213; --inlay: #c9bba2; --table-ink: #f3ead9;
+  --card: #f4efe6; --back: #3d7058; --glow: #f0c46a;
+}
+*, *::before, *::after { box-sizing: inherit; }
+html { scroll-padding-top: env(safe-area-inset-top, 0px); }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 15px/1.45 "Rubik", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--glow); outline-offset: 2px; }
+
+.app { max-width: 1180px; margin: 0 auto; padding: 14px 16px 28px; }
+header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+h1 { font-family: "Reem Kufi", "Rubik", sans-serif; font-weight: 700; font-size: 30px; margin: 0 auto 0 0; letter-spacing: 0.01em; }
+h1 small { font-size: 14px; font-weight: 500; color: var(--muted); margin-left: 8px; font-family: "Rubik", sans-serif; }
+.btn { border: 1px solid var(--line); background: var(--panel); padding: 8px 14px; border-radius: 8px; cursor: pointer; }
+.btn:hover { border-color: var(--muted); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+.btn:disabled { opacity: .45; cursor: default; }
+
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+@media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+
+/* The table: walnut with a mother-of-pearl inlay band, like a tawleh board. */
+.table {
+  position: relative; border-radius: 18px; padding: 10px;
+  background:
+    repeating-linear-gradient(45deg, var(--inlay) 0 6px, transparent 6px 12px),
+    var(--table-dark);
+}
+.felt {
+  position: relative; border-radius: 12px; min-height: 430px;
+  background: radial-gradient(ellipse at 50% 45%, var(--table) 0%, var(--table-dark) 120%);
+  color: var(--table-ink);
+  display: grid;
+  grid-template-columns: 120px 1fr 120px;
+  grid-template-rows: auto 1fr auto;
+  grid-template-areas: "tl top tr" "left center right" "bl bottom br";
+  padding: 12px;
+}
+@media (max-width: 560px) { .felt { grid-template-columns: 76px 1fr 76px; min-height: 360px; padding: 8px; } }
+
+.seat { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 3px; padding: 6px; border-radius: 10px; }
+.seat.top { grid-area: top; } .seat.left { grid-area: left; } .seat.right { grid-area: right; } .seat.bottom { grid-area: bottom; }
+.seat .name { font-family: "Reem Kufi", "Rubik", sans-serif; font-weight: 700; font-size: 18px; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; }
+.seat .style-tag { font-family: "Rubik", sans-serif; font-weight: 500; font-size: 11px; color: var(--muted); white-space: nowrap; }
+.seat .meta { font-size: 12.5px; opacity: .85; }
+.seat .score { font-size: 13px; }
+.seat .score b { font-size: 16px; }
+.seat.turn { box-shadow: 0 0 0 2px var(--glow) inset; }
+.chip { font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 99px; background: var(--table-ink); color: var(--table-dark); }
+.chip.partner { background: transparent; border: 1px solid var(--table-ink); color: var(--table-ink); }
+.backs { display: flex; margin-top: 2px; }
+.backs i { width: 12px; height: 18px; border-radius: 2px; background: var(--back); border: 1px solid var(--table-ink); margin-left: -6px; opacity: .9; }
+.backs i:first-child { margin-left: 0; }
+@media (max-width: 560px) { .seat .name { font-size: 15px; } .backs { display: none; } }
+
+.center { grid-area: center; position: relative; min-height: 220px; }
+.slot { position: absolute; transform: translate(-50%, -50%); transition: opacity .2s; }
+.slot.bottom { left: 50%; top: 72%; } .slot.top { left: 50%; top: 28%; }
+.slot.left { left: 26%; top: 50%; } .slot.right { left: 74%; top: 50%; }
+.slot.win .card { box-shadow: 0 0 0 3px var(--glow); }
+.status { position: absolute; left: 50%; bottom: -4px; transform: translateX(-50%); font-size: 13.5px; white-space: nowrap; opacity: .9; }
+
+.card {
+  --w: 62px;
+  width: var(--w); height: calc(var(--w) * 1.42); border-radius: 7px;
+  background: var(--card); color: var(--card-ink);
+  border: 1px solid rgba(0,0,0,.25); box-shadow: 0 1px 2px rgba(0,0,0,.3);
+  position: relative; display: inline-block; padding: 0; flex: none;
+  font-family: "Rubik", sans-serif;
+}
+.card.red { color: var(--card-red); }
+.card .r { position: absolute; top: 4px; left: 6px; font-weight: 600; font-size: calc(var(--w) * .27); line-height: 1; }
+.card .s1 { position: absolute; top: calc(var(--w) * .32); left: 6px; font-size: calc(var(--w) * .22); line-height: 1; }
+.card .s { position: absolute; right: 6px; bottom: 4px; font-size: calc(var(--w) * .5); line-height: 1; }
+.card.leekha::after { content: ""; position: absolute; inset: 3px; border-radius: 5px; border: 1.5px dashed var(--card-red); pointer-events: none; opacity: .7; }
+@media (max-width: 560px) { .card { --w: 48px; } }
+
+.handwrap { margin-top: 14px; }
+.hand { display: flex; justify-content: center; flex-wrap: nowrap; padding: 22px 4px 6px; overflow-x: auto; }
+.hand .card { --w: 70px; margin-left: -14px; cursor: pointer; transition: transform .12s, opacity .12s; }
+.hand .card:first-child { margin-left: 0; }
+.hand .card:hover:not(:disabled) { transform: translateY(-6px); }
+.hand .card.sel, .hand .card.sel:hover:not(:disabled) { transform: translateY(-18px); box-shadow: 0 0 0 3px var(--accent); }
+.hand .card.raised, .hand .card.raised:hover:not(:disabled) { transform: translateY(-22px); box-shadow: 0 0 0 3px var(--glow), 0 8px 16px rgba(0,0,0,.35); }
+.hand .card.recv { box-shadow: 0 0 0 3px var(--glow), 0 0 14px 3px var(--glow); }
+.hand .card.hinted { transform: translateY(-14px); box-shadow: 0 0 0 3px var(--glow), 0 6px 14px rgba(0,0,0,.35); }
+.hand .card:disabled { opacity: .2; filter: saturate(.3); cursor: default; }
+.hand .card.idle:disabled { opacity: 1; filter: none; }
+.hand .card.raised { z-index: 1; }
+.recv-panel { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 2; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; text-align: center; box-shadow: 0 8px 24px rgba(0,0,0,.35); width: max-content; max-width: 92%; }
+.recv-panel[hidden] { display: none; }
+.recv-panel .recv-cards { display: flex; gap: 8px; justify-content: center; margin: 8px 0 12px; }
+.recv-panel .card { --w: 58px; }
+.recv-panel .recv-title { font-weight: 600; }
+@media (max-width: 560px) { .hand .card { --w: calc((100vw - 40px) / 7.2); margin-left: calc(var(--w) * -0.42); } }
+.actions { display: flex; justify-content: center; align-items: center; gap: 10px; min-height: 42px; flex-wrap: wrap; }
+.msg { font-size: 14px; color: var(--muted); }
+.msg.err { color: var(--warn); }
+
+aside { display: grid; gap: 14px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+.panel h2 { font-family: "Reem Kufi", "Rubik", sans-serif; font-size: 17px; margin: 0 0 8px; font-weight: 700; }
+.coach-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.toggle { display: flex; gap: 6px; align-items: center; font-size: 13.5px; }
+.coach-msg { font-size: 13.5px; margin-top: 8px; min-height: 1.4em; }
+.coach-msg.warn { color: var(--warn); }
+.alts { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 4px; }
+.alts li { display: grid; grid-template-columns: minmax(44px, auto) 1fr 54px; align-items: center; gap: 8px; font-size: 13px; }
+.alts .bar { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.alts .bar span { display: block; height: 100%; background: var(--accent); }
+.alts .lbl { font-weight: 600; }
+.alts .lbl.red { color: var(--card-red); }
+.scores { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.scores td { padding: 3px 0; }
+.scores td:last-child, .scores td:nth-child(2) { text-align: right; font-variant-numeric: tabular-nums; }
+.scores tr.lose td { color: var(--warn); font-weight: 600; }
+.grid { display: grid; grid-template-columns: 18px repeat(13, 1fr); gap: 2px; font-size: 11px; text-align: center; }
+.grid .h { font-weight: 600; }
+.grid .h.red { color: var(--card-red); }
+.grid .c { padding: 2px 0; border-radius: 3px; background: color-mix(in srgb, var(--line) 60%, transparent); }
+.grid .c.gone { opacity: .28; background: transparent; }
+.grid .c.lk { outline: 1px dashed var(--card-red); }
+.log { font-size: 12.5px; color: var(--muted); max-height: 140px; overflow-y: auto; display: grid; gap: 2px; }
+
+dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--ink); padding: 18px 20px; max-width: min(520px, 92vw); }
+dialog::backdrop { background: rgba(10, 6, 3, .55); }
+dialog h3 { font-family: "Reem Kufi", "Rubik", sans-serif; margin: 0 0 10px; font-size: 22px; }
+fieldset { border: 1px solid var(--line); border-radius: 10px; margin: 0 0 12px; padding: 8px 12px 10px; }
+fieldset .hint { color: var(--muted); font-size: 12.5px; }
+legend { font-weight: 600; padding: 0 4px; }
+.opt { display: grid; grid-template-columns: 20px 1fr; gap: 4px 8px; margin: 6px 0; font-size: 14px; }
+.opt small { grid-column: 2; color: var(--muted); font-size: 12.5px; }
+.row { display: flex; gap: 10px; align-items: center; margin: 6px 0; font-size: 14px; flex-wrap: wrap; }
+select { font: inherit; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+.dlg-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.dlg-actions.wrap { flex-wrap: wrap; }
+#handTable td:not(:first-child) { text-align: right; padding-left: 16px; white-space: nowrap; }
+.scores td.best { color: var(--muted); }
+.hand-note { font-size: 12.5px; color: var(--muted); margin: 8px 0 0; max-width: 46ch; }
+.result { font-size: 16px; margin: 4px 0 10px; }
+.fatal { padding: 24px; text-align: center; color: var(--warn); }
+#dlgReview { max-width: min(820px, 96vw); width: 820px; }
+.rv-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.rv-top h3 { margin: 0 auto 0 0; }
+.rv-step { font-size: 14px; color: var(--muted); min-width: 130px; text-align: center; }
+.rv-board { display: grid; grid-template-columns: 1fr 1.1fr 1fr; grid-template-areas: ". top ." "left mid right" ". bottom ."; gap: 8px; background: var(--table-dark); color: var(--table-ink); border-radius: 12px; padding: 10px; }
+.rv-seat { font-size: 13.5px; line-height: 1.5; padding: 6px 8px; border-radius: 8px; }
+.rv-seat.mover { box-shadow: 0 0 0 2px var(--glow) inset; }
+.rv-seat b { font-family: "Reem Kufi", "Rubik", sans-serif; font-size: 15px; display: block; }
+.rv-seat .red { color: #ff9a9a; }
+.rv-seat .next { text-decoration: underline 2px var(--glow); text-underline-offset: 3px; font-weight: 600; }
+.rv-mid { grid-area: mid; display: grid; grid-template-columns: repeat(3, auto); grid-template-areas: ". t ." "l . r" ". b ."; justify-content: center; align-items: center; gap: 2px 6px; font-weight: 600; font-size: 16px; }
+.rv-mid .red { color: #ff9a9a; }
+.rv-info { margin-top: 10px; font-size: 14px; }
+.rv-info .note { color: var(--muted); font-size: 12.5px; margin-top: 6px; }
+.rv-alts { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 3px; font-size: 13.5px; }
+.rv-alts li { display: grid; grid-template-columns: 48px 1fr auto; gap: 8px; }
+.rv-alts .tag { color: var(--muted); }
+.rv-alts li.played { font-weight: 600; }
+.rv-alts .red { color: var(--card-red); }
+.rv-mistakes { margin-top: 10px; font-size: 13.5px; display: grid; gap: 4px; }
+.rv-mistakes button { text-align: left; border: 1px solid var(--line); background: var(--bg); border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+.cost { color: var(--warn); }
+@media (max-width: 560px) { .rv-board { grid-template-columns: 1fr 1fr; grid-template-areas: "top top" "left right" "mid mid" "bottom bottom"; } }
+.banner { display: flex; gap: 10px; align-items: center; justify-content: space-between; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; margin-bottom: 8px; font-size: 14px; }
+.banner[hidden] { display: none; }
+.banner-btns { display: flex; gap: 8px; flex: none; }
+.m-only { display: none; }
+button, .card { touch-action: manipulation; }
+/* Phone portrait: the table and your hand fill one screen, the side panels sit below. */
+@media (max-width: 600px) {
+  .app { padding: 6px 8px 16px; }
+  header { flex-wrap: nowrap; gap: 6px; margin-bottom: 6px; }
+  h1 { font-size: 22px; }
+  h1 small { display: none; }
+  header .btn { padding: 6px 10px; font-size: 13px; white-space: nowrap; }
+  .table { padding: 6px; border-radius: 14px; }
+  .felt {
+    grid-template-columns: 66px 1fr 66px; padding: 6px;
+    height: calc(100dvh - 262px - var(--banner-h, 0px) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    min-height: 300px;
+  }
+  .seat { padding: 4px 2px; gap: 1px; }
+  .seat .name { font-size: 14px; gap: 4px; }
+  .seat .meta { font-size: 11px; line-height: 1.25; }
+  .seat .score { font-size: 11.5px; }
+  .seat .score b { font-size: 14px; }
+  .chip { font-size: 10px; padding: 0 5px; }
+  .center { min-height: 0; }
+  .slot .card { --w: 46px; }
+  .slot.left { left: 22%; } .slot.right { left: 78%; }
+  .slot.top { top: 24%; } .slot.bottom { top: 70%; }
+  .status { font-size: 12.5px; bottom: 0; }
+  .handwrap { margin-top: 4px; }
+  .hand { padding: 20px 0 2px; overflow: visible; justify-content: center; }
+  .hand .card {
+    --w: calc((100vw - 24px) / 6.2);
+    margin-left: min(4px, calc((100vw - 24px - var(--w)) / max(var(--n, 13) - 1, 1) - var(--w)));
+  }
+  .hand .card:hover:not(:disabled) { transform: none; }
+  .hand .card.sel, .hand .card.sel:hover:not(:disabled) { transform: translateY(-16px); }
+  .hand .card.raised, .hand .card.raised:hover:not(:disabled) { transform: translateY(-20px); }
+  .recv-panel .card { --w: 50px; }
+  .actions { min-height: 38px; gap: 8px; }
+  .actions .msg { font-size: 13px; text-align: center; }
+  .m-only { display: inline-flex; }
+  .coach-msg.m-only { display: block; width: 100%; text-align: center; margin-top: 0; font-size: 13px; }
+  .coach-msg.m-only:empty { display: none; }
+  #btnHint { display: none; }
+}
+/* Phone held upright: the hand wraps into two rows of up to 7 cards, and the table gives up one row's height. */
+@media (max-width: 600px) and (orientation: portrait) {
+  :root { --cw: calc((100vw - 40px) / 7); }
+  .felt { height: calc(100dvh - 262px - var(--cw) * 1.42 - 8px - var(--banner-h, 0px) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
+  .hand { flex-wrap: wrap; gap: 8px 4px; align-content: flex-start; padding-top: 20px; min-height: calc(var(--cw) * 2.84 + 30px); }
+  .hand .card { --w: var(--cw); margin-left: 0; }
+}
+/* Four-colour deck: green clubs, yellow diamonds, blue spades, red hearts. */
+.s0 { --suit: #2f8f4e; --suit-ink: #ffffff; }
+.s1 { --suit: #f2c230; --suit-ink: #3b2a00; }
+.s2 { --suit: #2563c9; --suit-ink: #ffffff; }
+.s3 { --suit: #d13b3b; --suit-ink: #ffffff; }
+.card { background: var(--suit); color: var(--suit-ink); border: 2px solid rgba(255,255,255,.9); box-shadow: 0 0 0 1px rgba(0,0,0,.35), 0 1px 3px rgba(0,0,0,.35); }
+.card .r { top: 4px; left: 6px; font-weight: 700; font-size: calc(var(--w) * .25); }
+.card .lks { position: absolute; top: calc(var(--w) * .31); left: 5px; font-size: calc(var(--w) * .2); line-height: 1; }
+.card .big { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center; font-weight: 800; font-size: calc(var(--w) * .6); line-height: 1; letter-spacing: -0.04em; text-shadow: 0 2px 0 rgba(0,0,0,.15); }
+.card .r2 { position: absolute; right: 6px; bottom: 4px; font-weight: 700; font-size: calc(var(--w) * .25); line-height: 1; }
+.card .big.two { font-size: calc(var(--w) * .44); letter-spacing: -0.06em; }
+.card .lkb { position: absolute; left: 50%; bottom: 7%; transform: translateX(-50%); background: #1b1b1b; color: #ffd54a; font-size: calc(var(--w) * .15); font-weight: 700; padding: 1px 6px; border-radius: 99px; white-space: nowrap; }
+.card.leekha::after { border: 2px dashed var(--suit-ink); opacity: .85; }
+.cc { display: inline-block; min-width: 1.75em; text-align: center; padding: 0 4px; border-radius: 4px; background: var(--suit); color: var(--suit-ink); font-weight: 700; font-size: .92em; line-height: 1.45; margin: 1px 2px 1px 0; }
+.cc.lk::after { content: "★"; margin-left: 1px; }
+.cc.next { box-shadow: 0 0 0 2px var(--glow); }
+.dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: var(--suit); vertical-align: middle; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+<style>
+.bid-panel .nums { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 8px 0; }
+.bid-panel .nums .btn { min-width: 40px; }
+.bid-total { font-size: 13px; color: var(--muted); margin-top: 4px; }
+.seat .bidtag .made { color: var(--glow); font-weight: 600; }
+.score-note { font-size: 12.5px; color: var(--muted); margin: 6px 0 0; }
+.scores tr.grp td { color: var(--muted); font-size: 12.5px; padding-top: 8px; text-align: left; }
+.seat .bidtag { font-size: 12.5px; color: var(--muted); }
+.seat .bidtag b { color: var(--ink); }
+.contract-line { margin: 2px 0; }
+.hand-note { font-size: 12.5px; color: var(--muted); margin: 6px 0 0; }
+.rv-bids { margin-top: 6px; font-size: 13.5px; }
+.bid-panel .btn.hint { box-shadow: 0 0 0 2px var(--glow); }
+.claim-panel { width: min(420px, calc(100vw - 40px)); max-width: none; }
+.claim-why { font-size: 13px; color: var(--muted); margin: 4px 0 8px; }
+.claim-hands { display: grid; gap: 4px; text-align: left; margin-bottom: 10px; font-size: 13.5px; }
+.claim-hands .who { font-weight: 600; margin-right: 4px; }
+.claim-hands .claimer { box-shadow: 0 0 0 2px var(--glow); border-radius: 8px; padding: 2px 4px; }
+.bid-others { font-size: 13px; color: var(--muted); margin-top: 2px; }
+.bid-others b { color: var(--ink); }
+@media (max-width: 600px) {
+  .bid-panel { width: min(330px, calc(100vw - 40px)); max-width: none; padding: 10px; }
+  .bid-panel .nums .btn { flex: 0 0 calc(16.66% - 5px); min-width: 0; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>400</h1>
+    <button class="btn" id="btnGames">Games</button>
+    <button class="btn" id="btnSettings">Settings</button>
+    <button class="btn" id="btnNew">New game</button>
+  </header>
+  <div class="banner" id="banner" role="status" hidden></div>
+  <div id="fatal"></div>
+  <div class="layout" id="main">
+    <section>
+      <div class="table"><div class="felt" id="felt">
+        <div class="seat top" id="seat2"></div>
+        <div class="seat left" id="seat3"></div>
+        <div class="seat right" id="seat1"></div>
+        <div class="seat bottom" id="seat0"></div>
+        <div class="center" id="center">
+          <div class="slot bottom" id="slot0"></div><div class="slot right" id="slot1"></div>
+          <div class="slot top" id="slot2"></div><div class="slot left" id="slot3"></div>
+          <div class="status" id="status"></div>
+          <div class="recv-panel bid-panel" id="bidPanel" hidden>
+            <div class="recv-title" id="bidTitle">Your bid</div>
+            <div class="bid-others" id="bidOthers"></div>
+            <div class="bid-total" id="bidTotal"></div>
+            <div class="nums" id="bidNums"></div>
+          </div>
+          <div class="recv-panel claim-panel" id="claimPanel" hidden>
+            <div class="recv-title" id="claimTitle"></div>
+            <div class="claim-why" id="claimWhy"></div>
+            <div class="claim-hands" id="claimHands"></div>
+            <button class="btn primary" id="btnClaimGo">Continue</button>
+          </div>
+        </div>
+      </div></div>
+      <div class="handwrap">
+        <div class="hand" id="hand"></div>
+        <div class="actions">
+          <span class="msg" id="msg" role="status" aria-live="polite"></span>
+          <button class="btn" id="btnUndo" hidden>Undo</button>
+          <button class="btn" id="btnReplay" hidden>Replay hand</button>
+          <button class="btn m-only" id="btnHintM">Hint</button>
+          <div class="coach-msg m-only" id="coachMsgM"></div>
+        </div>
+      </div>
+    </section>
+    <aside>
+      <div class="panel">
+        <h2>Coach</h2>
+        <div class="coach-row">
+          <button class="btn" id="btnHint">Show best play</button>
+          <label class="toggle"><input type="checkbox" id="chkFlag"> Flag my mistakes</label>
+        </div>
+        <div class="coach-msg" id="coachMsg"></div>
+        <ul class="alts" id="alts"></ul>
+      </div>
+      <div class="panel">
+        <h2>Bids</h2>
+        <div id="contract"></div>
+      </div>
+      <div class="panel">
+        <h2>Scores</h2>
+        <table class="scores" id="scores"></table>
+        <p class="score-note" id="scoreNote" hidden></p>
+      </div>
+      <div class="panel">
+        <h2>This hand</h2>
+        <div class="log" id="log"></div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<dialog id="dlgSettings">
+  <form method="dialog" id="formSettings">
+    <h3>400 settings</h3>
+    <fieldset>
+      <legend>Rules</legend>
+      <div class="row">Game to <select name="target"><option value="31">31</option><option value="41">41</option></select></div>
+      <label class="opt"><input type="checkbox" name="win13"><span>A made bid of 13 wins the game</span>
+        <small>Off: a made 13 scores 39 like any other bid of 9 or more.</small></label>
+    </fieldset>
+    <fieldset>
+      <legend>Computer players</legend>
+      <div class="row">Strength
+        <select name="difficulty"><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select>
+      </div>
+      <div class="row"><span style="min-width:110px">Rami (right)</span><select name="style1"></select></div>
+      <small class="hint" id="styleDesc1"></small>
+      <div class="row"><span style="min-width:110px">Nada (partner)</span><select name="style2"></select></div>
+      <small class="hint" id="styleDesc2"></small>
+      <div class="row"><span style="min-width:110px">Ziad (left)</span><select name="style3"></select></div>
+      <small class="hint" id="styleDesc3"></small>
+    </fieldset>
+    <fieldset>
+      <legend>Display</legend>
+      <div class="row">Animation speed <select name="speed" id="selSpeed"></select></div>
+      <label class="opt"><input type="checkbox" name="autoForced" id="chkAutoForced"><span>Play forced cards automatically</span>
+        <small>When only one of your cards can be played, it plays itself.</small></label>
+      <label class="opt"><input type="checkbox" name="claimEnd" id="chkClaimEnd"><span>End the hand when one player holds all winners</span>
+        <small>When the player on lead is sure to win every remaining trick, play stops, all hands are shown, and the rest plays out at once.</small></label>
+      <small class="hint">Speed and this option change right away; the other settings start a new game.</small>
+      <div class="row"><button type="button" class="btn" id="btnInstall" hidden>Install app</button></div>
+    </fieldset>
+    <div class="dlg-actions">
+      <button class="btn" value="cancel">Cancel</button>
+      <button class="btn primary" value="apply">Start new game</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlgHand">
+  <h3 id="handTitle">Hand over</h3>
+  <div class="result" id="handResult"></div>
+  <table class="scores" id="handTable"></table>
+  <p class="hand-note" id="handNote"></p>
+  <div class="dlg-actions wrap">
+    <button class="btn" id="btnHandUndo">Undo last card</button>
+    <button class="btn" id="btnHandReplay">Replay hand</button>
+    <button class="btn" id="btnReview">Review hand</button>
+    <button class="btn primary" id="btnNext">Next hand</button>
+  </div>
+</dialog>
+
+<dialog id="dlgReview">
+  <div class="rv-top">
+    <h3>Hand review</h3>
+    <button class="btn" id="rvFirst" aria-label="Start of hand">⏮</button>
+    <button class="btn" id="rvPrev" aria-label="Previous card">◀</button>
+    <span class="rv-step" id="rvStep"></span>
+    <button class="btn" id="rvNext" aria-label="Next card">▶</button>
+    <button class="btn" id="rvLast" aria-label="End of hand">⏭</button>
+  </div>
+  <div class="rv-board">
+    <div class="rv-seat" id="rvSeat2" style="grid-area: top"></div>
+    <div class="rv-seat" id="rvSeat3" style="grid-area: left"></div>
+    <div class="rv-mid" id="rvMid"></div>
+    <div class="rv-seat" id="rvSeat1" style="grid-area: right"></div>
+    <div class="rv-seat" id="rvSeat0" style="grid-area: bottom"></div>
+  </div>
+  <div class="rv-info" id="rvInfo"></div>
+  <ul class="rv-alts" id="rvAlts"></ul>
+  <div class="rv-mistakes" id="rvMistakes"></div>
+  <div class="dlg-actions wrap">
+    <button class="btn" id="rvScan">Find my costly plays</button>
+    <button class="btn" id="rvCopy">Copy hand</button>
+    <button class="btn primary" id="rvClose">Back to scores</button>
+  </div>
+</dialog>
+
+<script src="400-handtext.js"></script>
+<script>
+
+const COLORS = ['green', 'yellow', 'blue', 'red']; // clubs, diamonds, spades, hearts
+const RANKS = ['2','3','4','5','6','7','8','9','10','11','12','13','1']; // 1 is the ace, the highest card
+const NAMES = ['You', 'Rami', 'Nada', 'Ziad'];
+const POS = ['bottom', 'right', 'top', 'left'];
+const DISPLAY_SUIT_ORDER = [3, 2, 0, 1]; // hearts, always trumps, first
+const TRUMP = 3;
+// Measured with scripts/400_levels.js (see CLAUDE.md). bid is the engine's bidding mode.
+const LEVELS = { easy: { sims: 10, noise: 0.35, bid: 0 }, normal: { sims: 30, noise: 0.1, bid: 3 }, hard: { sims: 300, noise: 0, bid: 3 } };
+// Bot styles: habits the bot plays when nearly as good as its best choice (engine ids in set_style).
+const STYLES = {
+  steady: { id: 0, label: 'Steady', desc: 'Plays the best card and bid it finds.' },
+  bold: { id: 1, label: 'Bold bidder', desc: 'Bids high when it\'s close, and runs its long suit.' },
+  cautious: { id: 2, label: 'Cautious', desc: 'Bids low when it\'s close, and saves its hearts.' },
+  backer: { id: 3, label: 'Partner\'s backer', desc: 'Bids so the team\'s total comes close to 13, never overtakes a partner who still needs tricks, and leads its partner\'s suit.' },
+  spoiler: { id: 4, label: 'Spoiler', desc: 'Bidding last, bids high to keep the deal alive, and draws hearts from opponents who still need tricks.' },
+};
+const NO_STYLES = [null, 'steady', 'steady', 'steady'];
+
+const suitOf = c => Math.floor(c / 13), rankOf = c => c % 13;
+const label = c => `${COLORS[suitOf(c)]} ${RANKS[rankOf(c)]}`;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const $ = id => document.getElementById(id);
+const teamName = t => (t === 0 ? 'Us' : 'Them');
+const dot = s => `<span class="dot s${s}"></span>`;
+const chip = (c, extra = '') => `<span class="cc s${suitOf(c)}${extra}">${RANKS[rankOf(c)]}</span>`;
+
+// The engine runs in a Web Worker. eng() calls one export; V is the latest table snapshot.
+let worker = null, V = null, seq = 0;
+const pending = new Map();
+function eng(fn, ...args) {
+  return new Promise((resolve, reject) => {
+    const id = ++seq;
+    pending.set(id, { resolve, reject });
+    worker.postMessage({ id, fn, args });
+  });
+}
+function onEngineMessage(e) {
+  const { id, error, r, list, view } = e.data;
+  const p = pending.get(id);
+  pending.delete(id);
+  if (!p) return;
+  if (error) { p.reject(new Error(error)); return; }
+  V = view;
+  p.resolve({ r, list });
+}
+const call = async (fn, ...args) => (await eng(fn, ...args)).r;
+const list = async (fn, ...args) => (await eng(fn, ...args)).list;
+
+const S = {
+  settings: { difficulty: 'normal', target: 41, win13: false, speed: 'normal', autoForced: false, claimEnd: false, flag: true, styles: NO_STYLES.slice() },
+  totals: [0, 0, 0, 0], lastDelta: [0, 0, 0, 0], dealer: 0, handNo: 0,
+  rules: null, restartPending: false, // rules: the settings in force for the current game
+  phase: 'idle', busy: false, raised: null, hintCard: null, bidHint: null, undo: [], log: [], shownTrick: null, gameOver: null,
+  dealNo: 0, handDealer: 0, claimAt: null,
+};
+
+function loadSettings() {
+  try { const raw = localStorage.getItem('400-settings'); if (raw) Object.assign(S.settings, JSON.parse(raw)); } catch (e) {}
+  const st = S.settings.styles;
+  S.settings.styles = NO_STYLES.map((d, i) => (i && Array.isArray(st) && Object.hasOwn(STYLES, st[i]) ? st[i] : d));
+}
+function saveSettings() {
+  try { localStorage.setItem('400-settings', JSON.stringify(S.settings)); } catch (e) {}
+}
+
+async function pushEngineSettings() {
+  const st = S.rules, L = LEVELS[st.difficulty] || LEVELS.normal;
+  await call('set_options', st.win13 ? 1 : 0);
+  for (let s = 1; s < 4; s++) await call('set_persona', s, L.sims, L.noise);
+  for (let s = 1; s < 4; s++) await call('set_bidding', s, L.bid);
+  for (let s = 1; s < 4; s++) await call('set_style', s, (STYLES[st.styles[s]] || STYLES.steady).id);
+  await call('set_style', 0, 0); // the coach's seat is always Steady
+  await call('set_target', st.target);
+  await call('set_persona', 0, 300, 0); // the coach reasons as a Hard bot in your seat
+  await call('set_bidding', 0, 3);
+}
+
+async function newGame() {
+  S.busy = true;
+  S.restartPending = false;
+  const { difficulty, target, win13 } = S.settings;
+  S.rules = { difficulty, target, win13: !!win13, styles: S.settings.styles.slice() };
+  await pushEngineSettings();
+  S.totals = [0, 0, 0, 0];
+  S.lastDelta = [0, 0, 0, 0];
+  S.handNo = 0;
+  S.gameOver = null;
+  S.dealer = Math.floor(Math.random() * 4);
+  await startHand();
+}
+
+async function startHand() {
+  S.busy = true;
+  await stopBestLine();
+  clearHints(); setCoach('');
+  S.handNo++;
+  // A thrown-in deal calls this again for the redeal, which resets these for the new deal.
+  S.dealNo++; S.handDealer = S.dealer; S.claimAt = null;
+  await call('set_totals', ...S.totals);
+  await call('start_hand', S.dealer);
+  S.log = [];
+  S.shownTrick = null; S.raised = null;
+  await call('save_state', 1);
+  S.undo = [undoPoint('bid', 1)];
+  await runBidding();
+}
+
+// Settings applied while the bots were busy start the new game at the next safe point.
+function restartIfPending() {
+  if (!S.restartPending) return false;
+  S.busy = false;
+  newGame();
+  return true;
+}
+
+const bidsText = () => [0, 1, 2, 3].map(s => `${NAMES[s]} ${V.bids[s]}`).join(', ');
+const bidTotal = () => V.bids.reduce((a, b) => a + b, 0);
+
+// Bots bid until it's your turn or the bidding ends.
+async function runBidding() {
+  S.busy = true;
+  S.phase = 'bid';
+  while (V.phase === 0 && V.bidTurn !== 0) {
+    const t = V.bidTurn;
+    render(`${NAMES[t]} is thinking…`);
+    const [x] = await Promise.all([call('ai_bid', t), sleep(500 * pace())]);
+    await call('make_bid', t, x);
+    S.log.push(`${NAMES[t]} bids ${x}.`);
+    render();
+    if (restartIfPending()) return;
+  }
+  if (restartIfPending()) return;
+  if (V.phase === 0) { S.busy = false; setMsg(''); render('Your bid.'); return; }
+  if (V.phase === 4) {
+    const n = bidTotal();
+    S.log.push(`Bids total ${n}, under 11: the cards are thrown in.`);
+    S.phase = 'thrown';
+    S.handNo--; // a thrown-in deal is not a hand; the redeal keeps its number
+    render(`Bids total ${n}, under 11: new deal.`);
+    await sleep(1400 * pace() + 300);
+    S.dealer = (S.dealer + 1) % 4;
+    await startHand();
+    return;
+  }
+  S.log.push(`Bids: ${bidsText()}. ${NAMES[V.turn]} ${V.turn === 0 ? 'lead' : 'leads'}.`);
+  S.phase = 'play';
+  S.busy = false;
+  setMsg('');
+  render();
+  runBots();
+}
+
+async function humanBid(b) {
+  if (S.phase !== 'bid' || S.busy || V.bidTurn !== 0) return;
+  S.busy = true;
+  await flagBid(b);
+  clearHints();
+  if (!(await call('make_bid', 0, b))) { S.busy = false; setMsg('That bid is not allowed.', true); return; }
+  S.log.push(`You bid ${b}.`);
+  await runBidding();
+}
+
+async function runBots() {
+  if (S.busy) return;
+  S.busy = true;
+  while (S.phase === 'play' && V.phase === 2) {
+    if (S.settings.claimEnd && V.trick.length === 0 && V.tricksDone <= 11) { // a last trick plays itself anyway
+      const p = await call('claim_seat');
+      if (p >= 0) { showClaim(p); return; }
+    }
+    const t = V.turn;
+    if (t === 0) break;
+    render(`${NAMES[t]} is thinking…`);
+    const [card] = await Promise.all([call('ai_move', t), sleep(420 * pace())]);
+    await doPlay(card);
+    if (restartIfPending()) return;
+  }
+  if (restartIfPending()) return;
+  S.busy = false;
+  if (S.phase === 'play' && V.phase === 3) endHand();
+  else {
+    render(V.turn === 0 ? 'Your turn.' : '');
+    maybeAutoPlay();
+  }
+}
+
+// End the hand early: the player on lead holds only winners. Show every hand, then play out at once.
+async function showClaim(p) {
+  S.phase = 'claim';
+  S.claimer = p;
+  const hands = [];
+  for (let s = 0; s < 4; s++) hands.push(await list('hand_list', s));
+  const n = 13 - V.tricksDone;
+  $('claimTitle').textContent = `${p === 0 ? 'You win' : NAMES[p] + ' wins'} all ${n} remaining trick${n === 1 ? '' : 's'}`;
+  $('claimWhy').textContent = `Every card ${p === 0 ? 'you hold' : NAMES[p] + ' holds'} beats everything left in its suit, and nobody can trump them` +
+    (hands[p].some(c => suitOf(c) === TRUMP) && hands[p].some(c => suitOf(c) !== TRUMP) ? ' once the hearts are drawn.' : '.');
+  const order = [p, 0, 1, 2, 3].filter((s, i, a) => a.indexOf(s) === i);
+  $('claimHands').innerHTML = order.map(s => {
+    const cs = hands[s].slice().sort((a, b) => sortKey(a) - sortKey(b));
+    return `<div class="${s === p ? 'claimer' : ''}"><span class="who">${NAMES[s]}</span>${cs.length ? cs.map(c => chip(c)).join('') : 'no cards'}</div>`;
+  }).join('');
+  $('claimPanel').hidden = false;
+  S.busy = false;
+  render(p === 0 ? 'You hold all winners.' : `${NAMES[p]} holds all winners.`);
+}
+async function finishClaim() {
+  if (S.phase !== 'claim' || S.busy) return;
+  S.busy = true;
+  $('claimPanel').hidden = true;
+  S.claimAt = V.tricksDone * 4;
+  const n = 13 - V.tricksDone;
+  while (V.phase === 2) await call('play', await call('claim_move'));
+  S.log.push(`${NAMES[S.claimer]} took the last ${n} trick${n === 1 ? '' : 's'} with all winners.`);
+  S.phase = 'play';
+  S.busy = false;
+  endHand();
+}
+
+// With the setting on, your only legal card plays itself after a short pause.
+async function maybeAutoPlay() {
+  if (!S.settings.autoForced || S.phase !== 'play' || S.busy || V.phase !== 2 || V.turn !== 0 || V.legal.length !== 1) return;
+  const card = V.legal[0], hand = S.handNo, at = V.tricksDone * 4 + V.trick.length;
+  render(`Only ${label(card)} can be played.`);
+  await sleep(450 * pace() + 150);
+  // Skip if anything moved on meanwhile (you played, undid, or started a new hand).
+  if (S.handNo !== hand || V.tricksDone * 4 + V.trick.length !== at || S.busy || S.phase !== 'play' || V.turn !== 0) return;
+  humanPlay(card);
+}
+
+async function doPlay(card) {
+  const seat = V.turn;
+  const from = sourceRect(seat, card);
+  const r = await call('play', card);
+  if (r === -2) return false;
+  if (r >= 0) {
+    const cards = V.lastTrick.slice(), leader = V.lastLeader;
+    S.shownTrick = { cards, leader, winner: r };
+    S.log.push(`Trick ${V.tricksDone}: ${NAMES[leader]} led ${label(cards[0])}. ${NAMES[r]} took it.`);
+    render(`${r === 0 ? 'You take' : NAMES[r] + ' takes'} the trick.`);
+    await flyIn(seat, from);
+    await sleep(1000 * pace());
+    await sweepTo(r);
+    S.shownTrick = null;
+  } else {
+    render();
+    await flyIn(seat, from);
+  }
+  return true;
+}
+
+async function humanPlay(card) {
+  if (S.phase !== 'play' || S.busy || V.turn !== 0 || !V.legal.includes(card)) return;
+  S.raised = null;
+  S.busy = true;
+  const slot = 2 + V.tricksDone; // slot 1 is the deal before bidding, 2 to 14 your plays
+  await call('save_state', slot);
+  S.undo.push({ ...undoPoint('play', slot), forced: V.legal.length === 1 });
+  await flagCard(card);
+  clearHints();
+  setMsg('');
+  await doPlay(card);
+  S.busy = false;
+  if (V.phase === 3) endHand();
+  else runBots();
+}
+
+async function endHand() {
+  S.busy = true;
+  S.phase = 'handEnd';
+  const r = await list('hand_result'); // tricks, score changes, the team that made a 13 (or -1)
+  const delta = r.slice(4, 8), made13 = r[8];
+  S.lastDelta = delta;
+  S.totals = S.totals.map((t, p) => t + delta[p]);
+  S.dealer = (S.dealer + 1) % 4;
+  S.tiedTop = false;
+  if (S.rules.win13 && made13 >= 0) S.gameOver = { winner: made13, how: 'made a bid of 13' };
+  else {
+    const o = await call('game_outcome', ...S.totals);
+    if (o >= 0) S.gameOver = { winner: o, how: `reached ${S.rules.target}` };
+    else S.tiedTop = [0, 1].every(t => [t, t + 2].some(p => S.totals[p] >= S.rules.target && S.totals[p ^ 2] >= 0));
+  }
+  render('');
+  $('handTitle').textContent = S.gameOver ? (S.gameOver.winner === 0 ? 'You win the game!' : 'They win the game') : `Hand ${S.handNo} done`;
+  const made = [0, 1, 2, 3].filter(p => V.tricks[p] >= V.bids[p]);
+  $('handResult').textContent = (made.length === 4 ? 'Everyone made their bid.' : made.length === 0 ? 'Nobody made their bid.'
+    : `Made: ${made.map(p => NAMES[p]).join(', ')}. Failed: ${[0, 1, 2, 3].filter(p => !made.includes(p)).map(p => NAMES[p]).join(', ')}.`) +
+    (S.gameOver ? ` ${teamName(S.gameOver.winner)} ${S.gameOver.how}.` : S.tiedTop ? ' Tied at the top: another hand is played.' : '');
+  S.bestLine = null;
+  renderHandTable();
+  $('btnNext').textContent = S.gameOver ? 'New game' : 'Next hand';
+  S.busy = false;
+  render('');
+  $('dlgHand').showModal();
+  computeBestLine();
+}
+
+// ---------- Coach ----------
+// Reasons as a Hard bot in your seat from what you can see; asking it never changes the bots' play.
+const COACH_SIMS = 300;
+const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+function setCoach(t, warn) {
+  $('coachMsg').textContent = t; $('coachMsg').className = 'coach-msg' + (warn ? ' warn' : '');
+  $('coachMsgM').textContent = t; $('coachMsgM').className = 'coach-msg m-only' + (warn ? ' warn' : '');
+}
+function clearHints() { S.hintCard = null; S.bidHint = null; $('alts').innerHTML = ''; }
+async function bidAlts() {
+  const o = await list('bid_analyze', 0), a = [];
+  for (let i = 0; i < o.length; i += 3) a.push({ b: o[i], v: o[i + 1] / 1000, make: o[i + 2] });
+  return a.sort((x, y) => y.v - x.v);
+}
+async function cardAlts() {
+  const o = await list('analyze', 0, COACH_SIMS), a = [];
+  for (let i = 0; i < o.length; i += 3) a.push({ c: o[i], s: o[i + 1] / 100, t: o[i + 2] / 100 });
+  return a.sort((x, y) => y.s - x.s);
+}
+// The coach's view of your current bid or card, worked out once per position and shared by the
+// hint, the flag and statistics. It starts as soon as the decision is yours.
+let check = null;
+const checkKey = () => `${S.dealNo}:${S.phase}:${V.bids.join(',')}:${V.tricksDone * 4 + V.trick.length}`;
+function wantsCheck() {
+  if (S.phase === 'bid') return V.phase === 0 && V.bidTurn === 0;
+  return S.phase === 'play' && V.phase === 2 && V.turn === 0 && V.legal.length > 1;
+}
+function coachCheck() {
+  const key = checkKey();
+  if (check && check.key === key) return check.promise;
+  const promise = (S.phase === 'bid' ? bidAlts() : cardAlts()).catch(() => null);
+  check = { key, promise };
+  return promise;
+}
+
+function renderAlts(rows) {
+  $('alts').innerHTML = rows.map((r, i) => `<li><span class="lbl">${r.label}</span><span>${r.text}</span><span class="tag">${i === 0 ? 'best' : ''}</span></li>`).join('');
+}
+async function showHint() {
+  if (S.busy) { setCoach('Wait for your turn.'); return; }
+  if (S.phase === 'bid' && V.phase === 0 && V.bidTurn === 0) {
+    S.busy = true; setCoach('Thinking…'); render();
+    let alts;
+    try { alts = await coachCheck(); if (!alts) throw new Error('no check'); } catch (e) { setCoach('The coach could not think this through.'); return; } finally { S.busy = false; }
+    if (restartIfPending()) return;
+    const best = alts[0];
+    S.bidHint = best.b;
+    setCoach(`Suggested: bid ${best.b}, about ${best.make}% to make it.`);
+    renderAlts(alts.slice(0, 6).map(a => ({ label: `Bid ${a.b}`, text: `about ${Math.round(a.v * 100)}% to win the game, ${a.make}% to make it` })));
+    render();
+    return;
+  }
+  if (S.phase !== 'play' || V.phase !== 2 || V.turn !== 0) { setCoach('Wait for your turn.'); return; }
+  S.busy = true; setCoach('Thinking…'); render();
+  let alts;
+  try { alts = await coachCheck(); if (!alts) throw new Error('no check'); } catch (e) { setCoach('The coach could not think this through.'); return; } finally { S.busy = false; }
+  if (restartIfPending()) return;
+  S.hintCard = alts[0].c;
+  setCoach(alts.length === 1 ? `${cap(label(alts[0].c))} is your only legal card.` : `Best play: ${label(alts[0].c)}.`);
+  renderAlts(alts.map(a => ({ label: chip(a.c), text: `${a.t.toFixed(1)} tricks for you, ${a.s >= 0 ? '+' : ''}${a.s.toFixed(1)} points` })));
+  render();
+  maybeAutoPlay(); // a hint pressed during a forced card's pause must not stop it playing
+}
+// With Flag my mistakes on, a clearly weaker bid or card shows a warning.
+async function flagCard(card) {
+  if (V.legal.length < 2) { setCoach(''); return; }
+  const alts = await coachCheck(), best = alts && alts[0], mine = alts && alts.find(a => a.c === card);
+  if (!mine) { setCoach(''); return; }
+  const d = best.s - mine.s;
+  if (best.c !== card && d >= 1.5 && $('chkFlag').checked) setCoach(`${cap(label(best.c))} was stronger here: about ${d.toFixed(1)} points better on average.`, true);
+  else setCoach('');
+}
+async function flagBid(b) {
+  const alts = await coachCheck(), best = alts && alts[0], mine = alts && alts.find(a => a.b === b);
+  if (!mine) { setCoach(''); return; }
+  const d = best.v - mine.v;
+  if (best.b !== b && d >= 0.03 && $('chkFlag').checked) setCoach(`Bidding ${best.b} was stronger here: about ${Math.round(d * 100)}% more chance to win the game.`, true);
+  else setCoach('');
+}
+
+// ---------- Best play column ----------
+// Tricks each player takes if all four play perfectly with every card visible, from the deal.
+// Computed one card at a time, so a new hand, undo or replay can stop it.
+let lineToken = 0;
+function renderHandTable() {
+  const b = S.bestLine;
+  $('handTable').innerHTML = `<tr><td></td><td>Bid</td><td>Tricks</td><td title="Tricks with perfect play by all four, all cards visible">Best play</td><td></td><td>Hand</td><td>Total</td></tr>` +
+    [0, 2, 1, 3].map(p => `<tr><td>${NAMES[p]}</td><td>${V.bids[p]}</td><td>${V.tricks[p]}</td>` +
+      `<td class="best">${b ? (b.approx ? '≈' : '') + b.tricks[p] : '…'}</td>` +
+      `<td>${V.tricks[p] >= V.bids[p] ? 'made' : 'failed'}</td>` +
+      `<td>${S.lastDelta[p] > 0 ? '+' : ''}${S.lastDelta[p]}</td><td>${S.totals[p]}</td></tr>`).join('');
+  $('handNote').textContent = (b ? '' : 'Working out best play… ') +
+    'Best play: tricks each player takes if all four play perfectly with every card visible, from the deal.' +
+    (b && b.approx ? ' ≈ marks an estimate: the opening tricks are too long to solve exactly.' : '');
+}
+async function computeBestLine() {
+  const token = ++lineToken;
+  await call('dd_line_start', 0);
+  let step;
+  do {
+    step = await eng('dd_line_step', 1500, 1); // r: cards left; list: each player's tricks and an estimate flag
+    if (token !== lineToken) return;
+  } while (step.r > 0);
+  S.bestLine = { tricks: step.list.slice(0, 4), approx: step.list[4] === 1 };
+  if ($('dlgHand').open) renderHandTable();
+}
+async function stopBestLine() {
+  lineToken++;
+  await call('dd_done');
+}
+
+// ---------- Hand review (perfect play) ----------
+const R = { scanToken: 0, k: 0, hist: [], dealt: [], bids: [], bidOf: [], leader: 0, dealer: 0, cache: new Map(), scanning: false, token: 0 };
+
+async function openReview() {
+  // The scores dialog stays open (and input blocked) until the record is read, so Undo, Replay or a new
+  // game cannot change the hand underneath; the reads may wait behind a Best play step.
+  if (S.busy) return;
+  S.busy = true;
+  R.dealt = [];
+  for (let s = 0; s < 4; s++) R.dealt.push(await list('dealt_list', s));
+  R.hist = await list('history_list');
+  const log = await list('bid_log');
+  R.bids = [];
+  for (let i = 0; i < log.length; i += 3) R.bids.push([log[i], log[i + 1]]);
+  R.bidOf = [0, 0, 0, 0];
+  for (const [s, b] of R.bids) R.bidOf[s] = b;
+  R.dealer = S.handDealer; R.leader = (R.dealer + 1) % 4;
+  R.cache = new Map();
+  R.scanning = false;
+  $('rvMistakes').innerHTML = '';
+  $('rvScan').disabled = false;
+  $('dlgHand').close();
+  $('dlgReview').showModal();
+  S.busy = false;
+  reviewGo(0);
+}
+
+function trickWinner(trick, leader) {
+  let w = 0;
+  for (let i = 1; i < trick.length; i++) {
+    const c = trick[i], b = trick[w];
+    if ((suitOf(c) === TRUMP && suitOf(b) !== TRUMP) || (suitOf(c) === suitOf(b) && rankOf(c) > rankOf(b))) w = i;
+  }
+  return (leader + w) % 4;
+}
+
+function replay(k) {
+  const hands = R.dealt.map(h => new Set(h));
+  let trick = [], leader = R.leader, turn = leader;
+  const tricks = [0, 0, 0, 0];
+  for (let i = 0; i < k; i++) {
+    const c = R.hist[i];
+    hands[turn].delete(c);
+    trick.push(c);
+    if (trick.length === 4) {
+      const w = trickWinner(trick, leader);
+      tricks[w]++;
+      trick = []; leader = w; turn = w;
+    } else turn = (turn + 1) % 4;
+  }
+  return { hands, trick, leader, turn, tricks };
+}
+
+async function ddAt(k) {
+  if (R.cache.has(k)) return R.cache.get(k);
+  const o = await list('dd_analyze', k, 1500, 1);
+  const a = [];
+  for (let i = 0; i < o.length; i += 3) a.push({ c: o[i], v: o[i + 1] / 10, st: o[i + 2] });
+  R.cache.set(k, a);
+  return a;
+}
+
+// Values are the mover's team's points for the hand less the other team's, so the mover always wants the highest.
+function lossOf(alts, card) {
+  const known = alts.filter(a => a.st !== 2), mine = alts.find(a => a.c === card);
+  if (!known.length || !mine || mine.st === 2) return null;
+  const best = Math.max(...known.map(a => a.v));
+  return { best, loss: best - mine.v, approx: known.some(a => a.st === 1) };
+}
+const sgn = v => (v > 0 ? '+' : '') + v;
+const fmtV = a => (a.st === 2 ? '?' : (a.st === 1 ? '≈' : '') + sgn(a.v));
+// A loss counts as costly when exact and above 0, or estimated and at least 4 points.
+const costly = res => res && res.loss >= (res.approx ? 4 : 0.5);
+
+function reviewGo(k) {
+  k = Math.max(0, Math.min(R.hist.length, k));
+  R.k = k;
+  const token = ++R.token;
+  const pos = replay(k);
+  const next = k < R.hist.length ? R.hist[k] : -1;
+  for (let s = 0; s < 4; s++) {
+    let rows = '';
+    for (const su of DISPLAY_SUIT_ORDER) {
+      const cs = [...pos.hands[s]].filter(c => suitOf(c) === su).sort((a, b) => rankOf(b) - rankOf(a));
+      rows += `<div>${dot(su)}${su === TRUMP ? ' trumps' : ''} ${cs.length ? cs.map(c => chip(c, c === next ? ' next' : '')).join('') : 'none'}</div>`;
+    }
+    const el = $('rvSeat' + s);
+    el.className = 'rv-seat' + (next >= 0 && pos.turn === s ? ' mover' : '');
+    el.innerHTML = `<b>${NAMES[s]}${s === 2 ? ' (partner)' : ''}</b> bid ${R.bidOf[s]}, ${pos.tricks[s]} taken${rows}`;
+  }
+  const areas = ['b', 'r', 't', 'l'];
+  $('rvMid').innerHTML = pos.trick.map((c, i) => `<span style="grid-area:${areas[(pos.leader + i) % 4]}">${chip(c)}</span>`).join('');
+  const done = k >= R.hist.length;
+  $('rvStep').textContent = done ? 'End of hand' : `Trick ${Math.floor(k / 4) + 1}, card ${(k % 4) + 1}`;
+  $('rvFirst').disabled = $('rvPrev').disabled = k === 0;
+  $('rvNext').disabled = $('rvLast').disabled = done;
+  $('rvAlts').innerHTML = '';
+  const bidsLine = k === 0
+    ? `<div class="rv-bids">Bidding: ${R.bids.map(([s, b]) => `${NAMES[s]} ${b}`).join(', ')}. Hearts are trumps.</div>`
+    : '';
+  if (done) {
+    $('rvInfo').innerHTML = [0, 1, 2, 3].map(p => `${NAMES[p]} took ${pos.tricks[p]} of ${R.bidOf[p]}: ${pos.tricks[p] >= R.bidOf[p] ? 'made' : 'failed'}.`).join(' ');
+    return;
+  }
+  if (!R.cache.has(k)) $('rvInfo').innerHTML = `${NAMES[pos.turn]} to play. Solving with all hands visible…` + bidsLine;
+  setTimeout(async () => {
+    if (token !== R.token) return;
+    const alts = await ddAt(k);
+    if (token !== R.token) return;
+    const res = lossOf(alts, next);
+    const side = pos.turn % 2 === 0 ? 'your team' : 'their team';
+    let info = `${NAMES[pos.turn]} to play.`;
+    if (res) info += ` With perfect play from here, ${side} ends the hand ${res.approx ? 'about ' : ''}${sgn(res.best)} points against the other team.`;
+    if (costly(res))
+      info += ` <span class="cost">${NAMES[pos.turn]} played ${label(next)}, which costs ${side} ${res.approx ? 'about ' : ''}${res.loss} point${res.loss === 1 ? '' : 's'}.</span>`;
+    if (alts.some(a => a.st === 1)) info += '<div class="note">≈ marks estimates: this early in the hand an exact solve takes too long, so the engine looks a trick ahead, plays on with the bots\' habits and solves the last tricks exactly.</div>';
+    if (alts.some(a => a.st === 2)) info += '<div class="note">? marks cards the engine ran out of time on.</div>';
+    $('rvInfo').innerHTML = info + bidsLine;
+    const sorted = alts.slice().sort((a, b) => (a.st === 2) - (b.st === 2) || b.v - a.v);
+    $('rvAlts').innerHTML = sorted.map(a => {
+      const tags = [];
+      if (a.c === next) tags.push('played');
+      if (res && a.st !== 2 && a.v === res.best) tags.push('best');
+      return `<li class="${a.c === next ? 'played' : ''}">${chip(a.c)}<span>${side}: ${fmtV(a)} points</span><span class="tag">${tags.join(', ')}</span></li>`;
+    }).join('');
+  }, 30);
+}
+
+async function scanMistakes() {
+  if (R.scanning) return;
+  R.scanning = true;
+  const tok = ++R.scanToken; // a scan from before the review was closed and reopened stops itself
+  $('rvScan').disabled = true;
+  const ks = [];
+  for (let k = 0; k < R.hist.length; k++) if (replay(k).turn === 0) ks.push(k);
+  ks.reverse(); // late positions solve fastest
+  const found = [], box = $('rvMistakes');
+  for (let i = 0; i < ks.length; i++) {
+    if (!R.scanning || tok !== R.scanToken) return;
+    box.innerHTML = `<div class="msg">Checking your plays: ${i + 1} of ${ks.length}…</div>`;
+    await sleep(20);
+    if (!R.scanning || tok !== R.scanToken) return;
+    const k = ks[i], res = lossOf(await ddAt(k), R.hist[k]);
+    if (costly(res)) found.push({ k, loss: res.loss, approx: res.approx });
+  }
+  if (tok !== R.scanToken) return;
+  R.scanning = false;
+  found.sort((a, b) => a.k - b.k);
+  box.innerHTML = found.length
+    ? `<div>${found.length} of your plays cost points with perfect play:</div>` + found.map(f =>
+        `<button type="button" data-k="${f.k}">Trick ${Math.floor(f.k / 4) + 1}: you played ${label(R.hist[f.k])}, costing ${f.approx ? 'about ' : ''}${f.loss} point${f.loss === 1 ? '' : 's'}</button>`).join('')
+    : '<div>None of your plays lost points against perfect play.</div>';
+  box.querySelectorAll('button').forEach(b => { b.onclick = () => reviewGo(+b.dataset.k); });
+}
+
+// The bot's style next to its name; nothing for Steady.
+function styleTag(s) {
+  const k = s && S.rules && S.rules.styles ? S.rules.styles[s] : 'steady';
+  return STYLES[k] && k !== 'steady' ? ` <span class="style-tag">${STYLES[k].label}</span>` : '';
+}
+
+function handTextNow() {
+  const start = S.undo[0];
+  return FourText.handText({
+    rules: { win13: !!S.rules.win13, target: S.rules.target },
+    styles: (S.rules.styles || NO_STYLES).slice(1), level: S.rules.difficulty, scores: start ? start.totals : S.totals, dealer: R.dealer,
+    bids: R.bids, dealt: R.dealt, hist: R.hist,
+  });
+}
+async function copyHand() {
+  const text = handTextNow(), b = $('rvCopy');
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {
+    const t = document.createElement('textarea');
+    t.value = text;
+    $('dlgReview').appendChild(t);
+    t.select();
+    try { ok = document.execCommand('copy'); } catch (e2) {}
+    t.remove();
+  }
+  b.textContent = ok ? 'Copied' : 'Copy failed';
+  setTimeout(() => { b.textContent = 'Copy hand'; }, 2000);
+}
+
+function closeReview() {
+  R.scanning = false;
+  R.scanToken++;
+  R.token++;
+  $('dlgReview').close();
+  call('dd_done');
+  renderHandTable();
+  $('dlgHand').showModal();
+}
+
+// ---------- Animations ----------
+const SPEEDS = {
+  slow: { label: 'Slow', move: 1.6, pace: 1.5 },
+  normal: { label: 'Normal', move: 1, pace: 1 },
+  fast: { label: 'Fast', move: 0.55, pace: 0.55 },
+  off: { label: 'Off', move: 0, pace: 0.45 },
+};
+const speed = () => SPEEDS[S.settings.speed] || SPEEDS.normal;
+const pace = () => speed().pace;
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+function sourceRect(seat, card) {
+  const el = seat === 0 ? document.querySelector(`#hand [data-card="${card}"]`) : $('seat' + seat);
+  return el ? el.getBoundingClientRect() : null;
+}
+function centerOf(r) { return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
+function settle(anim) { return anim.finished.catch(() => {}); }
+async function flyIn(seat, from) {
+  const el = $('slot' + seat).firstElementChild;
+  const m = speed().move;
+  if (!el || !from || !m) return;
+  if (reducedMotion.matches) { await settle(el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150 * m })); return; }
+  const to = el.getBoundingClientRect(), a = centerOf(from), b = centerOf(to);
+  const k = seat === 0 ? from.width / to.width : 0.45;
+  await settle(el.animate([
+    { transform: `translate(${a.x - b.x}px, ${a.y - b.y}px) scale(${k})`, opacity: seat === 0 ? 1 : 0.4 },
+    { transform: 'none', opacity: 1 },
+  ], { duration: 280 * m, easing: 'cubic-bezier(.2,.7,.3,1)' }));
+}
+async function sweepTo(winner) {
+  const m = speed().move;
+  if (!m) return;
+  const cards = [0, 1, 2, 3].map(s => $('slot' + s).firstElementChild).filter(Boolean);
+  if (reducedMotion.matches) {
+    await Promise.all(cards.map(el => settle(el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150 * m, fill: 'forwards' }))));
+    return;
+  }
+  const t = centerOf($('seat' + winner).getBoundingClientRect());
+  await Promise.all(cards.map((el, i) => {
+    const c = centerOf(el.getBoundingClientRect());
+    return settle(el.animate([
+      { transform: 'none', opacity: 1 },
+      { transform: `translate(${t.x - c.x}px, ${t.y - c.y}px) scale(.35)`, opacity: 0 },
+    ], { duration: 380 * m, delay: i * 25 * m, easing: 'cubic-bezier(.5,0,.75,.4)', fill: 'forwards' }));
+  }));
+}
+
+// Mouse: one click plays. Touch, pen and keyboard: the first tap raises the card, a second plays it.
+let lastPointer = 'mouse';
+function tapCard(card, e) {
+  const direct = lastPointer === 'mouse' && e.detail > 0;
+  if (direct || S.raised === card) { humanPlay(card); return; }
+  S.raised = card;
+  setMsg(`Tap ${label(card)} again to play it.`);
+  render();
+}
+function lowerCard() {
+  if (S.raised === null) return;
+  S.raised = null;
+  setMsg('');
+  render();
+}
+
+// ---------- Undo and replay ----------
+function undoPoint(phase, slot) {
+  return { phase, slot, totals: S.totals.slice(), lastDelta: S.lastDelta.slice(), dealer: S.dealer, handNo: S.handNo, log: S.log.slice(), claimAt: S.claimAt };
+}
+async function restorePoint(p) {
+  await call('load_state', p.slot);
+  Object.assign(S, {
+    phase: p.phase, totals: p.totals.slice(), lastDelta: p.lastDelta.slice(), dealer: p.dealer, handNo: p.handNo,
+    log: p.log.slice(), gameOver: null, shownTrick: null, raised: null, claimAt: p.claimAt,
+  });
+}
+const canUndo = () => !S.busy && S.undo.length > 1 && (S.phase === 'handEnd' || (S.phase === 'play' && V.turn === 0));
+const canReplay = () => !S.busy && S.undo.length > 0 && (S.phase === 'play' || S.phase === 'handEnd');
+
+async function undo() {
+  if (!canUndo()) return;
+  let p = S.undo.pop();
+  // Forced plays are skipped, so Undo takes back your last real choice (the bottom point, bidding, is never forced).
+  while (p.forced) p = S.undo.length > 1 ? S.undo.pop() : S.undo[0];
+  S.busy = true;
+  $('dlgHand').close();
+  await stopBestLine();
+  await restorePoint(p);
+  clearHints(); setCoach('');
+  S.busy = false;
+  if (p.phase === 'bid') { setMsg('All your cards were forced, so this goes back to the bidding.'); await runBidding(); return; }
+  setMsg('Took back your last card.');
+  render('Your turn.');
+}
+
+async function replayHand() {
+  if (!canReplay()) return;
+  S.busy = true;
+  $('dlgHand').close();
+  await stopBestLine();
+  S.undo.length = 1;
+  await restorePoint(S.undo[0]);
+  clearHints(); setCoach('');
+  setMsg('Replaying this hand from the deal.');
+  await runBidding();
+}
+
+// ---------- Rendering ----------
+function setMsg(t, err) { const m = $('msg'); m.textContent = t; m.className = 'msg' + (err ? ' err' : ''); }
+
+function cardEl(c, tag = 'div') {
+  const el = document.createElement(tag);
+  const n = RANKS[rankOf(c)];
+  el.className = `card s${suitOf(c)}`;
+  el.innerHTML = `<span class="r">${n}</span><span class="big${n.length > 1 ? ' two' : ''}">${n}</span><span class="r2">${n}</span>`;
+  el.setAttribute('aria-label', label(c));
+  return el;
+}
+
+function sortKey(c) { return DISPLAY_SUIT_ORDER.indexOf(suitOf(c)) * 13 + rankOf(c); }
+
+function bidTag(s) {
+  const b = V.bids[s];
+  if (!b) return '';
+  if (V.phase < 2) return `<div class="bidtag">bid <b>${b}</b></div>`;
+  const t = V.tricks[s];
+  return `<div class="bidtag">bid <b>${b}</b> · <b>${t}</b> taken${t >= b ? ' <span class="made">made</span>' : ''}</div>`;
+}
+
+function render(status) {
+  if (!V) return;
+  $('claimPanel').hidden = S.phase !== 'claim';
+  const playing = S.phase === 'play';
+  const turn = playing ? V.turn : S.phase === 'bid' ? V.bidTurn : -1;
+  for (let s = 0; s < 4; s++) {
+    const el = $('seat' + s);
+    el.className = `seat ${POS[s]}${turn === s ? ' turn' : ''}`;
+    el.innerHTML = `
+      <div class="name">${NAMES[s]}${styleTag(s)}${S.dealer === s && S.phase !== 'handEnd' ? ' <span class="chip" title="Dealer">D</span>' : ''}${s === 2 ? ' <span class="chip partner">partner</span>' : ''}</div>
+      ${bidTag(s)}
+      ${s === 0 ? '' : `<div class="backs">${'<i></i>'.repeat(V.counts[s])}</div>`}`;
+  }
+
+  for (let s = 0; s < 4; s++) { $('slot' + s).innerHTML = ''; $('slot' + s).className = `slot ${POS[s]}`; }
+  if (S.shownTrick) {
+    const { cards, leader, winner } = S.shownTrick;
+    cards.forEach((c, i) => $('slot' + ((leader + i) % 4)).appendChild(cardEl(c)));
+    $('slot' + winner).classList.add('win');
+  } else if (playing) V.trick.forEach((c, i) => $('slot' + ((V.leader + i) % 4)).appendChild(cardEl(c)));
+  if (status !== undefined) $('status').textContent = status;
+
+  // Bidding panel: numbers 2 to 13, those below your minimum disabled.
+  const myBid = S.phase === 'bid' && V.phase === 0 && V.bidTurn === 0 && !S.busy;
+  $('bidPanel').hidden = !myBid;
+  if (myBid) {
+    const legal = new Set(V.legalBids), total = bidTotal();
+    // The panel can cover the side seats on a phone, so it repeats the other players' bids.
+    $('bidOthers').innerHTML = [1, 2, 3].map(q => `${NAMES[q]} ${V.bids[q] ? `<b>${V.bids[q]}</b>` : 'yet to bid'}`).join(' · ');
+    $('bidTotal').textContent = `Total so far ${total}.` + (total < 11 ? ' The four bids must total at least 11 or the cards are thrown in.' : '');
+    const nums = $('bidNums');
+    nums.innerHTML = '';
+    for (let n = 2; n <= 13; n++) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn';
+      b.textContent = n;
+      b.disabled = !legal.has(n);
+      if (S.bidHint === n) b.classList.add('hint');
+      b.onclick = () => humanBid(n);
+      nums.appendChild(b);
+    }
+  }
+
+  // Your hand
+  const hand = V.hand.slice().sort((a, b) => sortKey(a) - sortKey(b));
+  const legal = playing && V.turn === 0 && !S.busy ? new Set(V.legal) : null;
+  const handEl = $('hand');
+  handEl.innerHTML = '';
+  handEl.style.setProperty('--n', hand.length);
+  for (const c of hand) {
+    const b = cardEl(c, 'button');
+    b.type = 'button';
+    if (legal) {
+      if (!legal.has(c)) b.disabled = true;
+      b.onclick = e => tapCard(c, e);
+      if (S.raised === c) { b.classList.add('raised'); b.setAttribute('aria-pressed', 'true'); }
+      else if (S.hintCard === c) b.classList.add('hinted');
+    } else { b.disabled = true; b.classList.add('idle'); }
+    b.dataset.card = c;
+    handEl.appendChild(b);
+  }
+  $('btnUndo').hidden = S.phase !== 'play';
+  $('btnReplay').hidden = S.phase !== 'play';
+  $('btnUndo').disabled = !canUndo();
+  $('btnReplay').disabled = !canReplay();
+
+  // Bids and scores
+  let ch;
+  if (V.phase === 2 || V.phase === 3) {
+    ch = `<div class="contract-line">${bidsText()} (total ${bidTotal()}). Hearts are trumps.</div>`;
+  } else ch = `<div class="contract-line">Bidding${V.bids.some(Boolean) ? `: ${[0, 1, 2, 3].filter(s => V.bids[s]).map(s => `${NAMES[s]} ${V.bids[s]}`).join(', ')}` : ''}</div>`;
+  $('contract').innerHTML = ch;
+  const row = p => `<tr><td>${NAMES[p]}</td><td>${S.lastDelta[p] ? (S.lastDelta[p] > 0 ? '+' : '') + S.lastDelta[p] : ''}</td><td>${S.totals[p]}</td></tr>`;
+  $('scores').innerHTML = `<tr><td style="color:var(--muted)">Game to ${S.rules.target}</td><td style="color:var(--muted)">Last</td><td style="color:var(--muted)">Total</td></tr>` +
+    `<tr class="grp"><td colspan="3">Us</td></tr>${row(0)}${row(2)}<tr class="grp"><td colspan="3">Them</td></tr>${row(1)}${row(3)}`;
+  // A player at the target whose partner is below 0 does not win yet.
+  const waiting = [0, 1, 2, 3].find(p => S.totals[p] >= S.rules.target && S.totals[p ^ 2] < 0);
+  const note = waiting === undefined || S.gameOver ? '' : `${NAMES[waiting]} ${waiting === 0 ? 'have' : 'has'} ${S.totals[waiting]} but ${waiting === 2 ? 'you are' : NAMES[waiting ^ 2] + ' is'} below 0: ` +
+    `the game goes on until ${waiting === 2 ? 'you are' : NAMES[waiting ^ 2] + ' is'} back to 0.`;
+  $('scoreNote').hidden = !note;
+  $('scoreNote').textContent = note;
+  $('log').innerHTML = S.log.map(l => `<div>${l}</div>`).join('');
+  $('log').scrollTop = 1e6;
+  if (!S.busy && wantsCheck()) coachCheck();
+}
+
+function openSettings() {
+  const f = $('formSettings'), st = S.settings;
+  f.target.value = String(st.target);
+  f.win13.checked = !!st.win13;
+  f.autoForced.checked = !!st.autoForced;
+  f.claimEnd.checked = !!st.claimEnd;
+  f.difficulty.value = st.difficulty;
+  f.speed.innerHTML = Object.entries(SPEEDS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
+  f.speed.value = SPEEDS[st.speed] ? st.speed : 'normal';
+  for (let s = 1; s < 4; s++) {
+    const sel = f['style' + s];
+    sel.innerHTML = Object.entries(STYLES).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
+    sel.value = STYLES[st.styles[s]] ? st.styles[s] : 'steady';
+    const desc = () => { $('styleDesc' + s).textContent = STYLES[sel.value].desc; };
+    sel.onchange = desc;
+    desc();
+  }
+  $('dlgSettings').showModal();
+}
+
+function wire() {
+  document.addEventListener('pointerdown', e => { lastPointer = e.pointerType || 'mouse'; }, true);
+  document.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') lastPointer = 'keyboard'; }, true);
+  document.addEventListener('click', e => { if (!e.target.closest('[data-card]')) lowerCard(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') lowerCard(); });
+  $('selSpeed').onchange = e => { S.settings.speed = e.target.value; saveSettings(); };
+  $('chkAutoForced').onchange = e => { S.settings.autoForced = e.target.checked; saveSettings(); maybeAutoPlay(); };
+  $('chkClaimEnd').onchange = e => { S.settings.claimEnd = e.target.checked; saveSettings(); };
+  $('btnClaimGo').onclick = finishClaim;
+  $('btnUndo').onclick = undo;
+  $('btnReplay').onclick = replayHand;
+  $('btnHandUndo').onclick = undo;
+  $('btnHandReplay').onclick = replayHand;
+  $('btnReview').onclick = openReview;
+  $('btnHint').onclick = showHint;
+  $('btnHintM').onclick = showHint;
+  $('chkFlag').checked = S.settings.flag !== false;
+  $('chkFlag').onchange = e => { S.settings.flag = e.target.checked; saveSettings(); };
+  $('rvFirst').onclick = () => reviewGo(0);
+  $('rvPrev').onclick = () => reviewGo(R.k - 1);
+  $('rvNext').onclick = () => reviewGo(R.k + 1);
+  $('rvLast').onclick = () => reviewGo(R.hist.length);
+  $('rvScan').onclick = scanMistakes;
+  $('rvCopy').onclick = copyHand;
+  $('rvClose').onclick = closeReview;
+  $('dlgReview').addEventListener('cancel', e => { e.preventDefault(); closeReview(); });
+  $('btnInstall').onclick = () => { $('dlgSettings').close('cancel'); installApp(); };
+  $('btnSettings').onclick = openSettings;
+  $('btnNew').onclick = () => { if (!S.busy) newGame(); };
+  $('btnGames').onclick = () => location.replace('./');
+  $('dlgHand').addEventListener('cancel', e => e.preventDefault());
+  $('btnNext').onclick = () => {
+    $('dlgHand').close();
+    if (S.gameOver) newGame(); else startHand();
+  };
+  $('dlgSettings').addEventListener('close', () => {
+    if ($('dlgSettings').returnValue !== 'apply') return;
+    const f = $('formSettings');
+    Object.assign(S.settings, {
+      target: Number(f.target.value), win13: f.win13.checked, difficulty: f.difficulty.value,
+      styles: [null, f.style1.value, f.style2.value, f.style3.value],
+    });
+    saveSettings();
+    if (!S.busy) newGame();
+    else { S.restartPending = true; setMsg('Settings saved: a new game starts after this move.'); }
+  });
+}
+
+function showBanner(text, action, fn, dismiss, onDismiss) {
+  const b = $('banner');
+  b.innerHTML = '';
+  const span = document.createElement('span');
+  span.textContent = text;
+  const btns = document.createElement('span');
+  btns.className = 'banner-btns';
+  const add = (label, cb, primary) => {
+    const btn = document.createElement('button');
+    btn.className = 'btn' + (primary ? ' primary' : '');
+    btn.textContent = label;
+    btn.onclick = () => { hideBanner(); cb(); };
+    btns.append(btn);
+  };
+  if (dismiss) add(dismiss, onDismiss || (() => {}));
+  add(action, fn, !!dismiss);
+  b.append(span, btns);
+  b.hidden = false;
+  bannerSpace();
+}
+function hideBanner() { $('banner').hidden = true; bannerSpace(); }
+// On phones the table shrinks by the banner's height so your hand stays on screen.
+function bannerSpace() {
+  const b = $('banner');
+  const h = b.hidden ? 0 : b.offsetHeight + parseFloat(getComputedStyle(b).marginBottom);
+  document.documentElement.style.setProperty('--banner-h', h + 'px');
+}
+
+// Android and desktop Chrome: offer our own install button instead of waiting for the browser's.
+let installPrompt = null;
+async function installApp() {
+  if (!installPrompt) return;
+  const p = installPrompt;
+  installPrompt = null;
+  $('btnInstall').hidden = true;
+  p.prompt();
+  await p.userChoice.catch(() => {});
+}
+
+function setupPwa() {
+  window.addEventListener('resize', bannerSpace);
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    navigator.serviceWorker.register('sw.js').then(reg => {
+      const offer = w => showBanner('A new version is ready.', 'Update', () => w.postMessage('skipWaiting'));
+      if (reg.waiting && navigator.serviceWorker.controller) offer(reg.waiting);
+      reg.addEventListener('updatefound', () => {
+        const w = reg.installing;
+        w.addEventListener('statechange', () => {
+          if (w.state === 'installed' && navigator.serviceWorker.controller) offer(w);
+        });
+      });
+    }).catch(() => {});
+    // Reload when an update replaces the worker, but not when the first install takes control.
+    let controlled = !!navigator.serviceWorker.controller, reloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!controlled) { controlled = true; return; }
+      if (!reloading) { reloading = true; location.reload(); }
+    });
+  }
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();
+    installPrompt = e;
+    $('btnInstall').hidden = false;
+    let dismissed = false;
+    try { dismissed = localStorage.getItem('leekha-install-dismissed') === '1'; } catch (err) {}
+    if (!dismissed && $('banner').hidden)
+      showBanner('Install Leekha to play offline.', 'Install', installApp, 'Not now', () => {
+        try { localStorage.setItem('leekha-install-dismissed', '1'); } catch (err) {}
+      });
+  });
+  window.addEventListener('appinstalled', () => {
+    installPrompt = null;
+    $('btnInstall').hidden = true;
+    hideBanner();
+  });
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  let dismissed = false;
+  try { dismissed = localStorage.getItem('leekha-ios-hint') === '1'; } catch (e) {}
+  if (ios && !standalone && !dismissed)
+    showBanner('To install, tap Share, then “Add to Home Screen”.', 'Got it', () => {
+      try { localStorage.setItem('leekha-ios-hint', '1'); } catch (e) {}
+    });
+}
+
+async function boot() {
+  setupPwa();
+  try {
+    worker = new Worker('400-worker.js');
+    worker.onmessage = onEngineMessage;
+    await call('init', (Math.random() * 4294967295) >>> 0);
+  } catch (e) {
+    $('main').hidden = true;
+    $('fatal').innerHTML = `<p class="fatal">The game engine couldn’t start (${String(e && e.message || e)}). Check your connection and reload the page.</p>`;
+    return;
+  }
+  loadSettings();
+  wire();
+  newGame();
+}
+boot();
+</script>
+</body>
+</html>
