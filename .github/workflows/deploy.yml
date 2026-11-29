@@ -37,6 +37,8 @@ jobs:
           node tests/solver_vs_bruteforce.js
           node tests/save_restore.js
           node tests/dd_line.js
+          node tests/policy_features.js
+          node tests/policy_train.js
           node tests/tournament_stats.js
           node tests/tournament_runs.js
 
