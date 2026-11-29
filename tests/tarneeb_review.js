@@ -40,4 +40,62 @@ function newHand(X, seed, suitLimit = 1) {
   assert.strictEqual(W.history_len(), before);
 }
 
+// Solver against brute force: plain minimax over the live position, team 0 maximising its tricks.
+function bruteForce(hands, trick, leader, turn, trump) {
+  const suit = c => Math.floor(c / 13), rank = c => c % 13;
+  function winner(t, ld) {
+    let w = 0;
+    for (let i = 1; i < 4; i++) {
+      const c = t[i], b = t[w];
+      if ((suit(c) === trump && suit(b) !== trump) || (suit(c) === suit(b) && rank(c) > rank(b))) w = i;
+    }
+    return (ld + w) % 4;
+  }
+  function go(trick, leader, turn) {
+    if (hands.every(h => h.length === 0) && trick.length === 0) return 0;
+    const h = hands[turn];
+    const follow = trick.length ? h.filter(c => suit(c) === suit(trick[0])) : [];
+    const legal = follow.length ? follow : h;
+    let best = turn % 2 === 0 ? -1 : 99;
+    for (const c of legal) {
+      hands[turn] = h.filter(x => x !== c);
+      const t = trick.concat([c]);
+      let v;
+      if (t.length === 4) { const w = winner(t, leader); v = (w % 2 === 0 ? 1 : 0) + go([], w, w); }
+      else v = go(t, leader, (turn + 1) % 4);
+      hands[turn] = h;
+      best = turn % 2 === 0 ? Math.max(best, v) : Math.min(best, v);
+    }
+    return best;
+  }
+  return go(trick, leader, turn);
+}
+{
+  let checked = 0;
+  for (let k = 0; k < 60; k++) {
+    newHand(W, 2000 + k, k % 2);
+    const stopAt = 52 - 4 * (3 + (k % 2)) + (k % 4); // 3 or 4 tricks left, sometimes mid-trick
+    playOut(W, stopAt);
+    if (W.get_phase() !== 2) continue;
+    const hands = [0, 1, 2, 3].map(s => out(W.hand_list(s)));
+    const trick = Array.from({ length: W.get_trick_len() }, (_, i) => W.get_trick_card(i));
+    const trump = out(W.contract_info())[2];
+    const expect = bruteForce(hands, trick, W.get_leader(), W.get_turn(), trump);
+    assert.strictEqual(W.dd_solve_current(100000), expect, `position ${k}`);
+    checked++;
+  }
+  assert.ok(checked >= 50, 'enough endgames checked');
+}
+
+// Analysis leaves the bots' random state alone: the next bot card is the same with or without it.
+{
+  newHand(W, 3100);
+  playOut(W, 30);
+  W.save_state(6);
+  const a = W.ai_move(W.get_turn());
+  W.load_state(6);
+  W.dd_solve_current(100000);
+  assert.strictEqual(W.ai_move(W.get_turn()), a);
+}
+
 console.log('tarneeb review: ok');

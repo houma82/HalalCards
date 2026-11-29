@@ -151,6 +151,135 @@ static int policyMove(const State& st, int p) {
 
 static void rollout(State& st) { while (st.tricksDone < 13) applyMove(st, policyMove(st, st.turn)); }
 
+// ---------- Perfect-play solver (hand review) ----------
+// Values are the tricks team 0 (seats 0 and 2) takes from a position to the end of the hand with
+// all hands visible, team 0 maximising and team 1 minimising.
+struct DDE { u64 key; signed char val, flag, best; unsigned short gen; };
+static const int DD_BITS = 18;
+static DDE DT[1 << DD_BITS];
+static unsigned short ddGen = 1, ddGenCounter = 1;
+static long long ddNodes, ddLimit;
+static bool ddAborted, ddApprox;
+static int ddApproxRoot, ddApproxDepth;
+static const int DD_LEAF_EXACT = 16; // estimates play out to this many cards, then solve exactly
+enum { DD_EXACT = 1, DD_LOWER = 2, DD_UPPER = 3 };
+static unsigned short ddNextGen() { if (++ddGenCounter == 0) ddGenCounter = 1; return ddGenCounter; }
+
+static u64 mix64(u64 x) { x ^= x >> 33; x *= 0xff51afd7ed558ccdull; x ^= x >> 33; x *= 0xc4ceb9fe1a85ec53ull; x ^= x >> 33; return x; }
+// At a trick boundary the hands, the leader and the trumps decide everything that follows.
+static u64 ddKey(const State& st) {
+  return mix64(st.hand[0]) ^ mix64(st.hand[1] ^ 0x9E3779B97F4A7C15ull) ^ mix64(st.hand[2] ^ 0xC2B2AE3D27D4EB4Full) ^
+         mix64(st.hand[3] ^ 0x165667B19E3779F9ull) ^ mix64((u64)(st.leader * 8 + st.trump + 1) * 0x27D4EB2F165667C5ull);
+}
+static int ddCardsLeft(const State& st) { return popc(st.hand[0] | st.hand[1] | st.hand[2] | st.hand[3]); }
+
+// Cards of one suit in one hand with no card between them still out elsewhere (in another hand or
+// the current trick) win and lose the same tricks; keep the lowest of each run.
+static u64 ddReduce(const State& st, int p, u64 L) {
+  u64 trickCards = 0;
+  for (int i = 0; i < st.trickLen; i++) trickCards |= bit(st.trick[i]);
+  u64 transparent = (st.played & ~trickCards) | st.hand[p];
+  u64 res = 0;
+  for (int s = 0; s < 4; s++) {
+    int prev = -1;
+    for (u64 m = L & suitMask(s); m; m &= m - 1) {
+      int c = lowestBit(m);
+      if (prev >= 0) {
+        u64 between = (bit(c) - 1) & ~((bit(prev) << 1) - 1);
+        if ((between & ~transparent) == 0) continue;
+      }
+      res |= bit(c);
+      prev = c;
+    }
+  }
+  return res;
+}
+
+// Moves most likely to be best first: the table's best move, then winning cheaply, else low cards.
+static int ddOrder(const State& st, int p, u64 L, int* mv, int ttBest) {
+  int key[13], n = 0;
+  int wi = st.trickLen ? trickWinIdx(st) : -1, win = wi >= 0 ? st.trick[wi] : -1;
+  bool partnerWins = wi >= 0 && ((st.leader + wi) & 3) == ((p + 2) & 3);
+  for (u64 m = L; m; m &= m - 1) {
+    int c = lowestBit(m), r = rankOf(c), k;
+    if (wi < 0) k = r;
+    else {
+      bool beats = (suitOf(c) == suitOf(win) && rankOf(c) > rankOf(win)) || (suitOf(c) == st.trump && suitOf(win) != st.trump);
+      k = (!partnerWins && beats) ? 50 - r : -r;
+    }
+    if (c == ttBest) k = 1000;
+    mv[n] = c; key[n] = k; n++;
+  }
+  for (int i = 1; i < n; i++) {
+    int c = mv[i], k = key[i], j = i - 1;
+    while (j >= 0 && key[j] < k) { mv[j + 1] = mv[j]; key[j + 1] = key[j]; j--; }
+    mv[j + 1] = c; key[j + 1] = k;
+  }
+  return n;
+}
+
+static int ddSearch(const State& st, int alpha, int beta);
+// Estimate: play out with the bots' playout policy, then solve the last cards exactly.
+static int ddLeaf(const State& st) {
+  State sim = st;
+  while (sim.tricksDone < 13 && ddCardsLeft(sim) > DD_LEAF_EXACT) applyMove(sim, policyMove(sim, sim.turn));
+  int v = sim.tricks[0] - st.tricks[0];
+  if (sim.tricksDone < 13) { ddApprox = false; v += ddSearch(sim, -1, 14); ddApprox = true; }
+  return v;
+}
+
+static int ddSearch(const State& st, int alpha, int beta) {
+  int rem = 13 - st.tricksDone;
+  if (rem == 0) return 0;
+  if (rem <= alpha) return rem; // the value is between 0 and the tricks left
+  if (beta <= 0) return 0;
+  if (++ddNodes > ddLimit) { ddAborted = true; return 0; }
+  if (ddApprox && st.trickLen == 0 && st.tricksDone - ddApproxRoot >= ddApproxDepth && ddCardsLeft(st) > DD_LEAF_EXACT) return ddLeaf(st);
+  DDE* e = 0;
+  u64 key = 0;
+  int ttBest = -1;
+  if (st.trickLen == 0) {
+    key = ddKey(st);
+    e = &DT[key & ((1u << DD_BITS) - 1)];
+    if (e->key == key && e->gen == ddGen) {
+      ttBest = e->best;
+      if (e->flag == DD_EXACT) return e->val;
+      if (e->flag == DD_LOWER && e->val > alpha) alpha = e->val;
+      else if (e->flag == DD_UPPER && e->val < beta) beta = e->val;
+      if (alpha >= beta) return e->val;
+    }
+  }
+  int a0 = alpha, b0 = beta, p = st.turn;
+  bool isMax = (p & 1) == 0;
+  int mv[13];
+  int n = ddOrder(st, p, ddReduce(st, p, legalMask(st, p)), mv, ttBest);
+  int best = isMax ? -1 : 14, bestCard = mv[0];
+  for (int i = 0; i < n; i++) {
+    State ch = st;
+    int w = applyMove(ch, mv[i]);
+    int gain = (w >= 0 && (w & 1) == 0) ? 1 : 0;
+    int v = gain + ddSearch(ch, alpha - gain, beta - gain);
+    if (ddAborted) return 0;
+    if (isMax) { if (v > best) { best = v; bestCard = mv[i]; } if (best > alpha) alpha = best; }
+    else { if (v < best) { best = v; bestCard = mv[i]; } if (best < beta) beta = best; }
+    if (alpha >= beta) break;
+  }
+  if (e) {
+    e->key = key; e->val = (signed char)best; e->gen = ddGen; e->best = (signed char)bestCard;
+    e->flag = best <= a0 ? DD_UPPER : (best >= b0 ? DD_LOWER : DD_EXACT);
+  }
+  return best;
+}
+
+// Test helper: team 0's exact tricks from the live position to the end, or -1 over budget.
+EXPORT(dd_solve_current) int dd_solve_current(int nodeLimitK) {
+  u64 keepRng = rngS;
+  ddGen = ddNextGen(); ddNodes = 0; ddLimit = (long long)nodeLimitK * 1000; ddAborted = false; ddApprox = false;
+  int v = ddSearch(G, -1, 14);
+  rngS = keepRng;
+  return ddAborted ? -1 : v;
+}
+
 // The hand's value for team t: its score change minus the opponents', with all 13 tricks worth a win.
 static float handValue(const State& st, int t, int bidder, int bid) {
   int d[2];
