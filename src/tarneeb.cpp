@@ -385,7 +385,15 @@ static void sampleWorld(const State& real, int me, State& out) {
     }
     if (ok) return;
   }
-  dealRespectingVoids(real, me, out);
+  if (dealRespectingVoids(real, me, out)) return;
+  // Unreachable while voids come from real plays; if they ever conflict, still deal every hand in full.
+  u64 rest = ALL & ~real.played & ~real.hand[me];
+  for (int s = 0; s < 4; s++) {
+    if (s == me) continue;
+    u64 got = 0;
+    for (int k = popc(real.hand[s]); k > 0; k--) { int c = nthBit(rest, rndInt(popc(rest))); got |= bit(c); rest &= ~bit(c); }
+    out.hand[s] = got;
+  }
 }
 
 // Whether cards still to deal (per suit) fit the seats' room given the voids: for every set of seats,
@@ -622,8 +630,10 @@ static float contractValue(int t, int bt, int bid, int tb) {
 // contract; a pass leaves the current high bid (valued with its bidder leading and its likely trumps).
 // Every legal action's expected game value and chance of making it (pass first, then each suit's bids).
 // Without the suit limit every suit packs as suit 0, so a bid appears once per suit.
-static int evBidAll(int seat, int* packs, float* vals, float* makes) {
+// avg 0 keeps the sums, so evBid compares exactly the totals it always compared.
+static int evBidAll(int seat, int* packs, float* vals, float* makes, int avg) {
   const Persona& P = personas[seat];
+  // Few worlds make the best of many noisy bid values an overestimate, so every level bids from at least 60.
   int sims = P.sims / 4 < 60 ? 60 : P.sims / 4;
   int t = seat & 1, minBid = highBid + 1 < 7 ? 7 : highBid + 1;
   float val[4][14], mk[4][14], pass = 0;
@@ -643,15 +653,16 @@ static int evBidAll(int seat, int* packs, float* vals, float* makes) {
     pass += contractValue(t, q & 1, highBid, sim.tricks[q & 1]);
   }
   int n = 0;
-  packs[n] = 0; vals[n] = pass / (float)sims; makes[n] = -1; n++;
+  float div = avg ? (float)sims : 1.f;
+  packs[n] = 0; vals[n] = pass / div; makes[n] = -1; n++;
   for (int s = 0; s < 4; s++)
     for (int b = minBid; b <= 13; b++)
-      if (legalBid(seat, b, optSuitLimit ? s : 0)) { packs[n] = b * 4 + (optSuitLimit ? s : 0); vals[n] = val[s][b] / (float)sims; makes[n] = mk[s][b] / (float)sims; n++; }
+      if (legalBid(seat, b, optSuitLimit ? s : 0)) { packs[n] = b * 4 + (optSuitLimit ? s : 0); vals[n] = val[s][b] / div; makes[n] = mk[s][b] / (float)sims; n++; }
   return n;
 }
 static int evBid(int seat) {
   int packs[60], n; float vals[60], makes[60];
-  n = evBidAll(seat, packs, vals, makes);
+  n = evBidAll(seat, packs, vals, makes, 0);
   int best = 0;
   for (int i = 1; i < n; i++) if (vals[i] > vals[best]) best = i;
   return packs[best];
@@ -663,7 +674,7 @@ EXPORT(bid_analyze) int bid_analyze(int seat) {
   if (phase != 0 || seat != bidTurn) return 0;
   u64 keep = rngS;
   int packs[60], n; float vals[60], makes[60];
-  n = evBidAll(seat, packs, vals, makes);
+  n = evBidAll(seat, packs, vals, makes, 1);
   int m = 0;
   for (int i = 0; i < n; i++) {
     int j = 0;

@@ -24,13 +24,30 @@ const all = s => suit(s, [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 1]);
 // All thirteen trumps: seat 0 takes everything.
 setup([all('r'), all('g'), all('y'), all('b')], 3);
 assert.strictEqual(W.claim_seat(), 0);
+// The extremes: all 13 tricks wins outright, and the review counts 13 for the bidders.
+{
+  const o = out(3 * W.dd_analyze(0, 100000, 0));
+  assert.strictEqual(Math.max(...o.filter((_, i) => i % 3 === 1)), 130);
+  while (W.get_phase() === 2) W.play(W.claim_move());
+  assert.deepStrictEqual(out(W.hand_result()), [13, 0, 0]);
+}
 
 // The king of blue while someone else holds the ace: not all winners.
 setup([suit('r', [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 1]).concat(['b13']), all('g'), all('y'),
   suit('b', [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 1]).concat(['r2'])], 3);
 assert.strictEqual(W.claim_seat(), -1);
+// A bid of 13 that loses the blue king's trick goes down: minus 13, and the opponents score their tricks.
+{
+  const o = out(3 * W.dd_analyze(0, 100000, 0));
+  assert.ok(Math.max(...o.filter((_, i) => i % 3 === 1)) <= 120, 'perfect play cannot take all 13');
+  for (let s = 0; s < 4; s++) W.set_persona(s, 20, 0);
+  while (W.get_phase() === 2) W.play(W.ai_move(W.get_turn()));
+  const r = out(W.hand_result()), t1 = W.team_tricks(1);
+  assert.ok(t1 >= 1);
+  assert.deepStrictEqual(r, [-13, t1, -1]);
+}
 
-// Top trumps and top blues, but Rami has more trumps and runs out of blues: he ruffs, so no claim.
+// Top trumps and top blues, but Rami has more trumps and runs out of blues, then ruffs, so no claim.
 setup([['r1', 'r13'].concat(suit('b', [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 1])),
   suit('r', [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]).concat(['b2', 'b3']), all('g'), all('y')], 3);
 assert.strictEqual(W.claim_seat(), -1);

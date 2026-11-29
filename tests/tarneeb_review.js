@@ -199,4 +199,18 @@ function bruteForce(hands, trick, leader, turn, trump) {
   assert.deepStrictEqual(out(W.history_list()), Array.from({ length: 30 }, (_, i) => W.history_card(i)));
 }
 
+// The estimate path (analysis from the deal and the Best play line) leaves the bots' next card alone too.
+{
+  newHand(W, 3200);
+  playOut(W, 20);
+  W.save_state(7);
+  const a = W.ai_move(W.get_turn());
+  W.load_state(7);
+  W.dd_analyze(0, 1500, 1);
+  W.dd_line_start(0);
+  for (let i = 0; i < 8; i++) W.dd_line_step(1500, 1);
+  W.dd_done();
+  assert.strictEqual(W.ai_move(W.get_turn()), a);
+}
+
 console.log('tarneeb review: ok');

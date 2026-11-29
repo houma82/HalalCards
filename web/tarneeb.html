@@ -597,6 +597,7 @@ async function runBidding() {
   if (V.phase === 4) {
     S.log.push('Everyone passed.');
     S.phase = 'thrown';
+    S.handNo--; // a thrown-in deal is not a hand; the redeal keeps its number
     render('Everyone passed: new deal.');
     await sleep(1400 * pace() + 300);
     S.dealer = (S.dealer + 1) % 4;
@@ -795,10 +796,12 @@ function renderAlts(rows) {
 }
 async function showHint() {
   if (S.busy) { setCoach('Wait for your turn.'); return; }
+  if (S.phase === 'trump') { setCoach('The coach helps with bids and cards, not trumps.'); return; }
   if (S.phase === 'bid' && V.phase === 0 && V.bidTurn === 0) {
     S.busy = true; setCoach('Thinking…'); render();
-    const alts = await bidAlts();
-    S.busy = false;
+    let alts;
+    try { alts = await bidAlts(); } catch (e) { setCoach('The coach could not think this through.'); return; } finally { S.busy = false; }
+    if (restartIfPending()) return;
     const best = alts[0];
     S.bidHint = best.p;
     if (best.p && S.rules.suitLimit) S.bidSuit = best.p & 3;
@@ -809,27 +812,33 @@ async function showHint() {
   }
   if (S.phase !== 'play' || V.phase !== 2 || V.turn !== 0) { setCoach('Wait for your turn.'); return; }
   S.busy = true; setCoach('Thinking…'); render();
-  const alts = await cardAlts();
-  S.busy = false;
+  let alts;
+  try { alts = await cardAlts(); } catch (e) { setCoach('The coach could not think this through.'); return; } finally { S.busy = false; }
+  if (restartIfPending()) return;
   S.hintCard = alts[0].c;
   setCoach(alts.length === 1 ? `${cap(label(alts[0].c))} is your only legal card.` : `Best play: ${label(alts[0].c)}.`);
   renderAlts(alts.map(a => ({ label: chip(a.c), text: `${a.t.toFixed(1)} tricks, ${a.s >= 0 ? '+' : ''}${a.s.toFixed(1)} points` })));
   render();
+  maybeAutoPlay(); // a hint pressed during a forced card's pause must not stop it playing
 }
 // Flag my mistakes: after your card or bid, warn when the coach's choice was clearly better.
 async function flagCard(card) {
   if (!$('chkFlag').checked || V.legal.length < 2) { setCoach(''); return; }
-  const alts = await cardAlts(), best = alts[0], mine = alts.find(a => a.c === card);
-  const d = best.s - mine.s;
-  if (best.c !== card && d >= 1.5) setCoach(`${cap(label(best.c))} was stronger here: about ${d.toFixed(1)} points better on average.`, true);
-  else setCoach('');
+  try {
+    const alts = await cardAlts(), best = alts[0], mine = alts.find(a => a.c === card);
+    const d = mine ? best.s - mine.s : 0;
+    if (mine && best.c !== card && d >= 1.5) setCoach(`${cap(label(best.c))} was stronger here: about ${d.toFixed(1)} points better on average.`, true);
+    else setCoach('');
+  } catch (e) { setCoach(''); } // a failed check must never block your card
 }
 async function flagBid(pack) {
   if (!$('chkFlag').checked) { setCoach(''); return; }
-  const alts = await bidAlts(), best = alts[0], mine = alts.find(a => a.p === pack);
-  const d = mine ? best.v - mine.v : 0;
-  if (mine && best.p !== pack && d >= 0.03) setCoach(`${best.p ? cap(bidName(best.p)) : 'Passing'} was stronger here: about ${Math.round(d * 100)} points more chance to win the game.`, true);
-  else setCoach('');
+  try {
+    const alts = await bidAlts(), best = alts[0], mine = alts.find(a => a.p === pack);
+    const d = mine ? best.v - mine.v : 0;
+    if (mine && best.p !== pack && d >= 0.03) setCoach(`${best.p ? cap(bidName(best.p)) : 'Passing'} was stronger here: about ${Math.round(d * 100)}% more chance to win the game.`, true);
+    else setCoach('');
+  } catch (e) { setCoach(''); }
 }
 
 // ---------- Best play column ----------
@@ -863,7 +872,7 @@ async function stopBestLine() {
 }
 
 // ---------- Hand review (perfect play) ----------
-const R = { k: 0, hist: [], dealt: [], bids: [], suits: [], leader: 0, trump: 0, bid: 0, bidder: 0, cache: new Map(), scanning: false, token: 0 };
+const R = { scanToken: 0, k: 0, hist: [], dealt: [], bids: [], suits: [], leader: 0, trump: 0, bid: 0, bidder: 0, cache: new Map(), scanning: false, token: 0 };
 
 async function openReview() {
   // The scores dialog stays open (and input blocked) until the record is read, so Undo, Replay or a new
@@ -996,19 +1005,21 @@ function reviewGo(k) {
 async function scanMistakes() {
   if (R.scanning) return;
   R.scanning = true;
+  const tok = ++R.scanToken; // a scan from before the review was closed and reopened stops itself
   $('rvScan').disabled = true;
   const ks = [];
   for (let k = 0; k < R.hist.length; k++) if (replay(k).turn === 0) ks.push(k);
   ks.reverse(); // late positions solve fastest
   const found = [], box = $('rvMistakes');
   for (let i = 0; i < ks.length; i++) {
-    if (!R.scanning) return;
+    if (!R.scanning || tok !== R.scanToken) return;
     box.innerHTML = `<div class="msg">Checking your plays: ${i + 1} of ${ks.length}…</div>`;
     await sleep(20);
-    if (!R.scanning) return;
+    if (!R.scanning || tok !== R.scanToken) return;
     const k = ks[i], res = lossOf(await ddAt(k), R.hist[k]);
     if (res && res.loss >= (res.approx ? 2 : 1)) found.push({ k, loss: res.loss, approx: res.approx });
   }
+  if (tok !== R.scanToken) return;
   R.scanning = false;
   found.sort((a, b) => a.k - b.k);
   box.innerHTML = found.length
@@ -1043,6 +1054,7 @@ async function copyHand() {
 
 function closeReview() {
   R.scanning = false;
+  R.scanToken++;
   R.token++;
   $('dlgReview').close();
   call('dd_done');
@@ -1124,7 +1136,7 @@ async function restorePoint(p) {
   });
 }
 const canUndo = () => !S.busy && S.undo.length > 1 && (S.phase === 'handEnd' || (S.phase === 'play' && V.turn === 0));
-const canReplay = () => !S.busy && S.undo.length > 0 && (S.phase === 'play' || S.phase === 'handEnd');
+const canReplay = () => !S.busy && S.undo.length > 0 && (S.phase === 'play' || S.phase === 'trump' || S.phase === 'handEnd');
 
 async function undo() {
   if (!canUndo()) return;
@@ -1279,7 +1291,8 @@ function render(status) {
     b.dataset.card = c;
     handEl.appendChild(b);
   }
-  $('btnUndo').hidden = $('btnReplay').hidden = S.phase !== 'play';
+  $('btnUndo').hidden = S.phase !== 'play';
+  $('btnReplay').hidden = S.phase !== 'play' && S.phase !== 'trump';
   $('btnUndo').disabled = !canUndo();
   $('btnReplay').disabled = !canReplay();
 
