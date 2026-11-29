@@ -753,6 +753,35 @@ EXPORT(set_trump) int set_trump(int s) {
   return 1;
 }
 
+// End the hand early: at the start of a trick the player on lead wins every remaining trick when each
+// card they hold beats every card left in its suit, and nobody can ruff. Leading trumps first strips any
+// player with no more trumps than the leader; anyone with more must hold enough of each side suit to
+// follow every time it is led.
+static int claimSeat(const State& st) {
+  if (st.trickLen || st.tricksDone >= 13 || st.trump < 0) return -1;
+  int p = st.leader;
+  u64 h = st.hand[p], others = 0;
+  for (int q = 0; q < 4; q++) if (q != p) others |= st.hand[q];
+  for (int s = 0; s < 4; s++) {
+    u64 mine = h & suitMask(s), theirs = others & suitMask(s);
+    if (mine && theirs && highestBit(theirs) > lowestBit(mine)) return -1;
+  }
+  int t = popc(h & suitMask(st.trump));
+  for (int q = 0; q < 4; q++) {
+    if (q == p || popc(st.hand[q] & suitMask(st.trump)) <= t) continue;
+    for (int s = 0; s < 4; s++) if (s != st.trump && popc(st.hand[q] & suitMask(s)) < popc(h & suitMask(s))) return -1;
+  }
+  return p;
+}
+EXPORT(claim_seat) int claim_seat() { return phase == 2 ? claimSeat(G) : -1; }
+// The play-out after a claim: the claimer leads trumps first, the others follow with their lowest card.
+EXPORT(claim_move) int claim_move() {
+  if (phase != 2) return -1;
+  u64 L = legalMask(G, G.turn);
+  if (G.trickLen == 0) { u64 t = L & suitMask(G.trump); return highestBit(t ? t : L); }
+  return lowestRank(L);
+}
+
 EXPORT(dealt_list) int dealt_list(int seat) { int n = 0; for (u64 m = dealt[seat & 3]; m; m &= m - 1) OUT[n++] = lowestBit(m); return n; }
 EXPORT(history_len) int history_len() { return histLen; }
 EXPORT(history_card) int history_card(int i) { return i >= 0 && i < histLen ? hist[i] : -1; }

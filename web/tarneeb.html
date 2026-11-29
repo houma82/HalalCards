@@ -298,6 +298,11 @@ button, .card { touch-action: manipulation; }
 .rv-bids { margin-top: 6px; font-size: 13.5px; }
 .tally { grid-area: tl; align-self: start; justify-self: start; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
 .tally[hidden] { display: none; }
+.claim-panel { width: min(420px, calc(100vw - 40px)); max-width: none; }
+.claim-why { font-size: 13px; color: var(--muted); margin: 4px 0 8px; }
+.claim-hands { display: grid; gap: 4px; text-align: left; margin-bottom: 10px; font-size: 13.5px; }
+.claim-hands .who { font-weight: 600; margin-right: 4px; }
+.claim-hands .claimer { box-shadow: 0 0 0 2px var(--glow); border-radius: 8px; padding: 2px 4px; }
 .bid-others { font-size: 13px; color: var(--muted); margin-top: 2px; }
 .bid-others b { color: var(--ink); }
 .tally div { background: rgba(0,0,0,.28); border-radius: 8px; padding: 3px 8px; white-space: nowrap; }
@@ -339,6 +344,12 @@ button, .card { touch-action: manipulation; }
             <div class="suits" id="bidSuits"></div>
             <div class="nums" id="bidNums"></div>
             <button class="btn" id="btnBidPass">Pass</button>
+          </div>
+          <div class="recv-panel claim-panel" id="claimPanel" hidden>
+            <div class="recv-title" id="claimTitle"></div>
+            <div class="claim-why" id="claimWhy"></div>
+            <div class="claim-hands" id="claimHands"></div>
+            <button class="btn primary" id="btnClaimGo">Continue</button>
           </div>
           <div class="recv-panel bid-panel" id="trumpPanel" hidden>
             <div class="recv-title">You won the bidding. Choose trumps</div>
@@ -401,6 +412,8 @@ button, .card { touch-action: manipulation; }
       <div class="row">Animation speed <select name="speed" id="selSpeed"></select></div>
       <label class="opt"><input type="checkbox" name="autoForced" id="chkAutoForced"><span>Play forced cards automatically</span>
         <small>When only one of your cards can be played, it plays itself.</small></label>
+      <label class="opt"><input type="checkbox" name="claimEnd" id="chkClaimEnd"><span>End the hand when one player holds all winners</span>
+        <small>When the player on lead is sure to win every remaining trick, play stops, all hands are shown, and the rest plays out at once.</small></label>
       <small class="hint">Speed and this option change right away; the other settings start a new game.</small>
       <div class="row"><button type="button" class="btn" id="btnInstall" hidden>Install app</button></div>
     </fieldset>
@@ -492,7 +505,7 @@ const call = async (fn, ...args) => (await eng(fn, ...args)).r;
 const list = async (fn, ...args) => (await eng(fn, ...args)).list;
 
 const S = {
-  settings: { difficulty: 'normal', scoring: 0, kaboot: true, suitLimit: true, target: 41, shuffle: 0, speed: 'normal', autoForced: false },
+  settings: { difficulty: 'normal', scoring: 0, kaboot: true, suitLimit: true, target: 41, shuffle: 0, speed: 'normal', autoForced: false, claimEnd: false },
   totals: [0, 0], lastDelta: [0, 0], dealer: 0, handNo: 0,
   rules: null, restartPending: false, // rules: the settings in force for the current game
   phase: 'idle', busy: false, raised: null, undo: [], log: [], shownTrick: null, gameOver: null, bidSuit: null,
@@ -617,6 +630,10 @@ async function runBots() {
   if (S.busy) return;
   S.busy = true;
   while (S.phase === 'play' && V.phase === 2) {
+    if (S.settings.claimEnd && V.trick.length === 0 && V.tricksDone <= 11) { // a last trick plays itself anyway
+      const p = await call('claim_seat');
+      if (p >= 0) { showClaim(p); return; }
+    }
     const t = V.turn;
     if (t === 0) break;
     render(`${NAMES[t]} is thinking…`);
@@ -631,6 +648,37 @@ async function runBots() {
     render(V.turn === 0 ? 'Your turn.' : '');
     maybeAutoPlay();
   }
+}
+
+// End the hand early: the player on lead holds only winners. Show every hand, then play out at once.
+async function showClaim(p) {
+  S.phase = 'claim';
+  S.claimer = p;
+  const hands = [];
+  for (let s = 0; s < 4; s++) hands.push(await list('hand_list', s));
+  const n = 13 - V.tricksDone;
+  $('claimTitle').textContent = `${p === 0 ? 'You win' : NAMES[p] + ' wins'} all ${n} remaining trick${n === 1 ? '' : 's'}`;
+  $('claimWhy').textContent = `Every card ${p === 0 ? 'you hold' : NAMES[p] + ' holds'} beats everything left in its suit, and nobody can trump them` +
+    (hands[p].some(c => suitOf(c) === V.contract.trump) && hands[p].some(c => suitOf(c) !== V.contract.trump) ? ' once the trumps are drawn.' : '.');
+  const order = [p, 0, 1, 2, 3].filter((s, i, a) => a.indexOf(s) === i);
+  $('claimHands').innerHTML = order.map(s => {
+    const cs = hands[s].slice().sort((a, b) => sortKey(a) - sortKey(b));
+    return `<div class="${s === p ? 'claimer' : ''}"><span class="who">${NAMES[s]}</span>${cs.length ? cs.map(c => chip(c)).join('') : 'no cards'}</div>`;
+  }).join('');
+  $('claimPanel').hidden = false;
+  S.busy = false;
+  render(p === 0 ? 'You hold all winners.' : `${NAMES[p]} holds all winners.`);
+}
+async function finishClaim() {
+  if (S.phase !== 'claim' || S.busy) return;
+  S.busy = true;
+  $('claimPanel').hidden = true;
+  const n = 13 - V.tricksDone;
+  while (V.phase === 2) await call('play', await call('claim_move'));
+  S.log.push(`${NAMES[S.claimer]} took the last ${n} trick${n === 1 ? '' : 's'} with all winners.`);
+  S.phase = 'play';
+  S.busy = false;
+  endHand();
 }
 
 // With the setting on, your only legal card plays itself after a short pause.
@@ -693,7 +741,7 @@ async function endHand() {
   const who = c.bidder === 0 ? 'You' : NAMES[c.bidder];
   $('handTitle').textContent = S.gameOver ? (S.gameOver.winner === 0 ? 'You win the game!' : 'They win the game') : `Hand ${S.handNo} done`;
   $('handResult').textContent = `${who} bid ${c.bid} with ${COLORS[c.trump]} trumps and ${made ? 'made it' : 'went down'}: ` +
-    `${teamName(bt).toLowerCase()} took ${V.teamTricks[bt]} tricks.` + (S.gameOver ? ` ${teamName(S.gameOver.winner)} ${S.gameOver.how}.` : '');
+    `${bt === 0 ? 'we' : 'they'} took ${V.teamTricks[bt]} tricks.` + (S.gameOver ? ` ${teamName(S.gameOver.winner)} ${S.gameOver.how}.` : '');
   S.bestLine = null;
   renderHandTable();
   $('btnNext').textContent = S.gameOver ? 'New game' : 'Next hand';
@@ -1050,6 +1098,7 @@ function bidTag(s) {
 
 function render(status) {
   if (!V) return;
+  $('claimPanel').hidden = S.phase !== 'claim';
   const playing = S.phase === 'play';
   const turn = playing ? V.turn : S.phase === 'bid' ? V.bidTurn : -1;
   for (let s = 0; s < 4; s++) {
@@ -1171,6 +1220,7 @@ function openSettings() {
   f.target.value = String(st.target);
   f.shuffle.value = String(st.shuffle || 0);
   f.autoForced.checked = !!st.autoForced;
+  f.claimEnd.checked = !!st.claimEnd;
   f.difficulty.value = st.difficulty;
   f.speed.innerHTML = Object.entries(SPEEDS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
   f.speed.value = SPEEDS[st.speed] ? st.speed : 'normal';
@@ -1184,6 +1234,8 @@ function wire() {
   document.addEventListener('keydown', e => { if (e.key === 'Escape') lowerCard(); });
   $('selSpeed').onchange = e => { S.settings.speed = e.target.value; saveSettings(); };
   $('chkAutoForced').onchange = e => { S.settings.autoForced = e.target.checked; saveSettings(); maybeAutoPlay(); };
+  $('chkClaimEnd').onchange = e => { S.settings.claimEnd = e.target.checked; saveSettings(); };
+  $('btnClaimGo').onclick = finishClaim;
   $('btnBidPass').onclick = () => humanBid(0);
   $('btnUndo').onclick = undo;
   $('btnReplay').onclick = replayHand;
