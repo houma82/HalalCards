@@ -487,7 +487,52 @@ static void strengthFeatures(u64 h, float* f) {
 }
 static float bidStrength(u64 h) { float f[NFEAT]; strengthFeatures(h, f); float v = 0; for (int i = 0; i < NFEAT; i++) v += BIDW[i] * f[i]; return v; }
 
-static void sampleFor(int seat, State& out) { sampleWorld(G, seat & 3, out); }
+// ---------- Reading bids ----------
+static const float BID_TAU = 0.75f; // how softly a hand's strength must match its bid, in tricks
+static float smoothStep(float x) { float y = 0.5f + 0.5f * x; return y < 0.02f ? 0.02f : y > 1.f ? 1.f : y; } // a ramp, floored above 0
+// How well seat q's whole hand fits its bid: strong enough for it (unless it was the minimum, which any
+// weak hand bids) and not much stronger.
+static float bidFit(int q, u64 h) {
+  float s = bidStrength(h), w = 1;
+  for (int i = 0; i < nBids; i++) {
+    if (bidLog[i][0] != q) continue;
+    float b = (float)bidLog[i][1];
+    if (bidLog[i][1] > bidLog[i][2]) w *= smoothStep((s - (b - 0.5f)) / BID_TAU);
+    if (bidLog[i][1] < 13) w *= smoothStep(((b + 0.5f) - s) / BID_TAU);
+  }
+  return w;
+}
+static const int CANDIDATES = 24;
+static State cand[CANDIDATES];
+// Like sampleWorld, then picks one of several candidates in proportion to how well its hands fit the bids.
+static void sampleWorldBids(const State& real, int me, State& out) {
+  float wt[CANDIDATES], sum = 0;
+  for (int k = 0; k < CANDIDATES; k++) {
+    sampleWorld(real, me, cand[k]);
+    float w = 1;
+    for (int q = 0; q < 4; q++) if (q != me) w *= bidFit(q, cand[k].hand[q] | real.playedBy[q]);
+    wt[k] = w; sum += w;
+  }
+  float r = rndF() * sum;
+  for (int k = 0; k < CANDIDATES - 1; k++) { r -= wt[k]; if (r <= 0) { out = cand[k]; return; } }
+  out = cand[CANDIDATES - 1];
+}
+static void sampleFor(int seat, State& out) {
+  if (personas[seat & 3].mode & 1) sampleWorldBids(G, seat & 3, out);
+  else sampleWorld(G, seat & 3, out);
+}
+
+EXPORT(sample_strength) float sample_strength(int seat, int q, int n) {
+  State w; float t = 0;
+  for (int i = 0; i < n; i++) { sampleFor(seat, w); t += bidStrength(w.hand[q & 3] | G.playedBy[q & 3]); }
+  return n > 0 ? t / (float)n : 0.f;
+}
+EXPORT(sample_hand) int sample_hand(int seat, int q) {
+  State w; sampleFor(seat, w);
+  int n = 0;
+  for (u64 m = w.hand[q & 3]; m; m &= m - 1) OUT[n++] = lowestBit(m);
+  return n;
+}
 
 static float U[13];
 static int moveList[13];
@@ -574,10 +619,85 @@ EXPORT(bid_strength) float bid_strength(int seat) { return bidStrength(G.hand[se
 // Easy bidding: the estimate rounded down, within the player's legal range.
 static int easyBid(int seat, float est) { return clampBid(seat, (int)est); }
 
+// ---------- Bidding by expected game value ----------
+// A team's distance from winning: its closer player's gap to the target plus the partner's deficit below 0.
+static float teamDist(const int* s, int t) {
+  float best = 1e9f;
+  for (int k = 0; k < 2; k++) {
+    int a = t + 2 * k, b = a ^ 2;
+    float d = (float)(s[a] < target ? target - s[a] : 0) + (float)(s[b] < 0 ? -s[b] : 0);
+    if (d < best) best = d;
+  }
+  return best;
+}
+// Team t's chance of winning from these scores: settled once the game is decided, else the opponents'
+// distance over both distances (0.5 when both are 0, a tie at the top that plays on).
+static float scoreValue(int t, const int* s) {
+  int o = gameOutcome(s);
+  if (o >= 0) return o == t ? 1.f : 0.f;
+  float du = teamDist(s, t), dt = teamDist(s, 1 - t);
+  return du + dt > 0 ? dt / (du + dt) : 0.5f;
+}
+// Few worlds make the best of many noisy bid values an overestimate, so every level bids from at least 60.
+static int bidSims(const Persona& P) { return P.sims / 4 < 60 ? 60 : P.sims / 4; }
+// Every legal bid's expected game value (summed over the imagined deals) and chance of making it.
+// Players still to bid get the proxy's bid; a total under 11 is valued as a throw-in.
+static int evBidAll(int seat, int* bids, float* vals, float* makes) {
+  int sims = bidSims(personas[seat]), t = seat & 1, mn = minBidFor(totals[seat]);
+  float val[14], mk[14];
+  for (int b = 0; b < 14; b++) val[b] = mk[b] = 0;
+  float stay = scoreValue(t, totals);
+  State world, sim;
+  for (int w = 0; w < sims; w++) {
+    sampleFor(seat, world);
+    int others = 0;
+    for (int q = 0; q < 4; q++) {
+      if (q == seat) continue;
+      if (!world.bid[q]) world.bid[q] = clampBid(q, (int)bidStrength(world.hand[q]));
+      others += world.bid[q];
+    }
+    for (int b = mn; b <= 13; b++) {
+      if (others + b < 11) { val[b] += stay; continue; }
+      sim = world; sim.bid[seat] = b; rollout(sim);
+      int s2[4];
+      for (int p = 0; p < 4; p++) s2[p] = totals[p] + bidDelta(sim.bid[p], sim.tricks[p]);
+      int k = optWin13 ? made13(sim) : -1;
+      val[b] += k >= 0 ? (k == t ? 1.f : 0.f) : scoreValue(t, s2);
+      if (sim.tricks[seat] >= b) mk[b] += 1;
+    }
+  }
+  int n = 0;
+  for (int b = mn; b <= 13; b++) { bids[n] = b; vals[n] = val[b]; makes[n] = mk[b] / (float)sims; n++; }
+  return n;
+}
+// After the bid search: the style may take its favourite bid (added with the styles).
+static int bidHabit(int seat, const int* bids, const float* vals, int n, int best, float div) { (void)seat; (void)bids; (void)vals; (void)n; (void)div; return best; }
+static int evBid(int seat) {
+  int bids[14], n; float vals[14], makes[14];
+  n = evBidAll(seat, bids, vals, makes);
+  int best = 0;
+  for (int i = 1; i < n; i++) if (vals[i] > vals[best]) best = i;
+  return bids[bidHabit(seat, bids, vals, n, best, (float)bidSims(personas[seat]))];
+}
+// Coach: the bid evaluation for a seat, each legal bid once (value x1000, chance to make it x100).
+EXPORT(bid_analyze) int bid_analyze(int seat) {
+  seat &= 3;
+  if (phase != 0 || seat != bidTurn) return 0;
+  u64 keep = rngS;
+  int bids[14], n; float vals[14], makes[14];
+  n = evBidAll(seat, bids, vals, makes);
+  float sims = (float)bidSims(personas[seat]);
+  for (int i = 0; i < n; i++) { OUT[3 * i] = bids[i]; OUT[3 * i + 1] = (int)(vals[i] / sims * 1000.f + 0.5f); OUT[3 * i + 2] = (int)(makes[i] * 100.f + 0.5f); }
+  rngS = keep;
+  return n;
+}
+EXPORT(score_value) float score_value(int t, int a, int b, int c, int d) { int s[4] = {a, b, c, d}; return scoreValue(t & 1, s); }
+
 EXPORT(ai_bid) int ai_bid(int seat) {
   seat &= 3;
   if (phase != 0 || seat != bidTurn) return 0;
   const Persona& P = personas[seat];
+  if (P.mode & 2) return evBid(seat);
   int sims = P.sims / 4 < 8 ? 8 : P.sims / 4;
   return easyBid(seat, estimateTricks(seat, sims));
 }
