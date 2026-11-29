@@ -1,0 +1,126 @@
+// Statistics for Leekha and Tarneeb: game and hand records kept on the device, the figures the
+// Statistics dialog shows, and the perfect-play figure worked out in a second engine copy.
+// Used by leekha.html and tarneeb.html (as the global Stats) and by the Node tests.
+(function (root) {
+  const DIFFS = ['easy', 'normal', 'hard'];
+  const KEEP = 21; // the current game plus the 20 before it keep their hand records
+  const RECENT = 20;
+
+  const emptyTotals = () => ({ games: 0, finished: 0, wins: 0, sums: {} });
+  function emptyStats() {
+    const groups = {};
+    for (const d of DIFFS) groups[d] = { totals: emptyTotals(), games: [] };
+    return { v: 1, seq: 0, groups };
+  }
+  function load(text) {
+    try {
+      const s = JSON.parse(text);
+      if (s && s.v === 1 && typeof s.seq === 'number' && s.groups &&
+          DIFFS.every(d => s.groups[d] && Array.isArray(s.groups[d].games) && s.groups[d].totals && s.groups[d].totals.sums)) return s;
+    } catch (e) {}
+    return emptyStats();
+  }
+  const dump = s => JSON.stringify(s);
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+  // Per-hand figures: each gives a number, or null when the hand has no value for it.
+  const val = x => (x === undefined || x === null ? null : x);
+  const METRICS = {
+    hands: () => 1,
+    mistakes: h => h.coach.mistakes,
+    coachLost: h => h.coach.lost,
+    bidLost: h => val(h.coach.bidLost),
+    perfect: h => (h.perfect ? h.perfect.lost : null),
+    undo: h => (h.undo ? 1 : 0),
+    pts: h => val(h.pts),
+    team: h => val(h.team),
+    score: h => val(h.score),
+    myBids: h => (val(h.bid) === null ? null : h.bid === 1 ? 1 : 0),
+    myMade: h => (val(h.bid) === null ? null : h.bid === 1 && h.made ? 1 : 0),
+  };
+  function addGame(t, g) {
+    t.games++;
+    if (g.result) { t.finished++; t.wins += g.result === 'win' ? 1 : g.result === 'draw' ? 0.5 : 0; }
+    for (const h of g.hands) for (const k of Object.keys(METRICS)) {
+      const v = METRICS[k](h);
+      if (v === null) continue;
+      const s = t.sums[k] || (t.sums[k] = [0, 0]);
+      s[0] += v; s[1]++;
+    }
+  }
+  function findGame(stats, id) {
+    for (const d of DIFFS) { const g = stats.groups[d].games.find(x => x.id === id); if (g) return g; }
+    return null;
+  }
+
+  // Games are created by their first hand, so opening the page never makes an empty game.
+  function recordHand(stats, game, hand) {
+    let g = findGame(stats, game.id);
+    if (!g) {
+      const grp = stats.groups[DIFFS.includes(game.diff) ? game.diff : 'normal'];
+      g = { id: game.id, diff: game.diff, rules: game.rules, result: null, hands: [] };
+      grp.games.push(g);
+      while (grp.games.length > KEEP) addGame(grp.totals, grp.games.shift());
+    }
+    const existed = g.hands.some(h => h.n === hand.n);
+    g.hands = g.hands.filter(h => h.n < hand.n);
+    const rec = { ...hand, coach: { ...hand.coach }, undo: hand.undo || existed ? 1 : 0, perfect: null, finishId: ++stats.seq };
+    g.hands.push(rec);
+    g.result = null;
+    return rec.finishId;
+  }
+  function setPerfect(stats, gameId, n, finishId, lost) {
+    const g = findGame(stats, gameId);
+    const h = g && g.hands.find(x => x.n === n);
+    if (!h || h.finishId !== finishId) return false;
+    h.perfect = lost === null ? null : { lost };
+    return true;
+  }
+  function finishGame(stats, gameId, result) {
+    const g = findGame(stats, gameId);
+    if (g) g.result = result;
+  }
+
+  const avg = (t, k) => { const s = t.sums[k]; return s && s[1] ? s[0] / s[1] : null; };
+  const perHand = (t, k) => { const s = t.sums[k], h = t.sums.hands; return s && h && h[0] ? s[0] / h[0] : null; };
+  const num = (x, d = 1) => (x === null ? '-' : x.toFixed(d));
+  const pct = x => (x === null ? '-' : Math.round(x * 100) + '%');
+  const count = (t, k) => (t.sums[k] ? t.sums[k][0] : 0);
+  const TOP = [
+    { label: 'Games finished', fmt: t => String(t.finished) },
+    { label: 'Win rate', fmt: t => pct(t.finished ? t.wins / t.finished : null) },
+  ];
+  const COACH = [
+    { label: 'Coach: mistakes per hand', fmt: t => num(perHand(t, 'mistakes'), 2) },
+    { label: 'Coach: points given up per hand', fmt: t => num(perHand(t, 'coachLost')) },
+  ];
+  const UNDO = { label: 'Hands finished after undo or replay', fmt: t => String(count(t, 'undo')) };
+  const ROWS = {
+    leekha: [...TOP,
+      { label: 'Your points per hand (lower is better)', fmt: t => num(avg(t, 'pts')) },
+      { label: "Your team's points per hand", when: t => !!t.sums.team, fmt: t => num(avg(t, 'team')) },
+      ...COACH,
+      { label: 'Perfect play: points given up per hand', fmt: t => num(avg(t, 'perfect')) },
+      UNDO],
+    tarneeb: [...TOP,
+      { label: "Your team's score per hand", fmt: t => num(avg(t, 'score')) },
+      { label: 'Your contracts made', fmt: t => { const b = count(t, 'myBids'), m = count(t, 'myMade'); return b ? `${m} of ${b} (${pct(m / b)})` : '-'; } },
+      ...COACH,
+      { label: 'Coach: game chance given up in bidding per hand', fmt: t => { const x = perHand(t, 'bidLost'); return x === null ? '-' : (x * 100).toFixed(1) + '%'; } },
+      { label: 'Perfect play: tricks given up per hand', fmt: t => num(avg(t, 'perfect')) },
+      UNDO],
+  };
+  function summarize(stats, diff, game) {
+    const grp = stats.groups[diff];
+    const recent = emptyTotals();
+    grp.games.slice(-RECENT).forEach(g => addGame(recent, g));
+    const overall = JSON.parse(JSON.stringify(grp.totals));
+    grp.games.forEach(g => addGame(overall, g));
+    const rows = ROWS[game].filter(r => !r.when || r.when(overall)).map(r => ({ label: r.label, recent: r.fmt(recent), overall: r.fmt(overall) }));
+    return { oneColumn: grp.totals.games === 0 && grp.games.length <= RECENT, games: overall.games, rows };
+  }
+
+  const api = { emptyStats, load, dump, newId, recordHand, setPerfect, finishGame, summarize };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.Stats = api;
+})(this);
