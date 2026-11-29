@@ -33,7 +33,7 @@ The search scores each legal card with `handValue` averaged over the imagined wo
 | Bold bidder | Run the long suit | leading | cards of its longest non-trump suit (ties: the one with more high cards, then the higher suit number) |
 | Cautious | Save trumps | it holds a legal non-trump card and the best card is a trump | its legal non-trump cards |
 | Partner's backer | Never overtake | following, the partner is winning the trick, and it has a legal card that does not beat the partner | legal cards that do not beat the partner |
-| Partner's backer | Lead the partner's suit | leading, and the partner's suit is known: the suit the partner bid (suit limit on), else the suit the partner last led | its cards in that suit |
+| Partner's backer | Lead the partner's suit | leading, and the partner has led a non-trump suit this hand | its cards in the suit the partner last led (bid suits are hidden, so the bots only learn suits from play) |
 | Spoiler | Draw trumps | leading, the opponents won the bidding, trumps are not drawn yet (an opponent may still hold one), and it holds a trump | its trumps |
 
 ### Bid habits
