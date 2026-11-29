@@ -33,8 +33,9 @@ Recorded from Ali's answers on 2026-11-29. Not implemented yet.
 ## End of game
 
 - The target is a setting, default 41 points; the first team to reach it wins.
+- Scores can go below zero.
 - Only one team can gain points in a hand (the bidders when they make it, the opponents when it fails), so both teams cannot reach the target together.
 
 ## Still to ask
 
-- Whether scores can go below zero.
+- Whether the target choices are also only 31 and 41, as in 400.
