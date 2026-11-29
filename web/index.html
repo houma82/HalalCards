@@ -433,6 +433,7 @@ button, .card { touch-action: manipulation; }
   <div class="rv-mistakes" id="rvMistakes"></div>
   <div class="dlg-actions">
     <button class="btn" id="rvScan">Find my costly plays</button>
+    <button class="btn" id="rvCopy">Copy hand</button>
     <button class="btn primary" id="rvClose">Back to scores</button>
   </div>
 </dialog>
@@ -551,6 +552,7 @@ async function startHand() {
   render('Dealing…');
   await setBots((DIFF[S.settings.difficulty] || DIFF.normal).passSims);
   S.botPasses = [0];
+  S.myPass = undefined;
   for (let s = 1; s < 4; s++) S.botPasses.push(await call('ai_pass', s));
   await setBots();
   await call('save_state', 1);
@@ -574,6 +576,7 @@ async function confirmPass() {
     return;
   }
   const mine = cs[0] | (cs[1] << 8) | (cs[2] << 16);
+  S.myPass = mine;
   await call('apply_passes', mine, S.botPasses[1], S.botPasses[2], S.botPasses[3]);
   S.busy = false;
   const got = unpack(S.botPasses[3]);
@@ -928,6 +931,59 @@ async function openReview() {
   reviewGo(0);
 }
 
+// The whole hand as text to paste into a bug report: readable lines, then one data line with engine
+// card numbers so the hand can be replayed exactly.
+function handText() {
+  const st = S.settings, names = s => NAMES[s];
+  const start = S.undo.find(p => p.phase === 'pass');
+  const passes = [S.myPass, S.botPasses[1], S.botPasses[2], S.botPasses[3]].map(p => (p === undefined ? [] : unpack(p)));
+  const rules = [team() ? 'partnership' : 'individual', st.passRestrict && 'pass restriction', st.queenFirst && 'queen first', st.avoid && 'avoid taking a leekha'].filter(Boolean);
+  const lines = [
+    `Leekha hand, ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`,
+    `Rules: ${rules.join(', ')}`,
+    `Bots: ${cap(st.difficulty)}; ${[1, 2, 3].map(s => `${names(s)} ${(STYLES[st.styles[s]] || STYLES.steady).label}`).join(', ')}`,
+  ];
+  if (start) lines.push(`Scores before the hand: ${start.totals.map((t, s) => `${names(s)} ${t}`).join(', ')}`);
+  const dealer = (R.leader + 3) % 4; // S.dealer already names the next hand's dealer
+  lines.push(`Dealer: ${names(dealer)}`);
+  lines.push('Passes:');
+  for (let s = 0; s < 4; s++) lines.push(`  ${names(s)} to ${names((s + 1) % 4)}: ${passes[s].map(label).join(', ')}`);
+  lines.push('Hands after passing:');
+  for (let s = 0; s < 4; s++) lines.push(`  ${names(s)}: ${[...R.dealt[s]].sort((a, b) => sortKey(a) - sortKey(b)).map(label).join(', ')}`);
+  let leader = R.leader, trick = [];
+  R.hist.forEach((c, i) => {
+    trick.push(c);
+    if (trick.length === 4 || i === R.hist.length - 1) {
+      const who = trick.map((x, j) => `${names((leader + j) % 4)} ${label(x)}`).join(', ');
+      const w = trick.length === 4 ? trickWinner(trick, leader) : null;
+      lines.push(`Trick ${Math.floor(i / 4) + 1}: ${who}${w === null ? '' : ` (${names(w)} ${w === 0 ? 'take' : 'takes'} it)`}`);
+      if (w !== null) leader = w;
+      trick = [];
+    }
+  });
+  const data = {
+    v: 1, team: team() ? 1 : 0, opts: [st.passRestrict, st.queenFirst, st.avoid].map(x => (x ? 1 : 0)), level: st.difficulty,
+    styles: st.styles, totals: start ? start.totals : null, dealer, passes, dealt: R.dealt, leader: R.leader, plays: R.hist,
+  };
+  lines.push(`Data: ${JSON.stringify(data)}`);
+  return lines.join('\n');
+}
+
+async function copyHand() {
+  const text = handText(), b = $('rvCopy');
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {
+    const t = document.createElement('textarea');
+    t.value = text;
+    $('dlgReview').appendChild(t);
+    t.select();
+    try { ok = document.execCommand('copy'); } catch (e2) {}
+    t.remove();
+  }
+  b.textContent = ok ? 'Copied' : 'Copy failed';
+  setTimeout(() => { b.textContent = 'Copy hand'; }, 2000);
+}
+
 function closeReview() {
   R.scanning = false;
   R.token++;
@@ -1245,6 +1301,7 @@ function wire() {
   $('btnNew').onclick = () => { if (!S.busy) newGame(); };
   $('btnReview').onclick = openReview;
   $('rvClose').onclick = closeReview;
+  $('rvCopy').onclick = copyHand;
   $('dlgReview').addEventListener('cancel', e => { e.preventDefault(); closeReview(); });
   $('dlgHand').addEventListener('cancel', e => e.preventDefault()); // the hand needs a choice to go on
   $('rvFirst').onclick = () => reviewGo(0);
