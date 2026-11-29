@@ -443,6 +443,7 @@ button, .card { touch-action: manipulation; }
   </div>
 </dialog>
 
+<script src="stats.js"></script>
 <script>
 
 const COLORS = ['green', 'yellow', 'blue', 'red']; // clubs, diamonds, spades, hearts
@@ -505,6 +506,7 @@ const S = {
   totals: [0, 0, 0, 0], lastHand: [0, 0, 0, 0], dealer: 0, handNo: 0,
   phase: 'idle', selected: new Set(), received: new Set(), botPasses: [],
   busy: false, raised: null, undo: [], played: new Set(), log: [], hintCard: null, alts: [], shownTrick: null, gameOver: null,
+  gameId: null, gameInfo: null, dealNo: 0, coachRun: { checked: 0, mistakes: 0, lost: 0 }, undoUsed: false,
 };
 
 function loadSettings() {
@@ -516,6 +518,11 @@ function loadSettings() {
 function saveSettings() {
   try { localStorage.setItem('leekha-settings', JSON.stringify(S.settings)); } catch (e) {}
 }
+
+// ---------- Statistics ----------
+let ST = Stats.emptyStats();
+function loadStats() { try { ST = Stats.load(localStorage.getItem('leekha-stats')); } catch (e) { ST = Stats.emptyStats(); } }
+function saveStats() { try { localStorage.setItem('leekha-stats', Stats.dump(ST)); } catch (e) {} }
 
 function team() { return S.settings.mode === 'team'; }
 
@@ -544,6 +551,8 @@ async function newGame() {
   S.lastHand = [0, 0, 0, 0];
   S.handNo = 0;
   S.gameOver = null;
+  S.gameId = Stats.newId();
+  S.gameInfo = { id: S.gameId, diff: S.settings.difficulty, rules: { mode: S.settings.mode, passRestrict: S.settings.passRestrict, queenFirst: S.settings.queenFirst, avoid: S.settings.avoid } };
   S.dealer = Math.floor(Math.random() * 4);
   await startHand();
 }
@@ -552,6 +561,7 @@ async function startHand() {
   S.busy = true;
   await stopBestLine();
   S.handNo++;
+  S.dealNo++; S.coachRun = { checked: 0, mistakes: 0, lost: 0 }; S.undoUsed = false;
   await call('set_totals', ...S.totals);
   await call('start_hand', S.dealer);
   S.played.clear(); S.log = []; S.selected.clear(); S.received.clear();
@@ -584,6 +594,8 @@ async function confirmPass() {
     setMsg('That pass would empty a color. Only leekhas and higher (blue 12, 13, 1, or yellow 10 to 1) can empty a color.', true);
     return;
   }
+  const sorted = cs.slice().sort((a, b) => a - b); // pass_analyze packs cards lowest first
+  tallyCheck(await coachCheck(), sorted[0] | (sorted[1] << 8) | (sorted[2] << 16));
   const mine = cs[0] | (cs[1] << 8) | (cs[2] << 16);
   S.myPass = mine;
   await call('apply_passes', mine, S.botPasses[1], S.botPasses[2], S.botPasses[3]);
@@ -744,7 +756,7 @@ function undoPoint(phase, slot) {
   return {
     phase, slot, totals: S.totals.slice(), lastHand: S.lastHand.slice(), dealer: S.dealer, handNo: S.handNo,
     played: [...S.played], log: S.log.slice(), received: [...S.received], botPasses: S.botPasses.slice(),
-    memory: S.memory.map(m => ({ ...m })),
+    memory: S.memory.map(m => ({ ...m })), coachRun: { ...S.coachRun },
   };
 }
 async function restorePoint(p) {
@@ -753,7 +765,7 @@ async function restorePoint(p) {
   Object.assign(S, {
     phase: p.phase, totals: p.totals.slice(), lastHand: p.lastHand.slice(), dealer: p.dealer, handNo: p.handNo,
     played: new Set(p.played), log: p.log.slice(), received: new Set(p.received), botPasses: p.botPasses.slice(),
-    memory: p.memory.map(m => ({ ...m })),
+    memory: p.memory.map(m => ({ ...m })), coachRun: { ...p.coachRun },
     gameOver: null, selected: new Set(), hintCard: null, alts: [], shownTrick: null, raised: null,
   });
   setCoach('');
@@ -768,6 +780,7 @@ async function undo() {
   let p = S.undo.length > 1 ? S.undo.pop() : S.undo[0];
   while (p.forced) p = S.undo.length > 1 ? S.undo.pop() : S.undo[0]; // the bottom point (passing) is never forced
   S.busy = true;
+  S.undoUsed = true;
   $('dlgHand').close();
   await restorePoint(p);
   S.busy = false;
@@ -778,6 +791,7 @@ async function undo() {
 async function replayHand() {
   if (!canReplay()) return;
   S.busy = true;
+  S.undoUsed = true;
   $('dlgHand').close();
   S.undo.length = 1;
   await restorePoint(S.undo[0]);
@@ -795,17 +809,9 @@ async function humanPlay(card) {
   const slot = 2 + V.tricksDone; // slot 1 is the start of passing, 2 to 14 your plays
   await call('save_state', slot);
   S.undo.push({ ...undoPoint('play', slot), forced: legal.length === 1 });
-  if ($('chkFlag').checked && legal.length > 1) {
-    const pairs = await list('analyze', 0, 700);
-    const n = pairs.length / 2;
-    let best = pairs[0], bestScore = pairs[1], mine = 0;
-    for (let i = 0; i < n; i++) {
-      const c = pairs[2 * i], s = pairs[2 * i + 1];
-      if (s > bestScore) { best = c; bestScore = s; }
-      if (c === card) mine = s;
-    }
-    const delta = (bestScore - mine) / 100;
-    if (best !== card && delta >= 1.5) setCoach(`${cap(label(best))} was stronger here, about ${delta.toFixed(1)} points better on average.`, true);
+  if (legal.length > 1) {
+    const r = tallyCheck(await coachCheck(), card);
+    if ($('chkFlag').checked && r && r.best !== card && r.d >= 1.5) setCoach(`${cap(label(r.best))} was stronger here, about ${r.d.toFixed(1)} points better on average.`, true);
     else setCoach('');
   } else setCoach('');
   S.received.clear();
@@ -822,12 +828,10 @@ async function showHint() {
   if (S.phase === 'pass') {
     S.busy = true;
     setCoach('Thinking…');
-    const o = await list('pass_analyze', 0, 200);
+    const got = await coachCheck();
     S.busy = false;
-    const n = o.length / 2;
-    const alts = [];
-    for (let i = 0; i < n; i++) alts.push({ p: o[2 * i], s: o[2 * i + 1] / 100 });
-    alts.sort((a, b) => b.s - a.s);
+    if (!got || !got.length) { setCoach('The coach could not think this through.'); return; }
+    const alts = got.map(a => ({ p: a.x, s: a.s }));
     S.alts = alts.map(a => ({ cards: unpack(a.p), s: a.s }));
     const best = unpack(alts[0].p);
     S.selected = new Set(best);
@@ -850,6 +854,84 @@ async function showHint() {
   S.hintCard = alts[0].c;
   setCoach(n === 1 ? `${cap(label(alts[0].c))} is your only legal card.` : `Best play: ${longName(alts[0].c)}.`);
   render();
+}
+
+// The coach's view of your current decision, worked out once per position and shared by the
+// flag, the passing hint and statistics. It starts as soon as the decision is yours.
+let check = null;
+const checkKey = () => `${S.dealNo}:${S.phase}:${V.histLen}`;
+function wantsCheck() {
+  return S.phase === 'pass' || (S.phase === 'play' && V.turn === 0 && V.legal.length > 1 && !handOver());
+}
+function coachCheck() {
+  const key = checkKey();
+  if (check && check.key === key) return check.promise;
+  const pass = S.phase === 'pass';
+  const promise = list(pass ? 'pass_analyze' : 'analyze', 0, pass ? 200 : 700).then(o => {
+    const a = [];
+    for (let i = 0; i < o.length; i += 2) a.push({ x: o[i], s: o[i + 1] / 100 });
+    return a.sort((p, q) => q.s - p.s);
+  }).catch(() => null); // a failed check must never block your play
+  check = { key, promise };
+  return promise;
+}
+// Adds one decision to the hand's coach figures; returns the coach's best and how much better it was.
+function tallyCheck(alts, choice) {
+  const mine = alts && alts.find(a => a.x === choice);
+  if (!mine) return null;
+  const best = alts[0], d = best.s - mine.s;
+  S.coachRun.checked++;
+  S.coachRun.lost += Math.max(0, d);
+  if (best.x !== choice && d >= 1.5) S.coachRun.mistakes++;
+  return { best: best.x, d };
+}
+
+// A second engine copy works out the perfect-play figure for statistics, so play never waits for it.
+let pworker = null, pseq = 0, perfectToken = 0;
+const ppending = new Map();
+function peng(fn, args, out) {
+  return new Promise((resolve, reject) => {
+    const id = ++pseq;
+    ppending.set(id, { resolve, reject });
+    pworker.postMessage({ id, fn, args, out });
+  });
+}
+const papi = {
+  call: async (fn, ...a) => (await peng(fn, a)).r,
+  list: async (fn, ...a) => (await peng(fn, a)).list,
+  setOut: async v => { await peng('get_turn', [], v); },
+};
+async function runPerfect(gameId, n, finishId) {
+  if (!pworker) return;
+  const token = ++perfectToken;
+  try {
+    // Queued together, so a new hand started meanwhile cannot slip between these reads.
+    const [dealt, hist, leader] = await Promise.all([
+      Promise.all([0, 1, 2, 3].map(s => list('dealt_list', s))),
+      Promise.all([...Array(V.histLen)].map((_, i) => call('history_card', i))),
+      call('deal_leader'),
+    ]);
+    const rec = {
+      rules: { partnership: team() ? 1 : 0, passRestrict: S.settings.passRestrict ? 1 : 0, queenFirst: S.settings.queenFirst ? 1 : 0, avoid: S.settings.avoid ? 1 : 0 },
+      solo: !team(), dealt, leader, hist,
+    };
+    const lost = await Stats.perfectLeekha(papi, rec, { stale: () => token !== perfectToken });
+    if (token === perfectToken && Stats.setPerfect(ST, gameId, n, finishId, lost)) saveStats();
+  } catch (e) {} // the figure stays missing
+}
+
+// Your result: the highest score loses; in partnership the losing player's team loses.
+function resultForYou(go) {
+  if (!team()) return go.losers.length > 1 ? 'draw' : go.losers[0] === 0 ? 'loss' : 'win';
+  const teams = new Set(go.losers.map(s => s % 2));
+  return teams.size > 1 ? 'draw' : teams.has(0) ? 'loss' : 'win';
+}
+function recordStats() {
+  const hand = { n: S.handNo, undo: S.undoUsed ? 1 : 0, coach: { ...S.coachRun }, pts: S.lastHand[0], team: team() ? S.lastHand[0] + S.lastHand[2] : null };
+  const finishId = Stats.recordHand(ST, S.gameInfo, hand);
+  if (S.gameOver) Stats.finishGame(ST, S.gameId, resultForYou(S.gameOver));
+  saveStats();
+  runPerfect(S.gameId, S.handNo, finishId);
 }
 
 function gameOutcome() {
@@ -883,6 +965,7 @@ function endHand() {
   // Memory for the bots' moods: a Gambler that took the queen is bolder next hand.
   S.memory.forEach((m, s) => { m.tilt = q === s ? 1 : 0; });
   S.gameOver = gameOutcome();
+  recordStats();
   render('');
   $('handTitle').textContent = S.gameOver ? 'Game over' : `Hand ${S.handNo} done`;
   $('handResult').textContent = S.gameOver ? S.gameOver.text : `${NAMES[S.dealer]} took the queen of spades and deals next.`;
@@ -1252,6 +1335,7 @@ function render(status) {
 
   $('log').innerHTML = S.log.map(l => `<div>${l}</div>`).join('');
   $('log').scrollTop = 1e6;
+  if (!S.busy && wantsCheck()) coachCheck();
 }
 
 function openSettings() {
@@ -1425,7 +1509,13 @@ async function boot() {
     $('fatal').innerHTML = `<p class="fatal">The game engine couldn’t start (${String(e && e.message || e)}). Check your connection and reload the page.</p>`;
     return;
   }
+  try {
+    pworker = new Worker('engine-worker.js');
+    pworker.onmessage = e => { const { id, error, r, list } = e.data, p = ppending.get(id); ppending.delete(id); if (p) (error ? p.reject(new Error(error)) : p.resolve({ r, list })); };
+    await peng('init', [1]);
+  } catch (e) { pworker = null; }
   loadSettings();
+  loadStats();
   wire();
   newGame();
 }
