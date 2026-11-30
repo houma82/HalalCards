@@ -254,7 +254,7 @@ class Room {
         connected: !!q && this.connOf.has(q.id), host: !!q && q.id === this.st.host };
     });
     this.send(cid, { t: 'lobby', game: this.st.game, seats, rules: this.st.rules, bots: T.seats(this.st.bots, e), timer: this.st.timer,
-      host: this.st.host === p.id, phase: this.st.phase, waiting: p.waiting, seated: p.seat >= 0,
+      host: this.st.host === p.id, phase: this.st.phase, waiting: p.waiting, seated: p.seat >= 0, hand: this.st.handNo,
       scores: this.st.scores && this.mod.turnScores(this.st.scores, e) });
   }
   sendView(cid, p) { this.send(cid, { t: 'view', V: this.game.view(this.eye(p), p.waiting) }); }
@@ -264,7 +264,8 @@ class Room {
     this.send(cid, { t: 'handOver', record: this.mod.turnRecord(l.record, e), scores: this.mod.turnScores(this.st.scores, e),
       over: this.mod.turnOver(l.over, e) });
   }
-  sendState(cid, p) { // what a newly connected person needs besides the lobby
+  sendState(cid, p) { // the lobby first, so names, rules and the timer are known before the view is drawn
+    this.sendLobby(cid, p);
     if (this.st.phase === 'lobby') return;
     this.sendView(cid, p);
     if (this.st.last) this.sendHandOver(cid, p);

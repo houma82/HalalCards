@@ -300,7 +300,8 @@ button, .card { touch-action: manipulation; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } } /* i18n-ok */
 /* Online play */
 .online .solo-only, .online #coachPanel, .online #btnUndo, .online #btnReplay, .online #btnHandUndo, .online #btnHandReplay, .online #btnHintM, .online .coach-msg { display: none !important; }
-.mp-timer { font-weight: 600; }
+.mp-timer { grid-area: tr; align-self: start; justify-self: end; z-index: 3; font-weight: 600; font-size: 14px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 2px 8px; white-space: nowrap; }
+.mp-timer[hidden] { display: none; }
 .mp-timer.low { color: var(--glow); }
 .mp-dlg { max-width: min(440px, 92vw); }
 .mp-dlg .hint { color: var(--muted); font-size: 12.5px; }
@@ -361,11 +362,11 @@ button, .card { touch-action: manipulation; }
         <div class="seat right" id="seat1"></div>
         <div class="seat bottom" id="seat0"></div>
         <div class="tally" id="tally" hidden aria-label="Tricks taken" data-t-aria="tb.tricksTaken"></div>
+        <div class="mp-timer" id="mpTimer" hidden></div>
         <div class="center" id="center">
           <div class="slot bottom" id="slot0"></div><div class="slot right" id="slot1"></div>
           <div class="slot top" id="slot2"></div><div class="slot left" id="slot3"></div>
           <div class="status" id="status"></div>
-          <div class="mp-timer" id="mpTimer" hidden></div>
           <div class="recv-panel bid-panel" id="bidPanel" hidden>
             <div class="recv-title" id="bidTitle"></div>
             <div class="bid-others" id="bidOthers"></div>
@@ -618,7 +619,7 @@ const S = {
 // ---------- Online play ----------
 // M.on: this page plays a room on the server. V then comes from the server's view (already turned so you
 // are seat 0), moves are sent instead of played, and the engine only replays finished hands for the review.
-const M = { on: false, code: null, conn: null, lobby: null, host: false, events: [], queue: Promise.resolve(), record: null, recordKey: '', tricks: null, turnKey: '' };
+const M = { on: false, code: null, conn: null, lobby: null, host: false, events: [], queue: Promise.resolve(), record: null, recordKey: '', tricks: null, turnKey: '', behind: 0 };
 const STYLE_KEYS = Object.keys(STYLES); // in engine id order, 0 to 4
 // The rules the host can set, with the settings dialog's labels; the first option is the server's default.
 const TB_RULES = [
@@ -929,13 +930,20 @@ async function startOnline(code) {
   $('btnNew').dataset.t = 'mp.room';
   $('btnNew').textContent = t('mp.room');
   $('btnNew').onclick = () => MPUI.show();
-  const nm = await MPUI.askName(MP.loadName(localStorage));
+  // Ask for the name only on a first visit to this room: not after creating it here, nor when this device holds a seat.
+  const saved = MP.loadName(localStorage);
+  let made = false;
+  try { made = sessionStorage.getItem('mp-made') === code; sessionStorage.removeItem('mp-made'); } catch (e) {} // i18n-ok
+  const nm = saved && (made || MP.loadToken(localStorage, code)) ? saved : await MPUI.askName(saved);
   if (!nm) return backSolo();
   MP.saveName(localStorage, nm);
   M.conn = new MP.Connection({
     code, game: GAME, name: nm, ...serverOpts(), WebSocket, storage: localStorage,
     timers: { set: (ms, fn) => setTimeout(fn, ms), clear: id => clearTimeout(id), now: () => Date.now() },
-    onMessage: m => { M.queue = M.queue.then(() => onlineMessage(m)).catch(e => console.error('online', e)); },
+    onMessage: m => {
+      if (m.t === 'view') M.behind++;
+      M.queue = M.queue.then(() => onlineMessage(m)).catch(e => console.error('online', e)).finally(() => { if (m.t === 'view') M.behind--; });
+    },
     onState: (st, k) => {
       if (st === 'reconnecting') setMsg(E('mp.reconnecting'));
       if (st === 'open') setMsg('');
@@ -956,6 +964,7 @@ async function createOnline() {
   setMsg(E('mp.creating'));
   const r = await MP.createRoom(GAME, serverOpts());
   if (r.err) { setMsg(E(r.err), true); return; }
+  try { sessionStorage.setItem('mp-made', r.code); } catch (e) {} // i18n-ok
   location.replace('tarneeb.html?room=' + r.code); // i18n-ok
 }
 
@@ -977,6 +986,7 @@ function onlineLobby(m) {
   I18n.setNames(m.seats.map((s, i) => (i === 0 && m.seated ? null : s.name)));
   S.rules = { ...S.rules, ...m.rules, styles: m.seats.map((s, i) => (i && s.name === null && s.bot ? STYLE_KEYS[s.bot.style] : 'steady')) };
   S.totals = m.scores ? m.scores.slice() : [0, 0];
+  S.handNo = m.hand;
   if (!m.scores) S.lastDelta = [0, 0];
   if (m.phase === 'lobby') S.phase = 'lobby';
   MPUI.lobby(m);
@@ -997,6 +1007,8 @@ function onlineTimer() {
   MPUI.timer(key && M.lobby ? M.lobby.timer : 0);
 }
 
+// An animation in a tab the browser stops drawing may never finish; the next server message must not wait on it.
+const capped = p => Promise.race([p, sleep(2500)]);
 async function onlineView(nv) {
   const old = V, events = M.events;
   M.events = [];
@@ -1004,7 +1016,6 @@ async function onlineView(nv) {
   if (fresh && (!old || old.phase !== 0 || old.bids.some(b => b !== 0))) { // a new deal
     S.log = []; S.shownTrick = null; S.raised = null; S.bidSuit = null; S.gameOver = null; M.record = null; M.tricks = null;
     if ($('dlgHand').open) $('dlgHand').close();
-    S.handNo++;
   }
   const plays = events.filter(e => e.move.play !== undefined), play = plays[plays.length - 1];
   const from = play ? sourceRect(play.seat, play.move.play) : null;
@@ -1018,19 +1029,23 @@ async function onlineView(nv) {
   S.busy = false;
   onlinePhase();
   if (old && old.phase < 2 && V.phase >= 2) S.log.push(E('tb.wonBid', { b: V.contract.bid, color: V.contract.trump }, { s: V.contract.bidder }));
-  if (play && old && V.tricksDone > old.tricksDone) {
+  // A view with another one queued behind it is drawn without animation, so a page that fell behind (a hidden tab,
+  // a phone back from another app) catches up at once.
+  const animate = M.behind <= 1 && !document.hidden;
+  const ended = old && V.phase >= 2 && V.tricksDone > old.tricksDone;
+  if (ended) S.log.push({ parts: [E('c.led', { n: V.tricksDone, card: V.lastTrick[0] }, { s: V.lastLeader }), E('c.took', {}, { s: trickWinner(V.lastTrick, V.lastLeader, V.contract.trump) })] });
+  if (play && ended && animate) {
     const cards = V.lastTrick.slice(), leader = V.lastLeader, r = trickWinner(cards, leader, V.contract.trump);
     S.shownTrick = { cards, leader, winner: r };
-    S.log.push({ parts: [E('c.led', { n: V.tricksDone, card: cards[0] }, { s: leader }), E('c.took', {}, { s: r })] });
     render(E('c.takes', {}, { s: r }));
-    await flyIn(play.seat, from);
+    await capped(flyIn(play.seat, from));
     await sleep(1000 * pace());
-    await sweepTo(r);
+    await capped(sweepTo(r));
     S.shownTrick = null;
     render(myTurnOnline() ? E('c.yourTurn') : '');
   } else {
     render(myTurnOnline() ? E(V.phase === 0 ? 'tb.yourBid' : V.phase === 1 ? 'tb.chooseTrumps' : 'c.yourTurn') : '');
-    if (play) await flyIn(play.seat, from);
+    if (play && animate) await capped(flyIn(play.seat, from));
   }
   onlineTimer();
   maybeAutoPlay();
@@ -1226,7 +1241,7 @@ let lineToken = 0;
 function renderHandTable() {
   const b = S.bestLine, tt = M.on && M.tricks ? M.tricks : V.teamTricks; // online, the next deal may have begun
   $('handTable').innerHTML = `<tr><td></td><td>${t('tb.tricksCol')}</td><td title="${t('tb.bestTitle')}">${t('c.bestPlay')}</td><td>${t('c.handCol')}</td><td>${t('c.total')}</td></tr>` +
-    [0, 1].map(x => `<tr><td>${t(x === 0 ? 'tb.usFull' : 'tb.themFull')}</td><td>${tt[x]}</td>` +
+    [0, 1].map(x => `<tr><td>${t(x === 0 ? 'tb.usFull' : 'tb.themFull', { a: name(x), b: name(x + 2) })}</td><td>${tt[x]}</td>` +
       `<td class="best">${b ? (b.approx ? '≈' : '') + b.tricks[x] : '…'}</td>` +
       `<td>${S.lastDelta[x] > 0 ? '+' : ''}${S.lastDelta[x]}</td><td>${S.totals[x]}</td></tr>`).join('');
   $('handNote').textContent = [b ? '' : t('c.workingOut'), t('tb.bestNote'), b && b.approx ? t('c.approxNote') : ''].filter(Boolean).join(' ');
@@ -1721,7 +1736,7 @@ function render(status) {
   else ch = `<div class="contract-line">${t('tb.biddingNow')}</div>`;
   $('contract').innerHTML = ch;
   $('scores').innerHTML = `<tr><td style="color:var(--muted)">${t('c.gameToN', { n: S.rules.target })}</td><td style="color:var(--muted)">${t('c.last')}</td><td style="color:var(--muted)">${t('c.total')}</td></tr>` +
-    [0, 1].map(x => `<tr><td>${t(x === 0 ? 'tb.usFull' : 'tb.themFull')}</td><td>${S.lastDelta[x] ? (S.lastDelta[x] > 0 ? '+' : '') + S.lastDelta[x] : ''}</td><td>${S.totals[x]}</td></tr>`).join('');
+    [0, 1].map(x => `<tr><td>${t(x === 0 ? 'tb.usFull' : 'tb.themFull', { a: name(x), b: name(x + 2) })}</td><td>${S.lastDelta[x] ? (S.lastDelta[x] > 0 ? '+' : '') + S.lastDelta[x] : ''}</td><td>${S.totals[x]}</td></tr>`).join('');
   $('log').innerHTML = S.log.map(l => `<div>${logLine(l)}</div>`).join('');
   $('log').scrollTop = 1e6;
   if (!S.busy && wantsCheck()) coachCheck();

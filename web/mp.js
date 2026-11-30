@@ -75,7 +75,7 @@
       case 'pong': return shape(m, ['t']) ? m : null;
       case 'welcome': return shape(m, ['t', 'you', 'token', 'host']) && isInt(m.you, 1, 1e9) && typeof m.token === 'string' && TOKEN_RE.test(m.token) && bool(m.host) ? m : null;
       case 'lobby': {
-        if (!shape(m, ['t', 'game', 'seats', 'rules', 'bots', 'timer', 'host', 'phase', 'waiting', 'scores', 'seated']) || m.game !== game) return null;
+        if (!shape(m, ['t', 'game', 'seats', 'rules', 'bots', 'timer', 'host', 'phase', 'waiting', 'scores', 'seated', 'hand']) || m.game !== game) return null;
         if (!Array.isArray(m.seats) || m.seats.length !== 4 || !Array.isArray(m.bots) || m.bots.length !== 4 || !m.bots.every(bot)) return null;
         const seats = [];
         for (const s of m.seats) {
@@ -85,7 +85,7 @@
           seats.push({ ...s, name });
         }
         if (!plain(m.rules) || Object.keys(m.rules).length > 12 || !Object.values(m.rules).every(v => bool(v) || isInt(v, -1000, 1000))) return null;
-        if (!TIMERS.includes(m.timer) || !bool(m.host) || !PHASES.includes(m.phase) || !bool(m.waiting) || !bool(m.seated)) return null;
+        if (!TIMERS.includes(m.timer) || !bool(m.host) || !PHASES.includes(m.phase) || !bool(m.waiting) || !bool(m.seated) || !isInt(m.hand, 0, 1e6)) return null;
         if (!(m.scores === null || (G && G.scores(m.scores)))) return null;
         return { ...m, seats };
       }

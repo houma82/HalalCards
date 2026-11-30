@@ -195,6 +195,10 @@ test('one device per seat, and the seat comes back with its token', async () => 
   assert.strictEqual(a.last('notice').k, 'mp.otherDevice');
   assert.strictEqual(a2.last('welcome').host, true);
   assert.strictEqual(a2.last('view').V.hand.length, 13);
+  // The lobby (names, rules, timer) comes before the view, so the page never draws a view without them.
+  const kinds = a2.msgs.map(m => m.t);
+  assert.ok(kinds.indexOf('lobby') >= 0 && kinds.indexOf('lobby') < kinds.indexOf('view'), kinds.join(' '));
+  assert.strictEqual(a2.last('lobby').hand, 1); // the hand number, so a page that rejoins numbers its hands right
   assert.strictEqual(env.room.st.people.length, 2);
   const before = JSON.stringify(env.room.st), n = a.msgs.length;
   await a.send({ t: 'move', m: { play: a.last('view').V.hand[0] } }); // the old device is ignored
