@@ -57,6 +57,11 @@ jobs:
           node tests/400_styles.js
           node tests/stats.js
           node tests/i18n.js
+          node tests/mp_protocol.js
+          node tests/mp_contract.js
+          node tests/mp_room.js
+          node tests/mp_privacy.js
+          node tests/mp_fuzz.js
           node tests/stats_engine.js
           node tests/tournament_stats.js
           node tests/tournament_runs.js
