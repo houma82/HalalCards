@@ -19,6 +19,11 @@
   UI.icon = name => (Object.hasOwn(PATHS, name)
     ? `<svg class="icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PATHS[name]}</svg>`
     : '');
+  // The same icon as a node, for code that never builds HTML from strings (mp-page.js).
+  UI.iconNode = name => {
+    const doc = root.document, svg = UI.icon(name).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ');
+    return svg ? doc.importNode(new root.DOMParser().parseFromString(svg, 'image/svg+xml').documentElement, true) : doc.createTextNode('');
+  };
 
   UI.chip = (c, label) => `<span class="cc s${Math.floor(c / 13)}" role="img" aria-label="${esc(label)}" dir="ltr">${RANKS[c % 13]}</span>`;
   UI.dot = (s, label) => `<span class="dot s${s}" role="img" aria-label="${esc(label)}"></span>`;

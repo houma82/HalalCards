@@ -15,12 +15,13 @@ class FakeConn { constructor(o) { this.o = o; this.started = false; conn = this;
 global.MP = { ...require('../web/mp.js'), Connection: FakeConn };
 const asked = [];
 global.MPUI = { askName: async n => { asked.push(n); return 'Ali'; }, init() {}, asks() {}, timer() {}, ended() {}, show() {}, lobby() {} };
+global.UI = { iconNode: n => ({ icon: n }) };
 const P = require('../web/mp-page.js');
 
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const button = () => ({ dataset: {}, textContent: '', innerHTML: '', title: '', onclick: null, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } });
+const button = () => ({ dataset: {}, textContent: '', title: '', kids: null, replaceChildren(...n) { this.kids = n; }, onclick: null, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } });
 function opts(M, log) {
   return {
     M, code: 'BCDFG', game: 'leekha', file: 'leekha.html', rules: [], roomButton: button(), setMsg: e => log.push(['msg', e]),
@@ -39,6 +40,7 @@ test('right after creating a room the name is not asked; the room button opens t
   assert.strictEqual(sessionStorage.getItem('mp-made'), null, 'the flag is used once');
   assert.strictEqual(o.roomButton.dataset.tTitle, 'mp.room', 'the room button keeps its label across language changes');
   assert.strictEqual(o.roomButton.attrs['aria-label'], I18n.t('mp.room'));
+  assert.deepStrictEqual(o.roomButton.kids, [{ icon: 'room' }], 'the room button shows the room icon');
   assert.strictEqual(conn.o.game, 'leekha');
 });
 

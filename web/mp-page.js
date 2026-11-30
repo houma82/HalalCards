@@ -45,7 +45,7 @@
     M.on = true;
     M.code = code;
     root.document.body.classList.add('online');
-    o.roomButton.innerHTML = root.UI ? root.UI.icon('room') : '';
+    if (root.UI) o.roomButton.replaceChildren(root.UI.iconNode('room'));
     o.roomButton.dataset.tTitle = 'mp.room'; o.roomButton.dataset.tAria = 'mp.room';
     o.roomButton.title = root.I18n.t('mp.room'); o.roomButton.setAttribute('aria-label', root.I18n.t('mp.room'));
     o.roomButton.onclick = () => MPUI.show();
