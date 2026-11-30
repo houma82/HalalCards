@@ -1,0 +1,117 @@
+'use strict';
+// web/mp-page.js with fake browser globals: the message queue, repeated hand records, notices and the name ask.
+const assert = require('assert');
+const replaced = [];
+const store = () => { const m = new Map(); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }; };
+global.localStorage = store();
+global.sessionStorage = store();
+global.document = { hidden: false, body: { classList: { add() {} } }, addEventListener() {} };
+global.location = { hostname: 'localhost', search: '', origin: 'http://localhost:8000', pathname: '/leekha.html', replace: u => replaced.push(u) };
+global.WebSocket = function () {};
+global.I18n = require('../web/i18n.js');
+I18n.add(require('../web/text-common.js'));
+let conn = null;
+class FakeConn { constructor(o) { this.o = o; this.started = false; conn = this; } start() { this.started = true; } wake() {} send() { return true; } }
+global.MP = { ...require('../web/mp.js'), Connection: FakeConn };
+const asked = [];
+global.MPUI = { askName: async n => { asked.push(n); return 'Ali'; }, init() {}, asks() {}, timer() {}, ended() {}, show() {}, lobby() {} };
+const P = require('../web/mp-page.js');
+
+const tests = [];
+const test = (name, fn) => tests.push([name, fn]);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const button = () => ({ dataset: {}, textContent: '', onclick: null });
+function opts(M, log) {
+  return {
+    M, code: 'BCDFG', game: 'leekha', file: 'leekha.html', rules: [], roomButton: button(), setMsg: e => log.push(['msg', e]),
+    lobby: m => log.push(['lobby', m.hand]), error: m => log.push(['error', m.k]), handOver: m => log.push(['handOver', m.record.n]),
+    view: async V => { log.push(['view start', V.n, M.behind]); await sleep(5); log.push(['view end', V.n]); },
+  };
+}
+
+test('right after creating a room the name is not asked; the room button opens the room', async () => {
+  localStorage.setItem('mp-name', 'Ali');
+  sessionStorage.setItem('mp-made', 'BCDFG');
+  const M = P.state(), o = opts(M, []);
+  assert.strictEqual(await P.start(o), true);
+  assert.deepStrictEqual(asked, []);
+  assert.ok(M.on && M.code === 'BCDFG' && conn.started);
+  assert.strictEqual(sessionStorage.getItem('mp-made'), null, 'the flag is used once');
+  assert.strictEqual(o.roomButton.dataset.t, 'mp.room');
+  assert.strictEqual(conn.o.game, 'leekha');
+});
+
+test('messages are handled one at a time and in order, queued views are counted, a repeated record is dropped', async () => {
+  const M = P.state(), log = [];
+  await P.start(opts(M, log));
+  const send = m => conn.o.onMessage(m);
+  send({ t: 'view', V: { n: 1 } });
+  send({ t: 'event', seat: 1, move: { play: 3 } });
+  send({ t: 'view', V: { n: 2 } });
+  send({ t: 'handOver', record: { n: 7 }, scores: [], over: null });
+  send({ t: 'handOver', record: { n: 7 }, scores: [], over: null });
+  await M.queue;
+  assert.deepStrictEqual(log, [['view start', 1, 2], ['view end', 1], ['view start', 2, 1], ['view end', 2], ['handOver', 7]]);
+  assert.deepStrictEqual(M.events, [{ t: 'event', seat: 1, move: { play: 3 } }], 'events wait for the view that includes them');
+  assert.strictEqual(M.behind, 0);
+});
+
+test('notices isolate names, a page can take a notice itself, and errors reach the page', async () => {
+  const M = P.state(), log = [];
+  await P.start({ ...opts(M, log), notice: m => m.k === 'mp.thrown' });
+  conn.o.onMessage({ t: 'notice', k: 'mp.back', p: { name: 'Badr' } });
+  conn.o.onMessage({ t: 'notice', k: 'mp.thrown', p: {} });
+  conn.o.onMessage({ t: 'error', k: 'mp.illegal', p: {} });
+  await M.queue;
+  assert.deepStrictEqual(log, [['msg', { k: 'mp.back', p: { name: '⁨Badr⁩' } }], ['error', 'mp.illegal']]);
+  conn.o.onState('reconnecting');
+  assert.deepStrictEqual(log[log.length - 1], ['msg', { k: 'mp.reconnecting' }]);
+});
+
+test('the lobby sets the seat names and the host before the page sees it', async () => {
+  const M = P.state(), log = [];
+  await P.start(opts(M, log));
+  const seats = ['Ali', 'Badr', null, null].map((name, i) => ({ name, bot: null, connected: true, host: i === 0 }));
+  conn.o.onMessage({ t: 'lobby', seats, seated: true, host: true, hand: 2 });
+  await M.queue;
+  assert.strictEqual(I18n.seatName(1), '⁨Badr⁩');
+  assert.strictEqual(I18n.seatName(0), I18n.t('c.seat0'));
+  assert.ok(M.host && M.lobby.hand === 2);
+  assert.deepStrictEqual(log, [['lobby', 2]]);
+  I18n.setNames(null);
+});
+
+test('a stuck animation holds the queue for capMs at most', async () => {
+  P.capMs = 20;
+  const t0 = Date.now();
+  await P.capped(new Promise(() => {}));
+  assert.ok(Date.now() - t0 < 1000);
+  assert.strictEqual(await P.capped(Promise.resolve(5)), 5);
+  P.capMs = 2500;
+});
+
+test('creating a room asks the name and opens the page for the room', async () => {
+  MP.createRoom = async game => ({ code: game === 'leekha' ? 'KTBRM' : 'XXXXX' });
+  const log = [];
+  await P.create({ game: 'leekha', file: 'leekha.html', setMsg: e => log.push(e) });
+  assert.strictEqual(sessionStorage.getItem('mp-made'), 'KTBRM');
+  assert.strictEqual(replaced[replaced.length - 1], 'leekha.html?room=KTBRM');
+  assert.deepStrictEqual(log, [{ k: 'mp.creating' }]);
+  MP.createRoom = async () => ({ err: 'mp.tooFast' });
+  await P.create({ game: 'leekha', file: 'leekha.html', setMsg: e => log.push(e) });
+  assert.deepStrictEqual(log[log.length - 1], { k: 'mp.tooFast' });
+});
+
+test('cancelling the name goes back to solo play', async () => {
+  MPUI.askName = async () => null;
+  localStorage.setItem('mp-name', '');
+  const M = P.state();
+  assert.strictEqual(await P.start(opts(M, [])), false);
+  assert.strictEqual(replaced[replaced.length - 1], 'leekha.html');
+  assert.strictEqual(M.conn, null);
+});
+
+(async () => {
+  for (const [name, fn] of tests) { await fn(); console.log('ok:', name); }
+  console.log('mp_page: all passed');
+})().catch(e => { console.error(e); process.exit(1); });

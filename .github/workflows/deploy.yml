@@ -72,6 +72,7 @@ jobs:
           node tests/mp_worker.js
           node tests/mp_client.js
           node tests/mp_names.js
+          node tests/mp_page.js
           node tests/stats_engine.js
           node tests/tournament_stats.js
           node tests/tournament_runs.js

@@ -540,6 +540,7 @@ body:not(.online) .online-only { display: none !important; }
 <script src="stats.js"></script>
 <script src="mp.js"></script>
 <script src="mp-ui.js"></script>
+<script src="mp-page.js"></script>
 <script>
 I18n.init();
 const t = I18n.t, tn = I18n.tn, tSeat = I18n.tSeat;
@@ -621,7 +622,7 @@ const S = {
 // ---------- Online play ----------
 // M.on: this page plays a room on the server. V then comes from the server's view (already turned so you
 // are seat 0), moves are sent instead of played, and the engine only replays finished hands for the review.
-const M = { on: false, code: null, conn: null, lobby: null, host: false, events: [], queue: Promise.resolve(), record: null, recordKey: '', tricks: null, turnKey: '', behind: 0 };
+const M = MPPage.state({ tricks: null });
 const STYLE_KEYS = Object.keys(STYLES); // in engine id order, 0 to 4
 // The rules the host can set, with the settings dialog's labels; the first option is the server's default.
 const TB_RULES = [
@@ -920,72 +921,20 @@ function fillHandDialog() {
 }
 
 // ---------- Online play ----------
-const backSolo = () => location.replace('tarneeb.html');
-const serverOpts = () => ({ fetch: (...a) => fetch(...a), server: MP.serverFor(location.hostname) });
 async function startOnline(code) {
-  M.on = true;
-  M.code = code;
   V = null; // the engine's own table means nothing online
-  document.body.classList.add('online');
   S.rules = { difficulty: 'normal', scoring: 0, kaboot: true, suitLimit: true, target: 41, shuffle: 0, styles: NO_STYLES.slice() };
   S.phase = 'lobby';
-  $('btnNew').dataset.t = 'mp.room';
-  $('btnNew').textContent = t('mp.room');
-  $('btnNew').onclick = () => MPUI.show();
-  // Ask for the name only on a first visit to this room: not after creating it here, nor when this device holds a seat.
-  const saved = MP.loadName(localStorage);
-  let made = false;
-  try { made = sessionStorage.getItem('mp-made') === code; sessionStorage.removeItem('mp-made'); } catch (e) {} // i18n-ok
-  const nm = saved && (made || MP.loadToken(localStorage, code)) ? saved : await MPUI.askName(saved);
-  if (!nm) return backSolo();
-  MP.saveName(localStorage, nm);
-  M.conn = new MP.Connection({
-    code, game: GAME, name: nm, ...serverOpts(), WebSocket, storage: localStorage,
-    timers: { set: (ms, fn) => setTimeout(fn, ms), clear: id => clearTimeout(id), now: () => Date.now() },
-    onMessage: m => {
-      if (m.t === 'view') M.behind++;
-      M.queue = M.queue.then(() => onlineMessage(m)).catch(e => console.error('online', e)).finally(() => { if (m.t === 'view') M.behind--; });
-    },
-    onState: (st, k) => {
-      if (st === 'reconnecting') setMsg(E('mp.reconnecting'));
-      if (st === 'open') setMsg('');
-      if (st === 'stopped' && k !== null) { MPUI.timer(0); MPUI.ended(k, backSolo); }
-    },
-  });
-  MPUI.init({ conn: M.conn, code, game: GAME, rules: TB_RULES, link: location.origin + location.pathname + '?room=' + code });
-  MPUI.onLeave = backSolo;
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) M.conn.wake(); });
-  M.conn.start();
+  await MPPage.start({ M, code, game: GAME, file: 'tarneeb.html', rules: TB_RULES, roomButton: $('btnNew'), setMsg, // i18n-ok
+    lobby: onlineLobby, view: onlineView, handOver: onlineHandOver, error: onlineError });
 }
-
-async function createOnline() {
+function createOnline() {
   $('dlgSettings').close('cancel');
-  const nm = await MPUI.askName(MP.loadName(localStorage));
-  if (!nm) return;
-  MP.saveName(localStorage, nm);
-  setMsg(E('mp.creating'));
-  const r = await MP.createRoom(GAME, serverOpts());
-  if (r.err) { setMsg(E(r.err), true); return; }
-  try { sessionStorage.setItem('mp-made', r.code); } catch (e) {} // i18n-ok
-  location.replace('tarneeb.html?room=' + r.code); // i18n-ok
+  return MPPage.create({ game: GAME, file: 'tarneeb.html', setMsg }); // i18n-ok
 }
-
-// Server messages are handled one at a time, so animations finish before the next view is drawn.
-async function onlineMessage(m) {
-  if (m.t === 'lobby') return onlineLobby(m);
-  if (m.t === 'event') { M.events.push(m); return; }
-  if (m.t === 'view') return onlineView(m.V);
-  if (m.t === 'handOver') return onlineHandOver(m);
-  if (m.t === 'asks') return MPUI.asks(m.list);
-  if (m.t === 'notice') { setMsg(E(m.k, m.p.name !== undefined ? { name: I18n.isolate(m.p.name) } : {})); return; }
-  if (m.t === 'error') { S.busy = false; setMsg(E(m.k), true); if (V) render(); }
-}
+function onlineError(m) { S.busy = false; setMsg(E(m.k), true); if (V) render(); }
 
 function onlineLobby(m) {
-  M.lobby = m;
-  M.host = m.host;
-  // Seat 0 is you only when you hold a seat; until then it is the seat you would take.
-  I18n.setNames(m.seats.map((s, i) => (i === 0 && m.seated ? null : s.name)));
   S.rules = { ...S.rules, ...m.rules, styles: m.seats.map((s, i) => (i && s.name === null && s.bot ? STYLE_KEYS[s.bot.style] : 'steady')) };
   S.totals = m.scores ? m.scores.slice() : [0, 0];
   S.handNo = m.hand;
@@ -1010,8 +959,6 @@ function onlineTimer() {
   MPUI.timer(key && M.lobby ? M.lobby.timer : 0);
 }
 
-// An animation in a tab the browser stops drawing may never finish; the next server message must not wait on it.
-const capped = p => Promise.race([p, sleep(2500)]);
 async function onlineView(nv) {
   const old = V, events = M.events;
   M.events = [];
@@ -1041,14 +988,14 @@ async function onlineView(nv) {
     const cards = V.lastTrick.slice(), leader = V.lastLeader, r = trickWinner(cards, leader, V.contract.trump);
     S.shownTrick = { cards, leader, winner: r };
     render(E('c.takes', {}, { s: r }));
-    await capped(flyIn(play.seat, from));
+    await MPPage.capped(flyIn(play.seat, from));
     await sleep(1000 * pace());
-    await capped(sweepTo(r));
+    await MPPage.capped(sweepTo(r));
     S.shownTrick = null;
     render(myTurnOnline() ? E('c.yourTurn') : '');
   } else {
     render(myTurnOnline() ? E(V.phase === 0 ? 'tb.yourBid' : V.phase === 1 ? 'tb.chooseTrumps' : 'c.yourTurn') : '');
-    if (play && animate) await capped(flyIn(play.seat, from));
+    if (play && animate) await MPPage.capped(flyIn(play.seat, from));
   }
   onlineTimer();
   maybeAutoPlay();
@@ -1068,9 +1015,6 @@ async function loadRecord(rec) {
 }
 
 async function onlineHandOver(m) {
-  const key = JSON.stringify(m.record);
-  if (key === M.recordKey) return; // sent again after a reconnect
-  M.recordKey = key;
   M.record = m.record;
   M.tricks = V ? V.teamTricks.slice() : [0, 0];
   M.turnKey = '';
