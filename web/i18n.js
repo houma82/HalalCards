@@ -51,9 +51,20 @@
     const cat = new Intl.PluralRules(lang === 'ar' ? 'ar' : 'en').select(n);
     return fill(s[cat] !== undefined ? s[cat] : s.other, p);
   };
+  // Online play: other players' names by seat as the page shows them (seat 0 is always you). Markup characters
+  // are dropped again here, whoever calls it. A named seat uses the base form, since the player's gender is unknown.
+  let names = [null, null, null, null];
+  const clean = v => (typeof v === 'string' ? v.replace(/[<>&"'`]/g, '').trim() : '');
+  I.setNames = function (list) {
+    names = [0, 1, 2, 3].map(s => (s > 0 && Array.isArray(list) && clean(list[s]) ? clean(list[s]) : null));
+  };
+  // A player's name inside a sentence, isolated so a name in the other script does not reorder it.
+  I.isolate = s => '\u2068' + s + '\u2069';
+  I.seatName = s => (names[s] ? I.isolate(names[s]) : I.t('c.seat' + s));
   I.tSeat = function (key, seat, params) {
-    const k = tables[key + '.' + FORMS[seat]] ? key + '.' + FORMS[seat] : key;
-    const p = { who: I.t('c.seat' + seat), ...params };
+    const form = names[seat] ? 'm' : FORMS[seat];
+    const k = tables[key + '.' + form] ? key + '.' + form : key;
+    const p = { who: I.seatName(seat), ...params };
     return params && 'n' in params ? I.tn(k, params.n, p) : I.t(k, p);
   };
   I.applyStatic = function (rootEl) {
@@ -77,7 +88,7 @@
     applyDocument();
     if (typeof I.onChange === 'function') I.onChange();
   };
-  I._reset = () => { tables = {}; lang = 'en'; I.onChange = null; };
+  I._reset = () => { tables = {}; lang = 'en'; I.onChange = null; names = [null, null, null, null]; };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = I;
   else root.I18n = I;
