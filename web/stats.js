@@ -1,6 +1,6 @@
 // Statistics for Leekha, Tarneeb and 400: game and hand records kept on the device, the figures the
 // Statistics dialog shows, and the perfect-play figure worked out in a second engine copy.
-// Used by leekha.html, tarneeb.html and 400.html (as the global Stats) and by the Node tests.
+// Used by leekha.html, tarneeb.html and four-hundred.html (as the global Stats) and by the Node tests.
 (function (root) {
   const DIFFS = ['easy', 'normal', 'hard'];
   const KEEP = 21; // the current game plus the 20 before it keep their hand records
