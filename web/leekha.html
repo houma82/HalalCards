@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Leekha</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><!-- i18n-ok -->
+<title data-t="pk.leekha">Leekha</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -63,8 +63,8 @@ button { font: inherit; color: inherit; }
 
 .app { max-width: 1180px; margin: 0 auto; padding: 14px 16px 28px; }
 header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
-h1 { font-family: "Reem Kufi", "Rubik", sans-serif; font-weight: 700; font-size: 30px; margin: 0 auto 0 0; letter-spacing: 0.01em; }
-h1 small { font-size: 14px; font-weight: 500; color: var(--muted); margin-left: 8px; font-family: "Rubik", sans-serif; }
+h1 { font-family: "Reem Kufi", "Rubik", sans-serif; font-weight: 700; font-size: 30px; margin: 0; margin-inline-end: auto; letter-spacing: 0.01em; }
+h1 small { font-size: 14px; font-weight: 500; color: var(--muted); margin-inline-start: 8px; font-family: "Rubik", sans-serif; }
 .btn { border: 1px solid var(--line); background: var(--panel); padding: 8px 14px; border-radius: 8px; cursor: pointer; }
 .btn:hover { border-color: var(--muted); }
 .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
@@ -165,7 +165,7 @@ aside { display: grid; gap: 14px; }
 .alts .lbl.red { color: var(--card-red); }
 .scores { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .scores td { padding: 3px 0; }
-.scores td:last-child, .scores td:nth-child(2) { text-align: right; font-variant-numeric: tabular-nums; }
+.scores td:last-child, .scores td:nth-child(2) { text-align: end; font-variant-numeric: tabular-nums; unicode-bidi: plaintext; }
 .scores tr.lose td { color: var(--warn); font-weight: 600; }
 .grid { display: grid; grid-template-columns: 18px repeat(13, 1fr); gap: 2px; font-size: 11px; text-align: center; }
 .grid .h { font-weight: 600; }
@@ -189,18 +189,18 @@ select { font: inherit; padding: 4px 6px; border-radius: 6px; border: 1px solid 
 .dlg-actions.wrap { flex-wrap: wrap; }
 .stats { width: 100%; border-collapse: collapse; font-size: 14px; }
 .stats td { padding: 5px 4px; border-bottom: 1px solid var(--line); }
-.stats td + td { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.stats td + td { text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .stats tr:first-child td { color: var(--muted); font-size: 12.5px; }
 .stats-diff { gap: 6px; margin-bottom: 8px; }
 .stats-diff .btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-#handTable td:not(:first-child) { text-align: right; padding-left: 16px; white-space: nowrap; }
+#handTable td:not(:first-child) { text-align: end; padding-inline-start: 16px; white-space: nowrap; unicode-bidi: plaintext; }
 .scores td.best { color: var(--muted); }
 .hand-note { font-size: 12.5px; color: var(--muted); margin: 8px 0 0; max-width: 46ch; }
 .result { font-size: 16px; margin: 4px 0 10px; }
 .fatal { padding: 24px; text-align: center; color: var(--warn); }
 #dlgReview { max-width: min(820px, 96vw); width: 820px; }
 .rv-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
-.rv-top h3 { margin: 0 auto 0 0; }
+.rv-top h3 { margin: 0; margin-inline-end: auto; }
 .rv-step { font-size: 14px; color: var(--muted); min-width: 130px; text-align: center; }
 .rv-board { display: grid; grid-template-columns: 1fr 1.1fr 1fr; grid-template-areas: ". top ." "left mid right" ". bottom ."; gap: 8px; background: var(--table-dark); color: var(--table-ink); border-radius: 12px; padding: 10px; }
 .rv-seat { font-size: 13.5px; line-height: 1.5; padding: 6px 8px; border-radius: 8px; }
@@ -218,7 +218,7 @@ select { font: inherit; padding: 4px 6px; border-radius: 6px; border: 1px solid 
 .rv-alts li.played { font-weight: 600; }
 .rv-alts .red { color: var(--card-red); }
 .rv-mistakes { margin-top: 10px; font-size: 13.5px; display: grid; gap: 4px; }
-.rv-mistakes button { text-align: left; border: 1px solid var(--line); background: var(--bg); border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+.rv-mistakes button { text-align: start; border: 1px solid var(--line); background: var(--bg); border-radius: 8px; padding: 6px 10px; cursor: pointer; }
 .cost { color: var(--warn); }
 @media (max-width: 560px) { .rv-board { grid-template-columns: 1fr 1fr; grid-template-areas: "top top" "left right" "mid mid" "bottom bottom"; } }
 .banner { display: flex; gap: 10px; align-items: center; justify-content: space-between; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; margin-bottom: 8px; font-size: 14px; }
@@ -288,9 +288,13 @@ button, .card { touch-action: manipulation; }
 .card .big.two { font-size: calc(var(--w) * .44); letter-spacing: -0.06em; }
 .card .lkb { position: absolute; left: 50%; bottom: 7%; transform: translateX(-50%); background: #1b1b1b; color: #ffd54a; font-size: calc(var(--w) * .15); font-weight: 700; padding: 1px 6px; border-radius: 99px; white-space: nowrap; }
 .card.leekha::after { border: 2px dashed var(--suit-ink); opacity: .85; }
-.cc { display: inline-block; min-width: 1.75em; text-align: center; padding: 0 4px; border-radius: 4px; background: var(--suit); color: var(--suit-ink); font-weight: 700; font-size: .92em; line-height: 1.45; margin: 1px 2px 1px 0; }
-.cc.lk::after { content: "★"; margin-left: 1px; }
+.cc { display: inline-block; min-width: 1.75em; text-align: center; padding: 0 4px; border-radius: 4px; background: var(--suit); color: var(--suit-ink); font-weight: 700; font-size: .92em; line-height: 1.45; margin: 1px 0; margin-inline-end: 2px; }
+.cc.lk::after { content: "★"; margin-inline-start: 1px; }
 .cc.next { box-shadow: 0 0 0 2px var(--glow); }
+.num { unicode-bidi: plaintext; }
+/* Text inside the unmirrored table takes its direction from its own words. */
+.seat .name, .seat .meta, .seat .score, .status, .recv-title { unicode-bidi: plaintext; }
+.lang-row .btn[aria-pressed="true"] { border-color: var(--accent); font-weight: 600; }
 .dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: var(--suit); vertical-align: middle; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
@@ -298,16 +302,16 @@ button, .card { touch-action: manipulation; }
 <body>
 <div class="app">
   <header>
-    <h1>Leekha <small>prototype</small></h1>
-    <button class="btn" id="btnGames">Games</button>
-    <button class="btn" id="btnSettings">Rules and players</button>
-    <button class="btn" id="btnNew">New game</button>
+    <h1><span data-t="pk.leekha">Leekha</span> <small data-t="lk.prototype">prototype</small></h1>
+    <button class="btn" id="btnGames" data-t="c.games">Games</button>
+    <button class="btn" id="btnSettings" data-t="lk.rulesPlayers">Rules and players</button>
+    <button class="btn" id="btnNew" data-t="c.newGame">New game</button>
   </header>
   <div class="banner" id="banner" role="status" hidden></div>
   <div id="fatal"></div>
   <div class="layout" id="main">
     <section>
-      <div class="table"><div class="felt" id="felt">
+      <div class="table" dir="ltr"><div class="felt" id="felt">
         <div class="seat top" id="seat2"></div>
         <div class="seat left" id="seat3"></div>
         <div class="seat right" id="seat1"></div>
@@ -319,42 +323,42 @@ button, .card { touch-action: manipulation; }
           <div class="recv-panel" id="recvPanel" hidden>
             <div class="recv-title" id="recvTitle"></div>
             <div class="recv-cards" id="recvCards"></div>
-            <button class="btn primary" id="btnStartPlay">Start playing</button>
+            <button class="btn primary" id="btnStartPlay" data-t="lk.startPlaying">Start playing</button>
           </div>
         </div>
       </div></div>
       <div class="handwrap">
-        <div class="hand" id="hand"></div>
+        <div class="hand" id="hand" dir="ltr"></div>
         <div class="actions">
-          <button class="btn primary" id="btnPass" hidden>Pass 3 cards</button>
+          <button class="btn primary" id="btnPass" hidden data-t="lk.passBtn">Pass 3 cards</button>
           <span class="msg" id="msg" role="status" aria-live="polite"></span>
-          <button class="btn" id="btnUndo" hidden>Undo</button>
-          <button class="btn" id="btnReplay" hidden>Replay hand</button>
-          <button class="btn m-only" id="btnHintM">Hint</button>
+          <button class="btn" id="btnUndo" hidden data-t="c.undo">Undo</button>
+          <button class="btn" id="btnReplay" hidden data-t="c.replayHand">Replay hand</button>
+          <button class="btn m-only" id="btnHintM" data-t="c.hint">Hint</button>
           <div class="coach-msg m-only" id="coachMsgM"></div>
         </div>
       </div>
     </section>
     <aside>
       <div class="panel">
-        <h2>Coach</h2>
+        <h2 data-t="c.coach">Coach</h2>
         <div class="coach-row">
-          <button class="btn" id="btnHint">Show best play</button>
-          <label class="toggle"><input type="checkbox" id="chkFlag" checked> Flag my mistakes</label>
+          <button class="btn" id="btnHint" data-t="c.showBest">Show best play</button>
+          <label class="toggle"><input type="checkbox" id="chkFlag" checked> <span data-t="c.flagMistakes">Flag my mistakes</span></label>
         </div>
         <div class="coach-msg" id="coachMsg"></div>
         <ul class="alts" id="alts"></ul>
       </div>
       <div class="panel">
-        <h2>Scores</h2>
+        <h2 data-t="c.scores">Scores</h2>
         <table class="scores" id="scores"></table>
       </div>
       <div class="panel">
-        <h2>Cards played</h2>
-        <div class="grid" id="grid"></div>
+        <h2 data-t="lk.cardsPlayed">Cards played</h2>
+        <div class="grid" id="grid" dir="ltr"></div>
       </div>
       <div class="panel">
-        <h2>This hand</h2>
+        <h2 data-t="c.thisHand">This hand</h2>
         <div class="log" id="log"></div>
       </div>
     </aside>
@@ -363,92 +367,93 @@ button, .card { touch-action: manipulation; }
 
 <dialog id="dlgSettings">
   <form method="dialog" id="formSettings">
-    <h3>Rules and players</h3>
+    <h3 data-t="lk.rulesPlayers">Rules and players</h3>
     <fieldset>
-      <legend>Game</legend>
+      <legend data-t="lk.legendGame">Game</legend>
       <div class="row">
-        <label><input type="radio" name="mode" value="team" checked> Partnership</label>
-        <label><input type="radio" name="mode" value="solo"> Individual</label>
+        <label><input type="radio" name="mode" value="team" checked> <span data-t="lk.partnership">Partnership</span></label>
+        <label><input type="radio" name="mode" value="solo"> <span data-t="lk.individual">Individual</span></label>
       </div>
-      <label class="opt"><input type="checkbox" name="passRestrict" checked><span>Pass restriction</span>
-        <small>You can’t empty a color by passing, unless every card you pass from it is a leekha or higher.</small></label>
-      <label class="opt"><input type="checkbox" name="queenFirst" checked><span>Queen first</span>
-        <small>Holding both leekhas and out of the color led, you must play the blue 12.</small></label>
-      <label class="opt"><input type="checkbox" name="avoid" checked><span>Avoid taking a leekha</span>
-        <small>If a leekha is in the trick and you can play under the winning card, you must.</small></label>
+      <label class="opt"><input type="checkbox" name="passRestrict" checked><span data-t="lk.passRestrict">Pass restriction</span>
+        <small data-t="lk.passRestrictDesc">You can’t empty a color by passing, unless every card you pass from it is a leekha or higher.</small></label>
+      <label class="opt"><input type="checkbox" name="queenFirst" checked><span data-t="lk.queenFirst">Queen first</span>
+        <small data-t="lk.queenFirstDesc">Holding both leekhas and out of the color led, you must play the blue 12.</small></label>
+      <label class="opt"><input type="checkbox" name="avoid" checked><span data-t="lk.avoid">Avoid taking a leekha</span>
+        <small data-t="lk.avoidDesc">If a leekha is in the trick and you can play under the winning card, you must.</small></label>
     </fieldset>
     <fieldset>
-      <legend>Computer players</legend>
-      <div class="row">Strength
+      <legend data-t="c.computerPlayers">Computer players</legend>
+      <div class="row"><span data-t="c.strength">Strength</span>
         <select name="difficulty">
-          <option value="easy">Easy</option>
-          <option value="normal" selected>Normal</option>
-          <option value="hard">Hard</option>
+          <option value="easy" data-t="c.easy">Easy</option>
+          <option value="normal" selected data-t="c.normal">Normal</option>
+          <option value="hard" data-t="c.hard">Hard</option>
         </select>
       </div>
-      <div class="row"><span style="min-width:110px">Rami (right)</span><select name="style1"></select></div>
+      <div class="row"><span style="min-width:110px" data-t="c.seatRight">Rami (right)</span><select name="style1"></select></div>
       <small class="hint" id="styleDesc1"></small>
-      <div class="row"><span style="min-width:110px">Nada (across)</span><select name="style2"></select></div>
+      <div class="row"><span style="min-width:110px" data-t="c.seatAcross">Nada (across)</span><select name="style2"></select></div>
       <small class="hint" id="styleDesc2"></small>
-      <div class="row"><span style="min-width:110px">Ziad (left)</span><select name="style3"></select></div>
+      <div class="row"><span style="min-width:110px" data-t="c.seatLeft">Ziad (left)</span><select name="style3"></select></div>
       <small class="hint" id="styleDesc3"></small>
     </fieldset>
     <fieldset>
-      <legend>Play and display</legend>
-      <div class="row">Animation speed <select name="speed" id="selSpeed"></select></div>
-      <label class="opt"><input type="checkbox" name="autoForced" id="chkAutoForced"><span>Play forced cards automatically</span>
-        <small>When only one of your cards can be played, it plays itself.</small></label>
-      <label class="opt"><input type="checkbox" name="stopAtPoints" id="chkStopAtPoints"><span>End the hand when all points are taken</span>
-        <small>Once all 36 points are taken, the rest of the hand can't change the score.</small></label>
-      <small class="hint">These change right away, without starting a new game.</small>
-      <div class="row"><button type="button" class="btn" id="btnStats">Statistics</button></div>
-      <div class="row"><button type="button" class="btn" id="btnInstall" hidden>Install app</button></div>
+      <legend data-t="lk.playDisplay">Play and display</legend>
+      <div class="row lang-row"><span data-t="c.lang">Language</span> <button type="button" class="btn" data-lang="en">English</button> <button type="button" class="btn" data-lang="ar">عربي</button></div>
+      <div class="row"><span data-t="c.animSpeed">Animation speed</span> <select name="speed" id="selSpeed"></select></div>
+      <label class="opt"><input type="checkbox" name="autoForced" id="chkAutoForced"><span data-t="c.autoForced">Play forced cards automatically</span>
+        <small data-t="c.autoForcedDesc">When only one of your cards can be played, it plays itself.</small></label>
+      <label class="opt"><input type="checkbox" name="stopAtPoints" id="chkStopAtPoints"><span data-t="lk.stopAtPoints">End the hand when all points are taken</span>
+        <small data-t="lk.stopAtPointsDesc">Once all 36 points are taken, the rest of the hand can't change the score.</small></label>
+      <small class="hint" data-t="lk.changeNow">These change right away, without starting a new game.</small>
+      <div class="row"><button type="button" class="btn" id="btnStats" data-t="c.statistics">Statistics</button></div>
+      <div class="row"><button type="button" class="btn" id="btnInstall" hidden data-t="c.installApp">Install app</button></div>
     </fieldset>
     <div class="dlg-actions">
-      <button class="btn" value="cancel">Cancel</button>
-      <button class="btn primary" value="apply">Start new game</button>
+      <button class="btn" value="cancel" data-t="c.cancel">Cancel</button>
+      <button class="btn primary" value="apply" data-t="c.startNewGame">Start new game</button>
     </div>
   </form>
 </dialog>
 
 <dialog id="dlgStats">
-  <h3>Statistics</h3>
-  <div class="row stats-diff" id="statsDiff" role="group" aria-label="Difficulty">
-    <button type="button" class="btn" data-diff="easy">Easy</button>
-    <button type="button" class="btn" data-diff="normal">Normal</button>
-    <button type="button" class="btn" data-diff="hard">Hard</button>
+  <h3 data-t="c.statistics">Statistics</h3>
+  <div class="row stats-diff" id="statsDiff" role="group" aria-label="Difficulty" data-t-aria="c.difficulty">
+    <button type="button" class="btn" data-diff="easy" data-t="c.easy">Easy</button>
+    <button type="button" class="btn" data-diff="normal" data-t="c.normal">Normal</button>
+    <button type="button" class="btn" data-diff="hard" data-t="c.hard">Hard</button>
   </div>
   <table class="stats" id="statsTable"></table>
   <p class="hand-note" id="statsNote"></p>
   <div class="dlg-actions">
-    <button type="button" class="btn" id="statsClear">Clear statistics</button>
-    <button type="button" class="btn primary" id="statsClose">Close</button>
+    <button type="button" class="btn" id="statsClear" data-t="c.clearStats">Clear statistics</button>
+    <button type="button" class="btn primary" id="statsClose" data-t="c.close">Close</button>
   </div>
 </dialog>
 
 <dialog id="dlgHand">
-  <h3 id="handTitle">Hand over</h3>
+  <h3 id="handTitle" data-t="c.handOver">Hand over</h3>
   <div class="result" id="handResult"></div>
   <table class="scores" id="handTable"></table>
   <p class="hand-note" id="handNote"></p>
   <div class="dlg-actions wrap">
-    <button class="btn" id="btnHandUndo">Undo last card</button>
-    <button class="btn" id="btnHandReplay">Replay hand</button>
-    <button class="btn" id="btnReview">Review hand</button>
-    <button class="btn primary" id="btnNext">Next hand</button>
+    <button class="btn" id="btnHandUndo" data-t="c.undoLast">Undo last card</button>
+    <button class="btn" id="btnHandReplay" data-t="c.replayHand">Replay hand</button>
+    <button class="btn" id="btnReview" data-t="c.reviewHand">Review hand</button>
+    <button class="btn primary" id="btnNext" data-t="c.nextHand">Next hand</button>
   </div>
 </dialog>
 
 <dialog id="dlgReview">
   <div class="rv-top">
-    <h3>Hand review</h3>
-    <button class="btn" id="rvFirst" aria-label="Start of hand">⏮</button>
-    <button class="btn" id="rvPrev" aria-label="Previous card">◀</button>
+    <h3 data-t="c.handReview">Hand review</h3>
+    <button class="btn" id="rvFirst" aria-label="Start of hand" data-t-aria="c.rvStart">⏮</button>
+    <button class="btn" id="rvPrev" aria-label="Previous card" data-t-aria="c.rvPrev">◀</button>
     <span class="rv-step" id="rvStep"></span>
-    <button class="btn" id="rvNext" aria-label="Next card">▶</button>
-    <button class="btn" id="rvLast" aria-label="End of hand">⏭</button>
+    <button class="btn" id="rvNext" aria-label="Next card" data-t-aria="c.rvNext">▶</button>
+    <button class="btn" id="rvLast" aria-label="End of hand" data-t-aria="c.rvEnd">⏭</button>
   </div>
-  <div class="rv-board">
+  <div class="rv-board" dir="ltr">
     <div class="rv-seat" id="rvSeat2" style="grid-area: top"></div>
     <div class="rv-seat" id="rvSeat3" style="grid-area: left"></div>
     <div class="rv-mid" id="rvMid"></div>
@@ -459,32 +464,30 @@ button, .card { touch-action: manipulation; }
   <ul class="rv-alts" id="rvAlts"></ul>
   <div class="rv-mistakes" id="rvMistakes"></div>
   <div class="dlg-actions">
-    <button class="btn" id="rvScan">Find my costly plays</button>
-    <button class="btn" id="rvCopy">Copy hand</button>
-    <button class="btn primary" id="rvClose">Back to scores</button>
+    <button class="btn" id="rvScan" data-t="c.findCostly">Find my costly plays</button>
+    <button class="btn" id="rvCopy" data-t="c.copyHand">Copy hand</button>
+    <button class="btn primary" id="rvClose" data-t="c.backToScores">Back to scores</button>
   </div>
 </dialog>
 
 <script src="i18n.js"></script>
 <script src="text-common.js"></script>
+<script src="text-leekha.js"></script>
 <script src="stats.js"></script>
 <script>
 I18n.init();
+const t = I18n.t, tn = I18n.tn, tSeat = I18n.tSeat;
 
-const COLORS = ['green', 'yellow', 'blue', 'red']; // clubs, diamonds, spades, hearts
 const RANKS = ['2','3','4','5','6','7','8','9','10','11','12','13','1']; // 1 is the ace, the highest card
 const QS = 36, TD = 21;
-const NAMES = ['You', 'Rami', 'Nada', 'Ziad'];
+const name = s => t('c.seat' + s);
 const POS = ['bottom', 'right', 'top', 'left'];
 const DISPLAY_SUIT_ORDER = [2, 3, 0, 1]; // spades, hearts, clubs, diamonds: colours alternate
 // Every style plays to Steady's objective; character comes from the engine's habits (set_style).
-const STYLES = {
-  steady:  { id: 0, label: 'Steady',      desc: 'Plays the best card it finds.' },
-  careful: { id: 1, label: 'Careful',     desc: 'Passes its dangerous cards, ducks whenever it can and sheds high cards early.' },
-  gambler: { id: 2, label: 'Gambler',     desc: 'Keeps the queen of spades, hunts the leekhas with low cards and plays high on clean tricks.' },
-  loyal:   { id: 3, label: 'Team player', desc: 'Never overtakes its partner and leads suits its partner is out of.' },
-  loner:   { id: 4, label: 'Lone wolf',   desc: 'Ignores its partner: dumps points on them and takes over their tricks.' },
-};
+// Names and descriptions are lk.style.<key>.name and .desc.
+// i18n-keys: lk.style.steady.name lk.style.steady.desc lk.style.careful.name lk.style.careful.desc lk.style.gambler.name lk.style.gambler.desc lk.style.loyal.name lk.style.loyal.desc lk.style.loner.name lk.style.loner.desc
+const STYLES = { steady: { id: 0 }, careful: { id: 1 }, gambler: { id: 2 }, loyal: { id: 3 }, loner: { id: 4 } };
+const styleName = k => t('lk.style.' + k + '.name'), styleDesc = k => t('lk.style.' + k + '.desc');
 // passSims: samples while choosing a pass. Below 32 the engine uses the passing rule of thumb instead
 // of simulating; simulated passing measured +1.27 points per hand at Normal (2026-11-29).
 const DIFF = {
@@ -495,9 +498,29 @@ const DIFF = {
 
 const suitOf = c => Math.floor(c / 13), rankOf = c => c % 13;
 const isLeekha = c => c === QS || c === TD;
-const label = c => `${COLORS[suitOf(c)]} ${RANKS[rankOf(c)]}`;
+// i18n-keys: c.colorLc0 c.colorLc1 c.colorLc2 c.colorLc3
+const label = c => t('c.card', { color: t('c.colorLc' + suitOf(c)), rank: RANKS[rankOf(c)] });
 const longName = label;
-const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+const cap = x => x.charAt(0).toUpperCase() + x.slice(1);
+// Messages are kept as { k, p, s, n } and turned into text when drawn, so a language switch rewrites
+// them. Params named card*, cards*, seat* and seats* hold card codes and seat numbers.
+function param(k, v) {
+  if (k.startsWith('cards')) return v.map(label).join(t('c.listSep'));
+  if (k.startsWith('card')) return k.endsWith('Cap') ? cap(label(v)) : label(v);
+  if (k.startsWith('seats')) return v.map(name).join(t('c.and'));
+  if (k.startsWith('seat')) return name(v);
+  return v;
+}
+function logLine(e) {
+  if (!e) return '';
+  if (typeof e === 'string') return e;
+  if (e.parts) return e.parts.map(logLine).join(' ');
+  const p = {};
+  for (const [k, v] of Object.entries(e.p || {})) p[k] = param(k, v);
+  return e.n !== undefined ? tn(e.k, e.n, p) : e.s !== undefined ? tSeat(e.k, e.s, p) : t(e.k, p);
+}
+const E = (k, p, more) => ({ k, p, ...more });
+const signed = n => '+' + n;
 const chip = (c, extra = '') => `<span class="cc s${suitOf(c)}${isLeekha(c) ? ' lk' : ''}${extra}" title="${label(c)}">${RANKS[rankOf(c)]}</span>`;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const $ = id => document.getElementById(id);
@@ -593,7 +616,7 @@ async function startHand() {
   S.played.clear(); S.log = []; S.selected.clear(); S.received.clear();
   S.hintCard = null; S.alts = []; S.shownTrick = null; S.raised = null;
   S.phase = 'dealing';
-  render('Dealing…');
+  render(E('c.dealing'));
   await setBots((DIFF[S.settings.difficulty] || DIFF.normal).passSims);
   for (let s = 1; s < 4; s++) await call('set_memory', s, S.memory[s].tilt);
   S.botPasses = [0];
@@ -605,7 +628,7 @@ async function startHand() {
   S.busy = false;
   S.phase = 'pass';
   setCoach('');
-  setMsg(`Pick 3 cards to pass to ${NAMES[1]}.`);
+  setMsg(E('lk.pickPass', { seat: 1 }));
   render('');
 }
 
@@ -617,7 +640,7 @@ async function confirmPass() {
   S.busy = true;
   if (!(await call('valid_pass', 0, ...cs))) {
     S.busy = false;
-    setMsg('That pass would empty a color. Only leekhas and higher (blue 12, 13, 1, or yellow 10 to 1) can empty a color.', true);
+    setMsg(E('lk.badPass'), true);
     return;
   }
   const sorted = cs.slice().sort((a, b) => a - b); // pass_analyze packs cards lowest first
@@ -633,8 +656,8 @@ async function confirmPass() {
   setCoach('');
   // Play waits until you've seen what you were passed.
   S.phase = 'received';
-  S.log.push(`${NAMES[3]} passed you ${got.map(label).join(', ')}.`);
-  setMsg(`${NAMES[3]} passed you ${got.map(label).join(', ')}. They're highlighted in your hand.`);
+  S.log.push(E('lk.passedYou', { seat: 3, cards: got }));
+  setMsg(E('lk.passedYouMsg', { seat: 3, cards: got }));
   render('');
   $('btnStartPlay').focus();
 }
@@ -651,16 +674,16 @@ async function runBots() {
   if (S.busy) return;
   S.busy = true;
   while (S.phase === 'play' && !handOver()) {
-    const t = V.turn;
-    if (t === 0) break;
-    render(`${NAMES[t]} is thinking…`);
-    const [card] = await Promise.all([call('ai_move', t), sleep(420 * pace())]);
+    const turn = V.turn;
+    if (turn === 0) break;
+    render(E('c.thinking', {}, { s: turn }));
+    const [card] = await Promise.all([call('ai_move', turn), sleep(420 * pace())]);
     await doPlay(card);
   }
   S.busy = false;
   if (S.phase === 'play' && handOver()) endHand();
   else {
-    render(V.turn === 0 ? 'Your turn.' : '');
+    render(V.turn === 0 ? E('c.yourTurn') : '');
     maybeAutoPlay();
   }
 }
@@ -674,7 +697,7 @@ function handOver() {
 async function maybeAutoPlay() {
   if (!S.settings.autoForced || S.phase !== 'play' || S.busy || V.turn !== 0 || V.legal.length !== 1) return;
   const card = V.legal[0], hand = S.handNo, at = V.histLen;
-  render(`Only ${label(card)} can be played.`);
+  render(E('c.onlyCard', { card }));
   await sleep(450 * pace() + 150);
   // Skip if anything moved on meanwhile (you played, undid, or started a new hand).
   if (S.handNo !== hand || V.histLen !== at || S.busy || S.phase !== 'play' || V.turn !== 0) return;
@@ -693,8 +716,8 @@ async function doPlay(card) {
     const pts = cards.reduce((a, c) => a + (c === QS ? 13 : c === TD ? 10 : suitOf(c) === 3 ? 1 : 0), 0);
     S.shownTrick = { cards, leader, winner: r };
     const n = V.tricksDone;
-    S.log.push(`Trick ${n}: ${NAMES[leader]} led ${label(cards[0])}. ${NAMES[r]} took it${pts ? ` (+${pts})` : ''}.`);
-    render(`${r === 0 ? 'You take' : NAMES[r] + ' takes'} the trick${pts ? `, +${pts}` : ''}.`);
+    S.log.push({ parts: [E('lk.led', { n, card: cards[0] }, { s: leader }), pts ? E('lk.tookPts', { pts: signed(pts) }, { s: r }) : E('lk.took', {}, { s: r })] });
+    render(pts ? E('lk.takesPts', { pts: signed(pts) }, { s: r }) : E('lk.takes', {}, { s: r }));
     await flyIn(seat, from);
     await sleep(1150 * pace());
     await sweepTo(r);
@@ -708,15 +731,16 @@ async function doPlay(card) {
 
 // ---------- Animations ----------
 // Speed scales card movement and the pauses between plays. Off keeps short pauses but no movement.
+// Names are c.speed.<key>. i18n-keys: c.speed.slow c.speed.normal c.speed.fast c.speed.off
 const SPEEDS = {
-  slow: { label: 'Slow', move: 1.6, pace: 1.5 },
-  normal: { label: 'Normal', move: 1, pace: 1 },
-  fast: { label: 'Fast', move: 0.55, pace: 0.55 },
-  off: { label: 'Off', move: 0, pace: 0.45 },
+  slow: { move: 1.6, pace: 1.5 },
+  normal: { move: 1, pace: 1 },
+  fast: { move: 0.55, pace: 0.55 },
+  off: { move: 0, pace: 0.45 },
 };
 const speed = () => SPEEDS[S.settings.speed] || SPEEDS.normal;
 const pace = () => speed().pace;
-const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)'); // i18n-ok
 
 function sourceRect(seat, card) {
   const el = seat === 0 ? document.querySelector(`#hand [data-card="${card}"]`) : $('seat' + seat);
@@ -737,7 +761,7 @@ async function flyIn(seat, from) {
   // Your card keeps its size from the hand; bot cards start small at the seat.
   const k = seat === 0 ? from.width / to.width : 0.45;
   await settle(el.animate([
-    { transform: `translate(${a.x - b.x}px, ${a.y - b.y}px) scale(${k})`, opacity: seat === 0 ? 1 : 0.4 },
+    { transform: `translate(${a.x - b.x}px, ${a.y - b.y}px) scale(${k})`, opacity: seat === 0 ? 1 : 0.4 }, // i18n-ok
     { transform: 'none', opacity: 1 },
   ], { duration: 280 * m, easing: 'cubic-bezier(.2,.7,.3,1)' }));
 }
@@ -755,7 +779,7 @@ async function sweepTo(winner) {
     const c = centerOf(el.getBoundingClientRect());
     return settle(el.animate([
       { transform: 'none', opacity: 1 },
-      { transform: `translate(${t.x - c.x}px, ${t.y - c.y}px) scale(.35)`, opacity: 0 },
+      { transform: `translate(${t.x - c.x}px, ${t.y - c.y}px) scale(.35)`, opacity: 0 }, // i18n-ok
     ], { duration: 380 * m, delay: i * 25 * m, easing: 'cubic-bezier(.5,0,.75,.4)', fill: 'forwards' }));
   }));
 }
@@ -766,7 +790,7 @@ function tapCard(card, e) {
   const direct = lastPointer === 'mouse' && e.detail > 0;
   if (direct || S.raised === card) { humanPlay(card); return; }
   S.raised = card;
-  setMsg(`Tap ${label(card)} again to play it.`);
+  setMsg(E('c.tapAgain', { card }));
   render();
 }
 function lowerCard() {
@@ -810,8 +834,8 @@ async function undo() {
   $('dlgHand').close();
   await restorePoint(p);
   S.busy = false;
-  setMsg(p.phase === 'pass' ? `Back to passing. Pick 3 cards to pass to ${NAMES[1]}.` : 'Took back your last card.');
-  render(p.phase === 'pass' ? '' : 'Your turn.');
+  setMsg(p.phase === 'pass' ? E('lk.backToPass', { seat: 1 }) : E('c.tookBack'));
+  render(p.phase === 'pass' ? '' : E('c.yourTurn'));
 }
 
 async function replayHand() {
@@ -822,7 +846,7 @@ async function replayHand() {
   S.undo.length = 1;
   await restorePoint(S.undo[0]);
   S.busy = false;
-  setMsg(`Replaying this hand. Pick 3 cards to pass to ${NAMES[1]}.`);
+  setMsg(E('lk.replaying', { seat: 1 }));
   render('');
 }
 
@@ -837,7 +861,7 @@ async function humanPlay(card) {
   S.undo.push({ ...undoPoint('play', slot), forced: legal.length === 1 });
   if (legal.length > 1) {
     const r = tallyCheck(await coachCheck(), card);
-    if ($('chkFlag').checked && r && r.best !== card && r.d >= 1.5) setCoach(`${cap(label(r.best))} was stronger here, about ${r.d.toFixed(1)} points better on average.`, true);
+    if ($('chkFlag').checked && r && r.best !== card && r.d >= 1.5) setCoach(E('lk.stronger', { cardCap: r.best, d: r.d.toFixed(1) }), true);
     else setCoach('');
   } else setCoach('');
   S.received.clear();
@@ -850,25 +874,25 @@ async function humanPlay(card) {
 }
 
 async function showHint() {
-  if (S.busy) { setCoach('Wait for your turn.'); return; }
+  if (S.busy) { setCoach(E('c.waitTurn')); return; }
   if (S.phase === 'pass') {
     S.busy = true;
-    setCoach('Thinking…');
+    setCoach(E('c.coachThinking'));
     const got = await coachCheck();
     S.busy = false;
-    if (!got || !got.length) { setCoach('The coach could not think this through.'); return; }
+    if (!got || !got.length) { setCoach(E('c.coachFailed')); return; }
     const alts = got.map(a => ({ p: a.x, s: a.s }));
     S.alts = alts.map(a => ({ cards: unpack(a.p), s: a.s }));
     const best = unpack(alts[0].p);
     S.selected = new Set(best);
-    setCoach(`Suggested pass: ${best.map(label).join(', ')}. It’s selected for you.`);
-    setMsg(`Pass ${best.map(label).join(', ')} to ${NAMES[1]}?`);
+    setCoach(E('lk.suggestedPass', { cards: best }));
+    setMsg(E('lk.passQ', { cards: best, seat: 1 }));
     render();
     return;
   }
-  if (S.phase !== 'play' || V.turn !== 0) { setCoach('Wait for your turn.'); return; }
+  if (S.phase !== 'play' || V.turn !== 0) { setCoach(E('c.waitTurn')); return; }
   S.busy = true;
-  setCoach('Thinking…');
+  setCoach(E('c.coachThinking'));
   render();
   const pairs = await list('analyze', 0, 1500);
   S.busy = false;
@@ -878,7 +902,7 @@ async function showHint() {
   alts.sort((a, b) => b.s - a.s);
   S.alts = alts;
   S.hintCard = alts[0].c;
-  setCoach(n === 1 ? `${cap(label(alts[0].c))} is your only legal card.` : `Best play: ${longName(alts[0].c)}.`);
+  setCoach(n === 1 ? E('c.onlyLegal', { cardCap: alts[0].c }) : E('c.bestPlayIs', { card: alts[0].c }));
   render();
 }
 
@@ -968,28 +992,28 @@ function recordStats() {
 }
 
 function gameOutcome() {
-  const t = S.totals, max = Math.max(...t);
+  const tot = S.totals, max = Math.max(...tot);
   if (max < 101) return null;
-  const top = [0, 1, 2, 3].filter(s => t[s] === max);
+  const top = [0, 1, 2, 3].filter(s => tot[s] === max);
   if (team()) {
     const teams = new Set(top.map(s => s % 2));
     let losing;
     if (teams.size === 1) losing = [...teams][0];
     else {
-      const a = t[0] + t[2], b = t[1] + t[3];
-      if (a === b) return { text: 'Draw. Both teams tied at the top with equal combined scores.', losers: top };
+      const a = tot[0] + tot[2], b = tot[1] + tot[3];
+      if (a === b) return { text: E('lk.drawTeams'), losers: top };
       losing = a > b ? 0 : 1;
     }
     const losers = top.filter(s => s % 2 === losing);
-    return { text: losing === 0 ? `Your team loses. ${losers.map(s => NAMES[s]).join(' and ')} reached ${max}.` : `Your team wins! ${losers.map(s => NAMES[s]).join(' and ')} reached ${max}.`, losers };
+    return { text: E(losing === 0 ? 'lk.teamLoses' : 'lk.teamWins', { seats: losers, max }), losers };
   }
-  if (top.length > 1) return { text: `Draw between ${top.map(s => NAMES[s]).join(' and ')} at ${max}.`, losers: top };
-  return { text: top[0] === 0 ? `You lose with ${max}.` : `${NAMES[top[0]]} loses with ${max}. You win!`, losers: top };
+  if (top.length > 1) return { text: E('lk.drawSeats', { seats: top, max }), losers: top };
+  return { text: top[0] === 0 ? E('lk.youLose', { max }) : E('lk.loses', { max }, { s: top[0] }), losers: top };
 }
 
 function endHand() {
   S.phase = 'handEnd';
-  if (V.tricksDone < 13) S.log.push(`All 36 points were taken after trick ${V.tricksDone}, so the hand ends there.`);
+  if (V.tricksDone < 13) S.log.push(E('lk.allTaken', { n: V.tricksDone }));
   const pts = V.pts.slice();
   S.lastHand = pts;
   for (let s = 0; s < 4; s++) S.totals[s] += pts[s];
@@ -1000,11 +1024,8 @@ function endHand() {
   S.gameOver = gameOutcome();
   try { recordStats(); } catch (e) {} // statistics must never stop the game
   render('');
-  $('handTitle').textContent = S.gameOver ? 'Game over' : `Hand ${S.handNo} done`;
-  $('handResult').textContent = S.gameOver ? S.gameOver.text : `${NAMES[S.dealer]} took the queen of spades and deals next.`;
   S.bestLine = null;
-  renderHandTable();
-  $('btnNext').textContent = S.gameOver ? 'New game' : 'Next hand';
+  fillHandDialog();
   $('dlgHand').showModal();
   computeBestLine();
 }
@@ -1013,15 +1034,19 @@ function endHand() {
 // Each player's points if all four had played perfectly with every card visible, from the deal
 // after passing. Computed one card at a time, so a new hand, undo or replay can stop it.
 let lineToken = 0;
+function fillHandDialog() {
+  $('handTitle').textContent = S.gameOver ? t('c.gameOver') : t('c.handDone', { n: S.handNo });
+  $('handResult').textContent = S.gameOver ? logLine(S.gameOver.text) : tSeat('lk.qsDeals', S.dealer);
+  renderHandTable();
+  $('btnNext').textContent = t(S.gameOver ? 'c.newGame' : 'c.nextHand');
+}
 function renderHandTable() {
   const b = S.bestLine;
   const best = s => (b ? `${b.approx ? '≈' : ''}+${b.pts[s]}` : '…');
-  $('handTable').innerHTML = '<tr><td></td><td>Hand</td><td title="Points with perfect play by all four, all cards visible">Best play</td><td>Total</td></tr>' + [0, 1, 2, 3].map(s =>
-    `<tr class="${S.gameOver && S.gameOver.losers.includes(s) ? 'lose' : ''}"><td>${NAMES[s]}${team() ? (s % 2 ? '' : ' (your team)') : ''}</td><td>+${S.lastHand[s]}</td><td class="best">${best(s)}</td><td>${S.totals[s]}</td></tr>`).join('');
-  $('handNote').textContent = (b ? '' : 'Working out best play… ') +
-    (team() ? 'Best play: points each player takes if all four play perfectly with every card visible, from the deal after passing.'
-      : 'Best play: points if you play perfectly and the other three play to give you points, with every card visible, from the deal after passing.') +
-    (b && b.approx ? ' ≈ marks an estimate: the opening tricks are too long to solve exactly.' : '');
+  $('handTable').innerHTML = `<tr><td></td><td>${t('c.handCol')}</td><td title="${t('lk.bestTitle')}">${t('c.bestPlay')}</td><td>${t('c.total')}</td></tr>` + [0, 1, 2, 3].map(s =>
+    `<tr class="${S.gameOver && S.gameOver.losers.includes(s) ? 'lose' : ''}"><td>${name(s)}${team() ? (s % 2 ? '' : ' ' + t('lk.yourTeamTag')) : ''}</td><td>+${S.lastHand[s]}</td><td class="best">${best(s)}</td><td>${S.totals[s]}</td></tr>`).join('');
+  $('handNote').textContent = [b ? '' : t('lk.workingOut'), t(team() ? 'lk.bestNoteTeam' : 'lk.bestNoteSolo'), b && b.approx ? t('lk.approxNote') : '']
+    .filter(Boolean).join(' ');
 }
 async function computeBestLine() {
   const token = ++lineToken;
@@ -1053,6 +1078,7 @@ async function openReview() {
   R.leader = await call('deal_leader');
   R.cache = new Map();
   R.scanning = false;
+  R.found = null;
   R.k = 0;
   $('rvMistakes').innerHTML = '';
   $('rvScan').disabled = false;
@@ -1083,15 +1109,15 @@ async function copyHand() {
   const text = handText(), b = $('rvCopy');
   let ok = false;
   try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {
-    const t = document.createElement('textarea');
-    t.value = text;
-    $('dlgReview').appendChild(t);
-    t.select();
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    $('dlgReview').appendChild(ta);
+    ta.select();
     try { ok = document.execCommand('copy'); } catch (e2) {}
-    t.remove();
+    ta.remove();
   }
-  b.textContent = ok ? 'Copied' : 'Copy failed';
-  setTimeout(() => { b.textContent = 'Copy hand'; }, 2000);
+  b.textContent = t(ok ? 'c.copied' : 'c.copyFailed');
+  setTimeout(() => { b.textContent = t('c.copyHand'); }, 2000);
 }
 
 function closeReview() {
@@ -1166,45 +1192,45 @@ function reviewGo(k) {
     }
     const el = $('rvSeat' + s);
     el.className = 'rv-seat' + (next >= 0 && pos.turn === s ? ' mover' : '');
-    el.innerHTML = `<b>${NAMES[s]}${team() && s === 2 ? ' (partner)' : ''}</b>${rows}`;
+    el.innerHTML = `<b>${name(s)}${team() && s === 2 ? ' ' + t('c.partnerTag') : ''}</b>${rows}`;
   }
   const areas = ['b', 'r', 't', 'l'];
   $('rvMid').innerHTML = pos.trick.map((c, i) => `<span style="grid-area:${areas[(pos.leader + i) % 4]}">${cardSpan(c)}</span>`).join('');
 
   const done = k >= R.hist.length;
-  $('rvStep').textContent = done ? 'End of hand' : `Trick ${Math.floor(k / 4) + 1}, card ${(k % 4) + 1}`;
+  $('rvStep').textContent = done ? t('c.rvEnd') : t('c.trickCard', { t: Math.floor(k / 4) + 1, c: (k % 4) + 1 });
   $('rvFirst').disabled = $('rvPrev').disabled = k === 0;
   $('rvNext').disabled = $('rvLast').disabled = done;
   $('rvAlts').innerHTML = '';
 
-  const who = R.solo ? 'you end' : 'your team ends';
   if (done) {
     const p = R.solo ? pos.pts[0] : pos.pts[0] + pos.pts[2];
-    $('rvInfo').innerHTML = `${R.solo ? 'You' : 'Your team'} finished the hand with ${p} points.`;
+    $('rvInfo').innerHTML = t(R.solo ? 'lk.finishedYou' : 'lk.finishedTeam', { p });
     return;
   }
-  if (!R.cache.has(k)) $('rvInfo').innerHTML = `${NAMES[pos.turn]} to play. Solving with all hands visible…`;
+  if (!R.cache.has(k)) $('rvInfo').innerHTML = t('c.solving', { seat: name(pos.turn) });
   setTimeout(async () => {
     if (token !== R.token) return;
     const alts = await ddAt(k);
     if (token !== R.token) return;
     const res = lossOf(alts, next, pos.turn);
-    let info = `${NAMES[pos.turn]} to play.`;
-    if (res) info += ` With perfect play from here, ${who} with ${res.approx ? 'about ' + Math.round(res.best) : res.best} points.`;
+    let info = t('c.toPlay', { seat: name(pos.turn) });
+    const about = res && res.approx ? t('c.about') : '';
+    if (res) info += ' ' + t(R.solo ? 'lk.perfectYou' : 'lk.perfectTeam', { about, v: res.approx ? Math.round(res.best) : res.best });
     if (res && res.loss >= (res.approx ? 3 : 0.5)) {
-      const side = R.solo ? 'you' : (pos.turn % 2 === 0 ? 'your team' : 'their team');
+      const side = R.solo ? 'lk.costYou' : (pos.turn % 2 === 0 ? 'lk.costTeam' : 'lk.costThem');
       if (!R.solo || pos.turn === 0)
-        info += ` <span class="cost">${NAMES[pos.turn]} played ${label(next)}, which costs ${side} ${res.approx ? 'about ' : ''}${Math.round(res.loss)} point${Math.round(res.loss) === 1 ? '' : 's'}.</span>`;
+        info += ` <span class="cost">${tn(side, Math.round(res.loss), { seat: name(pos.turn), card: label(next), about })}</span>`;
     }
-    if (alts.some(a => a.st === 1)) info += '<div class="note">≈ marks estimates: this early in the hand an exact solve takes too long, so the engine looks one trick ahead and plays the rest out, solving the last tricks exactly.</div>';
-    if (alts.some(a => a.st === 2)) info += '<div class="note">? marks cards the engine ran out of time on.</div>';
+    if (alts.some(a => a.st === 1)) info += `<div class="note">${t('c.estNote')}</div>`;
+    if (alts.some(a => a.st === 2)) info += `<div class="note">${t('c.unknownNote')}</div>`;
     $('rvInfo').innerHTML = info;
     const sorted = alts.slice().sort((a, b) => (a.st === 2) - (b.st === 2) || (minimizes(pos.turn) ? a.v - b.v : b.v - a.v));
     $('rvAlts').innerHTML = sorted.map(a => {
       const tags = [];
-      if (a.c === next) tags.push('played');
-      if (res && a.st !== 2 && Math.abs(a.v - res.best) < 0.05) tags.push('best');
-      return `<li class="${a.c === next ? 'played' : ''}">${cardSpan(a.c)}<span>${R.solo ? 'you' : 'your team'}: ${fmtV(a)}</span><span class="tag">${tags.join(', ')}</span></li>`;
+      if (a.c === next) tags.push(t('c.playedTag'));
+      if (res && a.st !== 2 && Math.abs(a.v - res.best) < 0.05) tags.push(t('c.bestTag'));
+      return `<li class="${a.c === next ? 'played' : ''}">${cardSpan(a.c)}<span>${t(R.solo ? 'lk.altYou' : 'lk.altTeam', { v: fmtV(a) })}</span><span class="tag">${tags.join(t('c.listSep'))}</span></li>`;
     }).join('');
   }, 30);
 }
@@ -1223,7 +1249,7 @@ async function scanMistakes() {
   const box = $('rvMistakes');
   for (let i = 0; i < ks.length; i++) {
     if (!R.scanning) return;
-    box.innerHTML = `<div class="msg">Checking your plays: ${i + 1} of ${ks.length}…</div>`;
+    box.innerHTML = `<div class="msg">${t('c.checking', { i: i + 1, n: ks.length })}</div>`;
     await sleep(20);
     if (!R.scanning) return;
     const { k, turn } = ks[i];
@@ -1232,17 +1258,29 @@ async function scanMistakes() {
   }
   R.scanning = false;
   found.sort((a, b) => a.k - b.k);
+  R.found = found;
+  drawScan();
+}
+function drawScan() {
+  const box = $('rvMistakes'), found = R.found;
+  if (!found) return;
   box.innerHTML = found.length
-    ? `<div>${found.length} of your plays cost points with perfect play:</div>` + found.map(f =>
-        `<button type="button" data-k="${f.k}">Trick ${Math.floor(f.k / 4) + 1}: you played ${label(R.hist[f.k])}, costing ${f.approx ? 'about ' : ''}${Math.round(f.loss)}</button>`).join('')
-    : '<div>None of your plays lost points against perfect play.</div>';
+    ? `<div>${t('lk.scanFound', { n: found.length })}</div>` + found.map(f =>
+        `<button type="button" data-k="${f.k}">${t('lk.scanItem', { t: Math.floor(f.k / 4) + 1, card: label(R.hist[f.k]), about: f.approx ? t('c.about') : '', n: Math.round(f.loss) })}</button>`).join('')
+    : `<div>${t('lk.scanNone')}</div>`;
   box.querySelectorAll('button').forEach(b => { b.onclick = () => reviewGo(+b.dataset.k); });
 }
 
-function setMsg(t, err) { const m = $('msg'); m.textContent = t; m.className = 'msg' + (err ? ' err' : ''); }
-function setCoach(t, warn) {
-  const m = $('coachMsg'); m.textContent = t; m.className = 'coach-msg' + (warn ? ' warn' : '');
-  const mm = $('coachMsgM'); mm.textContent = t; mm.className = 'coach-msg m-only' + (warn ? ' warn' : '');
+// The message line, the coach's message and the table status are kept as entries (see logLine).
+const shown = { msg: '', err: false, coach: '', warn: false, status: '' };
+function setMsg(e, err) { shown.msg = e; shown.err = !!err; drawTexts(); }
+function setCoach(e, warn) { shown.coach = e; shown.warn = !!warn; drawTexts(); }
+function drawTexts() {
+  const m = $('msg'); m.textContent = logLine(shown.msg); m.className = 'msg' + (shown.err ? ' err' : '');
+  const c = logLine(shown.coach);
+  const cm = $('coachMsg'); cm.textContent = c; cm.className = 'coach-msg' + (shown.warn ? ' warn' : '');
+  const mm = $('coachMsgM'); mm.textContent = c; mm.className = 'coach-msg m-only' + (shown.warn ? ' warn' : '');
+  $('status').textContent = logLine(shown.status);
 }
 
 function cardEl(c, tag = 'div') {
@@ -1265,14 +1303,14 @@ function render(status) {
   for (let s = 0; s < 4; s++) {
     const el = $('seat' + s);
     const count = V.counts[s];
-    const style = s === 0 ? '' : (STYLES[S.settings.styles[s]] || STYLES.steady).label;
+    const style = s === 0 ? '' : styleName(STYLES[S.settings.styles[s]] ? S.settings.styles[s] : 'steady');
     const partner = team() && s === 2;
     el.className = `seat ${POS[s]}${turn === s ? ' turn' : ''}`;
     el.innerHTML = `
-      <div class="name">${NAMES[s]}${S.dealer === s ? ' <span class="chip" title="Dealer">D</span>' : ''}${partner ? ' <span class="chip partner">partner</span>' : ''}</div>
+      <div class="name">${name(s)}${S.dealer === s ? ` <span class="chip" title="${t('c.dealer')}">${t('c.dealerChip')}</span>` : ''}${partner ? ` <span class="chip partner">${t('c.partnerChip')}</span>` : ''}</div>
       ${s === 0 ? '' : `<div class="meta">${style}</div>`}
-      <div class="score"><b>${S.totals[s]}</b> total</div>
-      ${S.phase === 'play' || S.phase === 'handEnd' ? `<div class="meta">+${V.pts[s]} this hand</div>` : ''}
+      <div class="score">${t('c.totalHtml', { n: S.totals[s] })}</div>
+      ${S.phase === 'play' || S.phase === 'handEnd' ? `<div class="meta">${t('c.thisHandPts', { pts: signed(V.pts[s]) })}</div>` : ''}
       ${s === 0 ? '' : `<div class="backs">${'<i></i>'.repeat(count)}</div>`}`;
   }
 
@@ -1285,11 +1323,12 @@ function render(status) {
   } else if (playing) {
     V.trick.forEach((c, i) => $('slot' + ((V.leader + i) % 4)).appendChild(cardEl(c)));
   }
-  if (status !== undefined) $('status').textContent = status;
+  if (status !== undefined) shown.status = status;
+  drawTexts();
   const rp = $('recvPanel');
   rp.hidden = S.phase !== 'received';
   if (!rp.hidden) {
-    $('recvTitle').textContent = `${NAMES[3]} passed you`;
+    $('recvTitle').textContent = t('lk.recvTitle', { seat: name(3) });
     const rc = $('recvCards');
     rc.innerHTML = '';
     for (const c of [...S.received].sort((a, b) => sortKey(a) - sortKey(b))) rc.appendChild(cardEl(c));
@@ -1309,7 +1348,7 @@ function render(status) {
       b.onclick = () => {
         if (S.selected.has(c)) S.selected.delete(c);
         else if (S.selected.size < 3) S.selected.add(c);
-        setMsg(S.selected.size === 3 ? `Pass ${[...S.selected].map(label).join(', ')} to ${NAMES[1]}?` : `Pick ${3 - S.selected.size} more to pass to ${NAMES[1]}.`);
+        setMsg(S.selected.size === 3 ? E('lk.passQ', { cards: [...S.selected], seat: 1 }) : E('lk.pickMore', { seat: 1 }, { n: 3 - S.selected.size }));
         render();
       };
     } else if (legal) {
@@ -1334,7 +1373,7 @@ function render(status) {
   const pb = $('btnPass');
   pb.hidden = S.phase !== 'pass';
   pb.disabled = S.selected.size !== 3 || S.busy;
-  pb.textContent = `Pass to ${NAMES[1]}`;
+  pb.textContent = t('lk.passTo', { seat: name(1) });
 
   // Coach alternatives
   const alts = $('alts');
@@ -1344,15 +1383,15 @@ function render(status) {
     for (const a of S.alts.slice(0, 7)) {
       const li = document.createElement('li');
       const d = best - a.s;
-      li.innerHTML = `<span class="lbl">${a.cards ? a.cards.map(x => chip(x)).join('') : chip(a.c)}</span><span class="bar"><span style="width:${Math.max(4, 100 - (d / span) * 96)}%"></span></span><span>${d < 0.05 ? 'best' : '−' + d.toFixed(1)}</span>`;
+      li.innerHTML = `<span class="lbl">${a.cards ? a.cards.map(x => chip(x)).join('') : chip(a.c)}</span><span class="bar"><span style="width:${Math.max(4, 100 - (d / span) * 96)}%"></span></span><span class="num">${d < 0.05 ? t('c.bestTag') : '−' + d.toFixed(1)}</span>`;
       alts.appendChild(li);
     }
   }
 
   // Scores
-  const rows = [0, 1, 2, 3].map(s => `<tr><td>${NAMES[s]}</td><td>${S.lastHand[s] ? '+' + S.lastHand[s] : ''}</td><td>${S.totals[s]}</td></tr>`).join('');
-  const teamRow = team() ? `<tr><td colspan="2" style="text-align:left;color:var(--muted)">Your team / theirs</td><td>${S.totals[0] + S.totals[2]} / ${S.totals[1] + S.totals[3]}</td></tr>` : '';
-  $('scores').innerHTML = `<tr><td style="color:var(--muted)">Game to 101</td><td style="color:var(--muted)">Last</td><td style="color:var(--muted)">Total</td></tr>${rows}${teamRow}`;
+  const rows = [0, 1, 2, 3].map(s => `<tr><td>${name(s)}</td><td>${S.lastHand[s] ? '+' + S.lastHand[s] : ''}</td><td>${S.totals[s]}</td></tr>`).join('');
+  const teamRow = team() ? `<tr><td colspan="2" style="text-align:start;color:var(--muted)">${t('lk.teamRow')}</td><td>${S.totals[0] + S.totals[2]} / ${S.totals[1] + S.totals[3]}</td></tr>` : '';
+  $('scores').innerHTML = `<tr><td style="color:var(--muted)">${t('lk.gameTo101')}</td><td style="color:var(--muted)">${t('c.last')}</td><td style="color:var(--muted)">${t('c.total')}</td></tr>${rows}${teamRow}`;
 
   // Cards played grid
   const g = $('grid');
@@ -1366,7 +1405,7 @@ function render(status) {
   }
   g.innerHTML = html;
 
-  $('log').innerHTML = S.log.map(l => `<div>${l}</div>`).join('');
+  $('log').innerHTML = S.log.map(l => `<div>${logLine(l)}</div>`).join('');
   $('log').scrollTop = 1e6;
   if (!S.busy && wantsCheck()) coachCheck();
 }
@@ -1377,18 +1416,16 @@ function openStats() {
   $('dlgSettings').close('cancel');
   statsDiff = S.settings.difficulty || 'normal';
   clearArmed = false;
-  $('statsClear').textContent = 'Clear statistics';
   renderStats();
   $('dlgStats').showModal();
 }
 function renderStats() {
   const sum = Stats.summarize(ST, statsDiff, GAME, I18n.t);
   document.querySelectorAll('#statsDiff [data-diff]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.diff === statsDiff)));
-  const head = sum.oneColumn ? '<tr><td></td><td>All games</td></tr>' : '<tr><td></td><td>Last 20 games</td><td>All games</td></tr>';
+  $('statsClear').textContent = t(clearArmed ? 'c.tapClear' : 'c.clearStats');
+  const head = sum.oneColumn ? `<tr><td></td><td>${t('c.allGames')}</td></tr>` : `<tr><td></td><td>${t('c.last20')}</td><td>${t('c.allGames')}</td></tr>`;
   $('statsTable').innerHTML = head + sum.rows.map(r => `<tr><td>${r.label}</td>${sum.oneColumn ? '' : `<td>${r.recent}</td>`}<td>${r.overall}</td></tr>`).join('');
-  $('statsNote').textContent = sum.games
-    ? 'The coach judges each choice from what you could see. Perfect play judges each card with every hand visible, so it is harsher.'
-    : 'No hands played at this difficulty yet.';
+  $('statsNote').textContent = t(sum.games ? 'c.statsNote' : 'c.statsEmpty');
 }
 
 function openSettings() {
@@ -1398,19 +1435,46 @@ function openSettings() {
   f.queenFirst.checked = st.queenFirst;
   f.avoid.checked = st.avoid;
   f.difficulty.value = st.difficulty;
-  f.speed.innerHTML = Object.entries(SPEEDS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
+  fillSettingsText();
   f.speed.value = SPEEDS[st.speed] ? st.speed : 'normal';
   f.autoForced.checked = !!st.autoForced;
   f.stopAtPoints.checked = !!st.stopAtPoints;
-  for (let s = 1; s < 4; s++) {
-    const sel = f['style' + s];
-    sel.innerHTML = Object.entries(STYLES).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
-    sel.value = STYLES[st.styles[s]] ? st.styles[s] : 'steady';
-    const desc = () => { $('styleDesc' + s).textContent = STYLES[sel.value].desc; };
-    sel.onchange = desc;
-    desc();
-  }
+  for (let s = 1; s < 4; s++) f['style' + s].value = STYLES[st.styles[s]] ? st.styles[s] : 'steady';
+  drawStyleDescs();
   $('dlgSettings').showModal();
+}
+// Option names and style descriptions, filled again when the language changes; selections are kept.
+function fillSettingsText() {
+  const f = $('formSettings');
+  const keep = f.speed.value;
+  f.speed.innerHTML = Object.keys(SPEEDS).map(k => `<option value="${k}">${t('c.speed.' + k)}</option>`).join('');
+  if (keep) f.speed.value = keep;
+  for (let s = 1; s < 4; s++) {
+    const sel = f['style' + s], v = sel.value;
+    sel.innerHTML = Object.keys(STYLES).map(k => `<option value="${k}">${styleName(k)}</option>`).join('');
+    if (v) sel.value = v;
+    sel.onchange = drawStyleDescs;
+  }
+}
+function drawStyleDescs() {
+  const f = $('formSettings');
+  for (let s = 1; s < 4; s++) $('styleDesc' + s).textContent = styleDesc(f['style' + s].value || 'steady');
+}
+
+// Redraws every text written by code after a language switch; the game itself is untouched.
+function relang() {
+  for (const b of document.querySelectorAll('[data-lang]')) b.setAttribute('aria-pressed', String(b.dataset.lang === I18n.lang()));
+  const ar = I18n.lang() === 'ar';
+  [['rvFirst', '⏮', '⏭'], ['rvPrev', '◀', '▶'], ['rvNext', '▶', '◀'], ['rvLast', '⏭', '⏮']].forEach(([id, en, rtl]) => { $(id).textContent = ar ? rtl : en; });
+  if (bannerArgs) showBanner(...bannerArgs);
+  if ($('fatal').firstChild) $('fatal').innerHTML = `<p class="fatal">${t('c.engineFail', { err: S.fatal })}</p>`;
+  fillSettingsText();
+  drawStyleDescs();
+  if (!V) return;
+  render();
+  if ($('dlgStats').open) renderStats();
+  if ($('dlgHand').open) fillHandDialog();
+  if ($('dlgReview').open) { reviewGo(R.k); if (!R.scanning) drawScan(); }
 }
 
 function wire() {
@@ -1422,6 +1486,8 @@ function wire() {
   $('selSpeed').onchange = e => { S.settings.speed = e.target.value; saveSettings(); };
   $('chkAutoForced').onchange = e => { S.settings.autoForced = e.target.checked; saveSettings(); maybeAutoPlay(); };
   $('chkStopAtPoints').onchange = e => { S.settings.stopAtPoints = e.target.checked; saveSettings(); };
+  for (const b of document.querySelectorAll('[data-lang]')) b.addEventListener('click', () => I18n.setLang(b.dataset.lang));
+  I18n.onChange = relang;
   $('btnStartPlay').onclick = startPlay;
   $('btnPass').onclick = confirmPass;
   $('btnHint').onclick = showHint;
@@ -1432,9 +1498,9 @@ function wire() {
   $('statsClose').onclick = () => $('dlgStats').close();
   document.querySelectorAll('#statsDiff [data-diff]').forEach(b => { b.onclick = () => { statsDiff = b.dataset.diff; renderStats(); }; });
   $('statsClear').onclick = () => {
-    if (!clearArmed) { clearArmed = true; $('statsClear').textContent = 'Tap again to clear'; return; }
+    if (!clearArmed) { clearArmed = true; $('statsClear').textContent = t('c.tapClear'); return; }
     ST = Stats.emptyStats(); saveStats();
-    clearArmed = false; $('statsClear').textContent = 'Clear statistics';
+    clearArmed = false;
     renderStats();
   };
   $('btnReplay').onclick = replayHand;
@@ -1455,8 +1521,9 @@ function wire() {
   $('rvScan').onclick = scanMistakes;
   document.addEventListener('keydown', e => {
     if (!$('dlgReview').open) return;
-    if (e.key === 'ArrowLeft') reviewGo(R.k - 1);
-    if (e.key === 'ArrowRight') reviewGo(R.k + 1);
+    const fwd = I18n.lang() === 'ar' ? 'ArrowLeft' : 'ArrowRight', back = fwd === 'ArrowLeft' ? 'ArrowRight' : 'ArrowLeft';
+    if (e.key === back) reviewGo(R.k - 1);
+    if (e.key === fwd) reviewGo(R.k + 1);
   });
   $('btnNext').onclick = () => {
     $('dlgHand').close();
@@ -1475,17 +1542,20 @@ function wire() {
   });
 }
 
+// The banner keeps its keys so a language switch can redraw it.
+let bannerArgs = null;
 function showBanner(text, action, fn, dismiss, onDismiss) {
+  bannerArgs = [text, action, fn, dismiss, onDismiss];
   const b = $('banner');
   b.innerHTML = '';
   const span = document.createElement('span');
-  span.textContent = text;
+  span.textContent = t(text);
   const btns = document.createElement('span');
   btns.className = 'banner-btns';
   const add = (label, cb, primary) => {
     const btn = document.createElement('button');
     btn.className = 'btn' + (primary ? ' primary' : '');
-    btn.textContent = label;
+    btn.textContent = t(label);
     btn.onclick = () => { hideBanner(); cb(); };
     btns.append(btn);
   };
@@ -1495,7 +1565,7 @@ function showBanner(text, action, fn, dismiss, onDismiss) {
   b.hidden = false;
   bannerSpace();
 }
-function hideBanner() { $('banner').hidden = true; bannerSpace(); }
+function hideBanner() { bannerArgs = null; $('banner').hidden = true; bannerSpace(); }
 // On phones the table shrinks by the banner's height so your hand stays on screen.
 function bannerSpace() {
   const b = $('banner');
@@ -1518,7 +1588,7 @@ function setupPwa() {
   window.addEventListener('resize', bannerSpace);
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('sw.js').then(reg => {
-      const offer = w => showBanner('A new version is ready.', 'Update', () => w.postMessage('skipWaiting'));
+      const offer = w => showBanner('c.updateReady', 'c.update', () => w.postMessage('skipWaiting'));
       if (reg.waiting && navigator.serviceWorker.controller) offer(reg.waiting);
       reg.addEventListener('updatefound', () => {
         const w = reg.installing;
@@ -1541,7 +1611,7 @@ function setupPwa() {
     let dismissed = false;
     try { dismissed = localStorage.getItem('leekha-install-dismissed') === '1'; } catch (err) {}
     if (!dismissed && $('banner').hidden)
-      showBanner('Install Leekha to play offline.', 'Install', installApp, 'Not now', () => {
+      showBanner('c.installOfflineGame', 'c.install', installApp, 'c.notNow', () => {
         try { localStorage.setItem('leekha-install-dismissed', '1'); } catch (err) {}
       });
   });
@@ -1551,11 +1621,11 @@ function setupPwa() {
     hideBanner();
   });
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
-  const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone; // i18n-ok
   let dismissed = false;
   try { dismissed = localStorage.getItem('leekha-ios-hint') === '1'; } catch (e) {}
   if (ios && !standalone && !dismissed)
-    showBanner('To install, tap Share, then “Add to Home Screen”.', 'Got it', () => {
+    showBanner('c.iosHint', 'c.gotIt', () => {
       try { localStorage.setItem('leekha-ios-hint', '1'); } catch (e) {}
     });
 }
@@ -1568,7 +1638,8 @@ async function boot() {
     await call('init', (Math.random() * 4294967295) >>> 0);
   } catch (e) {
     $('main').hidden = true;
-    $('fatal').innerHTML = `<p class="fatal">The game engine couldn’t start (${String(e && e.message || e)}). Check your connection and reload the page.</p>`;
+    S.fatal = String(e && e.message || e);
+    $('fatal').innerHTML = `<p class="fatal">${t('c.engineFail', { err: S.fatal })}</p>`;
     return;
   }
   try {
@@ -1579,6 +1650,7 @@ async function boot() {
   loadSettings();
   loadStats();
   wire();
+  relang();
   newGame();
 }
 boot();

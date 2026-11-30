@@ -66,7 +66,7 @@ function freshI18n(storage) {
 
 // Tables and page sources
 {
-  const PENDING = new Set(['leekha.html', 'tarneeb.html', 'four-hundred.html']);
+  const PENDING = new Set(['tarneeb.html', 'four-hundred.html']);
   const I = freshI18n(fakeStorage());
   const tableFiles = fs.readdirSync(WEB).filter(f => /^text-.*\.js$/.test(f));
   ok(tableFiles.includes('text-common.js'), 'common table exists');
@@ -94,7 +94,8 @@ function freshI18n(storage) {
   const used = new Set();
   for (const [f, src] of sources) {
     for (const m of src.matchAll(/data-t(?:-html|-title|-aria|-placeholder)?="([^"]+)"/g)) used.add(m[1]);
-    for (const m of src.matchAll(/\b(?:t|tn|tSeat|I18n\.t|I18n\.tn|I18n\.tSeat)\(\s*'([\w.]+)'/g)) used.add(m[1]);
+    // A key built from a prefix ('c.seat' + s) is not a key: those are listed in an i18n-keys comment.
+    for (const m of src.matchAll(/\b(?:t|tn|tSeat|I18n\.t|I18n\.tn|I18n\.tSeat)\(\s*'([\w.]+)'\s*[,)]/g)) used.add(m[1]);
     for (const m of src.matchAll(/\bkey:\s*'([\w.]+)'/g)) used.add(m[1]);
     for (const m of src.matchAll(/\bk:\s*'([\w.]+)'/g)) used.add(m[1]);
     // Keys built from a prefix and a value are listed in a comment: // i18n-keys: c.seat0 c.seat1 ...
@@ -115,7 +116,10 @@ function freshI18n(storage) {
       if (/<\/style>/.test(line)) { inStyle = false; return; }
       if (inStyle || /i18n-ok|console\.|^\s*\/\//.test(line)) return;
       // Text inside an element with a data-t key is the English fallback that applyStatic replaces.
-      const code = line.replace(/\/\/.*$/, '').replace(/(<[^>]*\sdata-t(?:-html)?="[^"]+"[^>]*>)[^<]*/g, '$1');
+      const code = line.replace(/\/\/.*$/, '').replace(/(<[^>]*\sdata-t(?:-html)?="[^"]+"[^>]*>)[^<]*/g, '$1')
+        // Attributes that never hold visible text, and translated attributes whose English is the fallback.
+        .replace(/\s(?:aria-label|title|placeholder)="[^"]*"(?=[^>]*\sdata-t-(?:aria|title|placeholder)=)/g, ' ')
+        .replace(/\s(?:class|style|id|name|type|value|role|for|rel|href|src|dir|data-[\w-]+)="[^"]*"/g, ' ');
       const strings = [...code.matchAll(/'([^'\\]*(?:\\.[^'\\]*)*)'|"([^"\\]*)"|`([^`]*)`|>([^<>{}]+)</g)].map(m => m[1] || m[2] || m[3] || m[4] || '');
       for (const s of strings) {
         const plain = s.replace(/\$\{[^}]*\}/g, ' ').replace(/<[^>]*>/g, ' ');
