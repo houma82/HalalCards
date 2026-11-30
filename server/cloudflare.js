@@ -61,12 +61,15 @@ function makeServer({ games, wasm, platform }) {
   }
 
   class RoomObject {
-    constructor(ctx) { this.ctx = ctx; this.room = null; this.sockets = new Map(); this.n = 0; }
+    constructor(ctx) { this.ctx = ctx; this.room = null; this.loading = null; this.sockets = new Map(); this.n = 0; }
     newRoom() {
       const s = this.ctx.storage;
       const room = new Room({ games, clock, random, instantiate,
-        store: { get: k => s.get(k), put: (k, v) => s.put(k, v), deleteAll: () => s.deleteAll() } });
-      room.onSend = (cid, text) => { const ws = this.sockets.get(cid); if (ws) ws.send(text); };
+        store: { get: k => s.get(k), put: (k, v) => s.put(k, v), deleteAll: async () => { await s.deleteAlarm(); await s.deleteAll(); } } });
+      room.onSend = (cid, text) => {
+        const ws = this.sockets.get(cid);
+        if (ws) try { ws.send(text); } catch (e) { this.drop(room, cid); }
+      };
       room.onClose = cid => {
         const ws = this.sockets.get(cid);
         this.sockets.delete(cid);
@@ -74,7 +77,27 @@ function makeServer({ games, wasm, platform }) {
       };
       return room;
     }
-    async current() { return this.room && !this.room.dead ? this.room : null; }
+    // The room in memory, or the stored one rebuilt after a restart or an eviction; null when there is none.
+    // Requests that arrive while it loads wait for the same load.
+    current() {
+      if (this.room && !this.room.dead) return Promise.resolve(this.room);
+      if (!this.loading) this.loading = this.load().finally(() => { this.loading = null; });
+      return this.loading;
+    }
+    async load() {
+      this.room = null;
+      const room = this.newRoom();
+      if (!await room.restore()) return null;
+      this.room = room;
+      await this.ctx.storage.setAlarm(clock.now() + GC_MS);
+      return room;
+    }
+    // A safety net for storage the Room could not delete itself, for example after an eviction during the hold.
+    async alarm() {
+      if (this.room && !this.room.dead) return this.ctx.storage.setAlarm(clock.now() + GC_MS);
+      await this.ctx.storage.deleteAlarm();
+      await this.ctx.storage.deleteAll();
+    }
     async fetch(request) {
       if (new URL(request.url).pathname === '/create' && request.method === 'POST') {
         if (await this.current()) return new Response(null, { status: 409 });
@@ -84,6 +107,7 @@ function makeServer({ games, wasm, platform }) {
         const room = this.newRoom();
         if (!await room.create(game)) return new Response(null, { status: 404 });
         this.room = room;
+        await this.ctx.storage.setAlarm(clock.now() + GC_MS);
         return new Response(null, { status: 201 });
       }
       const room = await this.current();

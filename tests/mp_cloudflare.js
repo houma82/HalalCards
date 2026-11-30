@@ -194,6 +194,85 @@ test('a ninth connection to a room is refused and not counted as a wrong code', 
   assert.strictEqual(counts ? counts.wrong : 0, 0);
 });
 
+test('a restarted room object rebuilds the room from storage, and players rejoin with their tokens', async () => {
+  const t = setup();
+  const code = await newRoom(t, 'tarneeb');
+  const a = await open(t, code);
+  await hello(a, 'Ali');
+  const token = a.last('welcome').token;
+  await a.send({ t: 'sit', seat: 0 });
+  await t.tick(code, 2000); // the pending save lands
+  t.env.ROOMS.restart(code);
+  assert.deepStrictEqual(await (await t.req('GET', '/room/' + code)).json(), { game: 'tarneeb' });
+  const a2 = await open(t, code);
+  await hello(a2, 'Ali', token);
+  const room = a2.obj.room;
+  assert.strictEqual(room.staying().length, 1);
+  assert.strictEqual(room.st.seats[0], room.staying()[0].id);
+  assert.strictEqual(a2.obj.ctx.storage.alarm, t.clock.now() + GC_MS);
+});
+
+test('two requests to a cold room object load the room once', async () => {
+  const t = setup();
+  const code = await newRoom(t, '400');
+  t.env.ROOMS.restart(code);
+  const storage = t.obj(code).ctx.storage;
+  storage.gets = 0;
+  const [r1, r2] = await Promise.all([t.req('GET', '/room/' + code), t.req('GET', '/room/' + code)]);
+  assert.deepStrictEqual([r1.status, r2.status], [200, 200]);
+  assert.strictEqual(storage.gets, 1);
+});
+
+test('the clean-up alarm keeps live rooms and deletes rooms nobody came back to', async () => {
+  const t = setup();
+  const code = await newRoom(t, 'leekha');
+  const storage = t.obj(code).ctx.storage;
+  assert.strictEqual(storage.alarm, t.clock.now() + GC_MS);
+  const a = await open(t, code);
+  await hello(a, 'Ali');
+  t.clock.t += GC_MS;
+  await t.obj(code).alarm();
+  assert.strictEqual(storage.alarm, t.clock.now() + GC_MS);
+  assert.ok(storage.m.has('room'));
+  t.env.ROOMS.restart(code);
+  await t.obj(code).alarm();
+  assert.strictEqual(storage.m.size, 0);
+  assert.strictEqual(storage.alarm, null);
+  assert.strictEqual((await t.req('GET', '/room/' + code)).status, 404);
+});
+
+test('a deleted room leaves no storage, no alarm and no open sockets', async () => {
+  const t = setup();
+  const code = await newRoom(t, 'tarneeb');
+  const a = await open(t, code), b = await open(t, code);
+  await hello(a, 'Ali');
+  await hello(b, 'Badr');
+  await a.send({ t: 'leave' });
+  await b.send({ t: 'leave' });
+  const storage = t.obj(code).ctx.storage;
+  assert.strictEqual(t.obj(code).room.dead, true);
+  assert.strictEqual(storage.m.size, 0);
+  assert.strictEqual(storage.alarm, null);
+  assert.ok(a.server.closed && b.server.closed);
+  assert.strictEqual(t.obj(code).sockets.size, 0);
+  assert.strictEqual((await t.req('GET', '/room/' + code)).status, 404);
+});
+
+test('a socket that fails to send counts as a drop', async () => {
+  const t = setup();
+  const code = await newRoom(t, 'tarneeb');
+  const a = await open(t, code), b = await open(t, code);
+  await hello(a, 'Ali');
+  await hello(b, 'Badr');
+  const errors = [];
+  a.obj.room.onError = e => errors.push(e);
+  a.server.closed = true; // the peer vanished without a close event
+  await b.send({ t: 'sit', seat: 2 });
+  await H.settle(a.obj.room);
+  assert.deepStrictEqual(errors, []);
+  assert.deepStrictEqual(a.obj.room.staying().map(p => p.name), ['Badr']);
+  assert.strictEqual(a.obj.sockets.size, 1);
+});
 (async () => {
   for (const [name, fn] of tests) { await fn(); console.log('ok:', name); }
   console.log('mp_cloudflare: all passed');
