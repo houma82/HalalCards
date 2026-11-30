@@ -107,8 +107,12 @@ function loadSettings() {
   S.settings.styles = NO_STYLES.map((d, i) => (i && Array.isArray(st) && Object.hasOwn(STYLES, st[i]) ? st[i] : d));
 }
 let ST = Stats.emptyStats();
-function loadStats() { try { ST = Stats.load(localStorage.getItem('400-stats')); } catch (e) { ST = Stats.emptyStats(); } }
-function saveStats() { try { localStorage.setItem('400-stats', Stats.dump(ST)); } catch (e) {} }
+// Online hands go to a store of their own (STO), grouped by room game.
+let STO = Stats.emptyStats();
+const loadStore = key => { try { return Stats.load(localStorage.getItem(key)); } catch (e) { return Stats.emptyStats(); } };
+const saveStore = (key, st) => { try { localStorage.setItem(key, Stats.dump(st)); } catch (e) {} };
+function loadStats() { ST = loadStore('400-stats'); STO = loadStore('400-stats-online'); }
+function saveStats() { saveStore('400-stats', ST); saveStore('400-stats-online', STO); }
 function saveSettings() {
   try { localStorage.setItem('400-settings', JSON.stringify(S.settings)); } catch (e) {}
 }
@@ -491,6 +495,7 @@ async function onlineHandOver(m) {
   S.handResult = { parts: [made.length === 4 ? E('fh.allMade') : made.length === 0 ? E('fh.noneMade')
     : E('fh.madeFailed', { seatsMade: made, seatsFailed: [0, 1, 2, 3].filter(p => !made.includes(p)) }),
   ...(S.gameOver ? [S.gameOver.how] : S.tiedTop ? [E('fh.tiedTop')] : [])] };
+  try { recordOnlineStats(m); } catch (e) {} // statistics never hold up the game
   S.bestLine = null;
   await stopBestLine();
   const loaded = await loadRecord(rec).catch(() => false);
@@ -636,6 +641,32 @@ function recordStats(delta) {
   if (S.gameOver) Stats.finishGame(ST, S.gameId, S.gameOver.winner === 0 ? 'win' : 'loss');
   saveStats();
   runPerfect(S.gameId, S.handNo, finishId);
+}
+
+// Online: the server's record of the hand goes to the online store, and its perfect-play figure is worked out
+// from the same record. A watcher (not seated, or waiting for a seat) has no hand of their own.
+const dealSig = rec => rec.dealt.map(h => h.join('.')).join('/');
+function perfectOnline(run, r, n) {
+  if (!r || !pworker) return;
+  const token = ++perfectToken;
+  run(token).then(lost => { if (token === perfectToken && Stats.setPerfect(STO, r.id, n, r.finishId, lost)) saveStats(); }).catch(() => {});
+}
+function recordOnlineStats(m) {
+  if (!M.lobby || !M.lobby.seated || M.lobby.waiting) return;
+  const rec = m.record, n = S.handNo, bids = [0, 0, 0, 0];
+  rec.bids.forEach(([p, b]) => { bids[p] = b; });
+  const rules = { win13: !!S.rules.win13, target: S.rules.target };
+  const hand = {
+    undo: 0, coach: { checked: 0, mistakes: 0, lost: 0 }, score: rec.delta[0], team: rec.delta[0] + rec.delta[2],
+    bid: 1, made: rec.tricks[0] >= bids[0],
+  };
+  const r = Stats.recordOnline(STO, { code: M.code, n, sig: dealSig(rec), game: { levels: null, rules }, hand, result: m.over ? (m.over.winner === 0 ? 'win' : 'loss') : null });
+  if (r) saveStats();
+  const prec = {
+    rules: { win13: 0 }, dealer: rec.dealer, totals: m.scores.map((x, i) => x - rec.delta[i]),
+    dealt: rec.dealt, bids: rec.bids, hist: rec.play, claimAt: null,
+  };
+  perfectOnline(token => Stats.perfect400(papi, prec, { stale: () => token !== perfectToken }), r, n);
 }
 
 // ---------- Best play column ----------
@@ -1166,11 +1197,18 @@ function openStats() {
   renderStats();
   $('dlgStats').showModal();
 }
-function renderStats() {
-  const sum = Stats.summarize(ST, GAME, I18n.t);
-  $('statsClear').textContent = t(clearArmed ? 'c.tapClear' : 'c.clearStats');
+function statsRows(sum) {
   const head = sum.oneColumn ? `<tr><td></td><td>${t('c.allGames')}</td></tr>` : `<tr><td></td><td>${t('c.last20')}</td><td>${t('c.allGames')}</td></tr>`;
-  $('statsTable').innerHTML = head + sum.rows.map(r => `<tr><td>${r.label}</td>${sum.oneColumn ? '' : `<td>${r.recent}</td>`}<td>${r.overall}</td></tr>`).join('');
+  return head + sum.rows.map(r => `<tr><td>${r.label}</td>${sum.oneColumn ? '' : `<td>${r.recent}</td>`}<td>${r.overall}</td></tr>`).join('');
+}
+function renderStats() {
+  const solo = Stats.summarize(ST, GAME, I18n.t), on = Stats.summarize(STO, GAME, I18n.t, { online: true });
+  const sum = { games: solo.games + on.games };
+  $('statsClear').textContent = t(clearArmed ? 'c.tapClear' : 'c.clearStats');
+  $('statsTable').innerHTML = statsRows(solo);
+  // The headings and the online table show once you have played online.
+  $('statsSoloHead').hidden = $('statsOnlineHead').hidden = $('statsOnline').hidden = !on.games;
+  $('statsOnline').innerHTML = on.games ? statsRows(on) : '';
   $('statsNote').textContent = sum.games ? t('c.statsNote') + ' ' + t('fh.statsPoints') : t('c.statsEmpty');
 }
 
@@ -1213,7 +1251,7 @@ function wire() {
   $('statsClose').onclick = () => $('dlgStats').close();
   $('statsClear').onclick = () => {
     if (!clearArmed) { clearArmed = true; $('statsClear').textContent = t('c.tapClear'); return; }
-    ST = Stats.emptyStats(); saveStats();
+    ST = Stats.emptyStats(); STO = Stats.emptyStats(); saveStats();
     clearArmed = false;
     renderStats();
   };

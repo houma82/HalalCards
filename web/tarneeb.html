@@ -188,6 +188,8 @@ select { font: inherit; padding: 4px 6px; border-radius: 6px; border: 1px solid 
 .dlg-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .dlg-actions.wrap { flex-wrap: wrap; }
 .stats { width: 100%; border-collapse: collapse; font-size: 14px; }
+.stats-head { margin: 12px 0 2px; font-size: 14px; font-weight: 600; }
+.stats[hidden], .stats-head[hidden] { display: none; }
 .stats td { padding: 5px 4px; border-bottom: 1px solid var(--line); }
 .stats td + td { text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; unicode-bidi: plaintext; }
 .stats tr:first-child td { color: var(--muted); font-size: 12.5px; }
@@ -366,7 +368,7 @@ body:not(.online) .online-only { display: none !important; }
   <header>
     <button type="button" class="icon-btn" id="btnGames" data-t-title="c.home" data-t-aria="c.home"></button>
     <h1 data-t="pk.tarneeb">Tarneeb</h1>
-    <button type="button" class="icon-btn solo-only" id="btnStats" data-t-title="c.statistics" data-t-aria="c.statistics"></button>
+    <button type="button" class="icon-btn" id="btnStats" data-t-title="c.statistics" data-t-aria="c.statistics"></button>
     <button type="button" class="icon-btn" id="btnLang" data-t-title="c.langSwitch" data-t-aria="c.langSwitch"></button>
     <button type="button" class="icon-btn" id="btnSettings" data-t-title="c.settings" data-t-aria="c.settings"></button>
     <button type="button" class="icon-btn" id="btnNew" data-t-title="c.newGame" data-t-aria="c.newGame"></button>
@@ -486,7 +488,10 @@ body:not(.online) .online-only { display: none !important; }
 
 <dialog id="dlgStats">
   <h3 data-t="c.statistics">Statistics</h3>
+  <h4 class="stats-head" id="statsSoloHead" data-t="c.statsSolo" hidden>Against the computer</h4>
   <table class="stats" id="statsTable"></table>
+  <h4 class="stats-head" id="statsOnlineHead" data-t="c.statsOnline" hidden>Online</h4>
+  <table class="stats" id="statsOnline" hidden></table>
   <p class="hand-note" id="statsNote"></p>
   <div class="dlg-actions">
     <button type="button" class="btn" id="statsClear" data-t="c.clearStats">Clear statistics</button>

@@ -68,6 +68,8 @@
     'c.allGames': { en: 'All games', ar: 'كل الألعاب' },
     'c.last20': { en: 'Last 20 games', ar: 'آخر 20 لعبة' },
     'c.statsNote': { en: 'The coach judges each choice from what you could see. Perfect play judges each card with every hand visible, so it is harsher.', ar: 'المدرّب يحكم على كل خيار بما كنت تراه. أفضل لعب يحكم على كل ورقة وكل الأوراق مكشوفة، لذلك هو أقسى.' },
+    'c.statsSolo': { en: 'Against the computer', ar: 'ضد الكمبيوتر' },
+    'c.statsOnline': { en: 'Online', ar: 'عبر الإنترنت' },
     'c.statsEmpty': { en: 'No hands played yet.', ar: 'لم تُلعب أي فت بعد.' },
     'c.undoLast': { en: 'Undo last card', ar: 'تراجع عن آخر ورقة' },
     'c.reviewHand': { en: 'Review hand', ar: 'راجع الفت' },
