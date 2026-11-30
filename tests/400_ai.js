@@ -58,6 +58,6 @@ const thrownAt = mode => {
   return n;
 };
 const t0 = thrownAt(0), t3 = thrownAt(3);
-assert.ok(t0 < 50, `thrown in with mode 0: ${t0} of 300`); // measured 33
-assert.ok(t3 < 80, `thrown in with mode 3: ${t3} of 300`); // measured 51
+assert.ok(t0 < 45, `thrown in with mode 0: ${t0} of 300`); // measured 33
+assert.ok(t3 < 70, `thrown in with mode 3: ${t3} of 300`); // measured 51
 console.log(`400 ai: ok (search gains ${(diff / played).toFixed(2)} points per hand; thrown in ${t0} (mode 0) and ${t3} (mode 3) of 300)`);

@@ -105,7 +105,7 @@ struct Style { int id; float cardTol, bidTol, rate; }; // id 0 Steady, 1 Bold bi
 static Style styles[4];
 static int habitN[4];
 // Card tolerance (points), bid tolerance (game value), habit rate.
-static const float STYLE_DIALS[5][3] = { {0, 0, 0}, {0.5f, 0.015f, 0.8f}, {1.0f, 0.03f, 0.8f}, {1.0f, 0.03f, 0.9f}, {1.5f, 0.045f, 1.0f} };
+static const float STYLE_DIALS[5][3] = { {0, 0, 0}, {0.5f, 0.0075f, 0.8f}, {1.0f, 0.01f, 0.8f}, {1.0f, 0.02f, 0.8f}, {1.0f, 0.02f, 0.7f} };
 static void initStyles() { for (int s = 0; s < 4; s++) { styles[s] = {0, 0, 0, 0}; habitN[s] = 0; } }
 
 // A team's score for the mood is its better player's. Near the end (7 points or fewer to go) a team is
