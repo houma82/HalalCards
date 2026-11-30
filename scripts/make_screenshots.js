@@ -1,5 +1,5 @@
 // Regenerates the manifest screenshots in web/ by playing a few tricks in headless Chrome.
-// Run: node --experimental-websocket scripts/make_screenshots.js   (Node 22+ needs no flag)
+// Run: node scripts/make_screenshots.js
 // Needs Google Chrome; set CHROME to its binary if it isn't in the default macOS location.
 // Build web/leekha.wasm first. Uses only Node built-ins.
 const { spawn } = require('child_process');

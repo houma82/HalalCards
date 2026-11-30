@@ -13,7 +13,7 @@ Offline card game app for Leekha, the Lebanese Hearts variant, plus Tarneeb and 
 - `tests/`: Node tests that load `web/leekha.wasm` directly, plus a Playwright PWA test. They were written during prototyping, so expect to tidy them.
 - `server/`: the multiplayer server (design `docs/superpowers/specs/2026-11-29-multiplayer-design.md`, first plan `docs/superpowers/plans/2026-11-30-multiplayer-server-core.md`). `room.js` (seats, host, lobby, timers, scores, storage and limits; no game rules), `protocol.js` (the strict message checker, names, rules, allowed origins, `VERSION`), `ids.js` (room codes, tokens and their hashes), `turn.js` (turning seats so each player sits at 0), `games/` (one module per game wrapping its wasm, listed in `games/index.js`: Tarneeb, 400 and Leekha; Leekha's module holds each pass until all four are in, then applies them together, and rebuilds a hand after a restart with `load_prepass`). No packages and no Node-only APIs, so the same code runs on Cloudflare.
 
-`.github/workflows/deploy.yml` runs on every push to `main`: it builds the engine with clang 17, runs the engine tests, stamps `VERSION` in `sw.js`, and deploys `web/` to GitHub Pages.
+`.github/workflows/deploy.yml` runs on every push to `main`: it builds the engine with clang 17, runs the engine tests on Node 26.12.1 (the version used locally too, through nvm), stamps `VERSION` in `sw.js`, and deploys `web/` to GitHub Pages.
 
 ## Game rules (as implemented)
 
@@ -132,7 +132,7 @@ Every page can show English or Arabic (design: `docs/superpowers/specs/2026-11-3
 
 - `sw.js` is cache-first over a fixed file list. The repository copy says `leekha-dev`; the deploy workflow replaces it with `leekha-<commit>-<run>` so every deploy reaches installed copies. A waiting worker triggers the "A new version is ready" banner; tapping Update activates it and reloads.
 - iPhone shows a one-time "Add to Home Screen" hint. Chrome and Android catch `beforeinstallprompt` and show an Install banner ("Not now" is remembered under `leekha-install-dismissed`) plus an Install app button in the settings dialog. On phones the table shrinks by the banner's height (`--banner-h`).
-- The manifest has two screenshots for the install dialog. Regenerate them with `node --experimental-websocket scripts/make_screenshots.js` (headless Chrome, Node built-ins only). They are not in the offline cache.
+- The manifest has two screenshots for the install dialog. Regenerate them with `node scripts/make_screenshots.js` (headless Chrome, Node built-ins only). They are not in the offline cache.
 - No external requests: system fonts only.
 
 ## Findings from prototyping
