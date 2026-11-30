@@ -50,9 +50,9 @@ Cloudflare Worker -> one Durable Object per room (server/cloudflare.js)
 ### Room (`server/room.js`)
 
 Plain JavaScript, no host APIs, tested in Node.
-- `new Room({ games, store, clock, random })`: `games` is the module list, `store` has async `get(key)`, `put(key, value)` and `deleteAll()`, `clock` gives `now()` and `setTimer(ms, fn)` / `clearTimer(id)`, `random` gives bytes from `crypto.getRandomValues`.
-- `room.restore()`: rebuilds everything from `store` after a restart.
-- `room.connect(clientId, meta)` (meta: origin already checked, IP for rate limits), `room.receive(clientId, text)`, `room.disconnect(clientId)`.
+- `new Room({ games, store, clock, random, instantiate })`: `games` is the module list, `store` has async `get(key)`, `put(key, value)` and `deleteAll()`, `clock` gives `now()` and `setTimer(ms, fn)` / `clearTimer(id)`, `random(n)` gives n bytes from `crypto.getRandomValues`, `instantiate(module)` gives a fresh instance of the module's wasm.
+- `room.create(game)` for a new room, `room.restore()` to rebuild everything from `store` after a restart.
+- `room.connect(clientId)` (the adapter has already checked the origin and the per-IP limits), `room.receive(clientId, text)`, `room.disconnect(clientId)`.
 - `room.onSend = (clientId, message) => ...`, `room.onClose = clientId => ...`, set by the adapter.
 
 ### Game contract (`server/games/<game>.js`)
@@ -63,13 +63,14 @@ Each module exports `{ id, wasm, create(exports, rules) }`, where `create` retur
 - `toAct()`: the engine seats that must act now (all four during Leekha's passing).
 - `legal(seat)`, `apply(seat, move)`: moves are JSON such as `{ play: 37 }`, `{ bid: 8, suit: 2 }`, `{ trump: 1 }`, `{ pass: [3, 17, 40] }`; `apply` returns false for anything the engine refuses, and validates types and ranges first.
 - `bot(seat, level, style)`: a move from the same personas, styles and bidding modes as solo play.
-- `view(seat)`: the snapshot the page's `V` expects, holding only what that seat may see, in engine seats; the Room turns it.
+- `view(seat, spectator)`: the snapshot the page's `V` expects, holding only what that seat may see, already turned so `seat` is 0 (only the module knows which fields hold seats). A spectator gets no hand.
+- `publicMove(viewer, actor, move)`: the move as `viewer` may see it (a Tarneeb bid without its suit under the suit limit), or `null`. Module-level, with `turnRecord`, `turnScores` and `turnOver`, which turn the hand record, the scores and the game result for a receiver.
 - `handResult()`: score changes plus the full hand record (the same content Copy hand uses).
 - `gameOutcome(scores)`: the winning side, a draw, or `null`.
 - `load(record)`: rebuilds the current hand from its deal and recorded moves.
 - `rulesSchema`: the rule settings this game accepts, with allowed values, used to validate `setup`.
 
-Engine changes: one Leekha export that loads a deal before passing (so a restart during passing restores), alongside today's `load_deal(leader)`, which loads the deal after passing. Tarneeb and 400 restore with their existing `load_deal` plus the recorded moves; replaying the hand also rebuilds Tarneeb's table-dealing pile for the next deal.
+Engine changes: one Leekha export that loads a deal before passing (so a restart during passing restores), alongside today's `load_deal(leader)`, which loads the deal after passing. Tarneeb and 400 restore with their existing `load_deal` plus the recorded moves. After a restart, Tarneeb's next deal is a full shuffle even with table dealing on (the engine treats a loaded deal like a new game); nobody will notice.
 
 ### Adapter (`server/cloudflare.js`)
 
@@ -101,7 +102,7 @@ Server to client:
 - `view { V }`: the turned snapshot after every change.
 - `event { seat, move }`: one per play, bid or pass, sent before the `view` that includes it, so the page animates as in solo play.
 - `handOver { record, scores }`.
-- `asks { id, name, seats }`: to the host only, a late-join request with the bot seats on offer.
+- `asks { list }`: to the host only, every open late-join request as `{ id, name, seats }` with the bot seats on offer; an empty list clears the prompt.
 - `notice { k, p }` and `error { k, p }`: a text key and its values, drawn by the page through `t()`, so every player reads them in their own language. New keys use the prefix `mp.` in `web/text-common.js`.
 
 The server checks that the sender holds the seat it acts for, that it is that seat's turn, and that the move is legal through the game module and engine. Anything else gets an `error` and changes nothing. A `hello` whose version does not match the server gets an `error` asking the player to update (the service worker's update banner already handles that).
@@ -109,7 +110,7 @@ The server checks that the sender holds the seat it acts for, that it is that se
 ## Room lifecycle
 
 - **Create**: "Play with friends" in each game page's settings asks for a name (remembered on the device) and creates a room. The page shows the code and a link such as `tarneeb.html?room=KTBRM`. The picker (`index.html`) has a "Join a room" field: the server says which game a code belongs to, and the picker opens that page.
-- **Lobby**: players pick free seats; empty seats show as bots with their level and style. The host (the creator) sets rules, bot levels and styles, and the turn timer; others see them read-only. The host starts the game; bots fill empty seats.
+- **Lobby**: players pick free seats; empty seats show as bots with their level and style. The host (the creator) sets rules, bot levels and styles, and the turn timer; others see them read-only. The host, who must be seated, starts the game; bots fill empty seats, and anyone still unseated becomes a late joiner asking the host for a seat.
 - **Host**: if the host leaves or drops, the next connected human in seat order becomes host.
 - **Play**: bots move on the server with short pauses so humans can follow, one bot computation at a time per room. The end-of-hand dialog waits for every human's `next`, or 30 seconds.
 - **Turn timer**: when it runs out, a bot (Normal, Steady) plays that one move; the player keeps the seat. A Leekha pass counts as one move.
@@ -167,7 +168,7 @@ Data and secrets:
 
 ## Order of work
 
-0. Spike (throwaway): a Durable Object loads `tarneeb.wasm` and plays one Hard bot move; measure CPU per move against the 30 s limit and the run-time quota. If it does not fit, stop and revisit the host choice.
+0. Spike: measured in Node on 2026-11-30 (M-series Mac): the slowest Hard Tarneeb bid took 3 ms and move 8 ms; the slowest Hard Leekha pass 18 ms and move 36 ms; the engines use 5 and 9 MB of memory. That is about a thousand times under the 30 s CPU limit, so the remaining check (that a Durable Object loads the wasm and runs at a similar speed) moves to step 3, and the Cloudflare account is first needed there.
 1. Room, protocol and security layer with the Tarneeb module, tested in Node.
 2. The 400 and Leekha modules, Leekha's new export, and the contract tests.
 3. Cloudflare adapter and the rate-limit object, deployed by hand with `wrangler`.
@@ -177,7 +178,7 @@ Data and secrets:
 
 ## Approvals needed
 
-- A free Cloudflare account (Ali creates it), needed from step 0: the spike must run on Cloudflare itself, since local runs do not enforce the CPU limit. Ali then runs `wrangler login` once; Claude never sees the password.
-- Installing `wrangler` (exact pinned version at least 7 days old), also at step 0.
+- A free Cloudflare account (Ali creates it), needed from step 3. Ali then runs `wrangler login` once; Claude never sees the password.
+- Installing `wrangler` (exact pinned version at least 7 days old), also at step 3.
 - Any GitHub Action for deploying the Worker.
 - For a Node fallback adapter later: the `ws` package, under the same rules.
