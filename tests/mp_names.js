@@ -44,12 +44,13 @@ assert.strictEqual(I18n.seatName(1), I18n.t('c.seat1'));
 // mp-ui.js builds its dialogs with textContent only.
 const ui = require('fs').readFileSync(require('path').join(__dirname, '..', 'web', 'mp-ui.js'), 'utf8');
 assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(ui), 'mp-ui.js never builds HTML from strings');
+assert.ok(/U\.styleNames\.map\(\(k, id\) => \[id, t\(k\)\]\)/.test(ui), 'mp-ui.js names bot styles with the page\'s keys');
 // mp-page.js isolates names in notices and builds no HTML; every game page draws seat names through I18n.seatName.
 const web = f => require('fs').readFileSync(require('path').join(__dirname, '..', 'web', f), 'utf8');
 const pg = web('mp-page.js');
 assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(pg), 'mp-page.js never builds HTML from strings');
 assert.ok(/I18n\.isolate\(m\.p\.name\)/.test(pg), 'mp-page.js isolates names in notices');
-for (const f of ['tarneeb.html', 'four-hundred.html']) {
+for (const f of ['tarneeb.html', 'four-hundred.html', 'leekha.html']) {
   const src = web(f);
   assert.ok(/const name = s => I18n\.seatName\(s\);/.test(src), f + ' draws seat names through I18n.seatName');
   assert.ok(src.includes('<script src="mp-page.js"></script>'), f + ' loads mp-page.js');

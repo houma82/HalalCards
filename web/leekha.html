@@ -298,6 +298,22 @@ button, .card { touch-action: manipulation; }
 .lang-row .btn[aria-pressed="true"] { border-color: var(--accent); font-weight: 600; }
 .dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: var(--suit); vertical-align: middle; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+/* Online play */
+.online .solo-only, .online #coachPanel, .online #btnUndo, .online #btnReplay, .online #btnHandUndo, .online #btnHandReplay, .online #btnHintM, .online .coach-msg { display: none !important; }
+.mp-timer { grid-area: tr; align-self: start; justify-self: end; z-index: 3; font-weight: 600; font-size: 14px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 2px 8px; white-space: nowrap; }
+.mp-timer[hidden] { display: none; }
+body:not(.online) .online-only { display: none !important; }
+.mp-timer.low { color: var(--glow); }
+.mp-dlg { max-width: min(440px, 92vw); }
+.mp-dlg .hint { color: var(--muted); font-size: 12.5px; }
+.mp-dlg input { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
+.mp-seats { display: grid; gap: 6px; margin: 10px 0; }
+.mp-seat { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mp-pos { min-width: 64px; color: var(--muted); }
+.mp-who { flex: 1; unicode-bidi: plaintext; }
+.mp-share input { flex: 1; min-width: 0; }
+.mp-wait { font-weight: 600; }
+.chip.away { opacity: .7; }
 </style>
 </head>
 <body>
@@ -317,6 +333,7 @@ button, .card { touch-action: manipulation; }
         <div class="seat left" id="seat3"></div>
         <div class="seat right" id="seat1"></div>
         <div class="seat bottom" id="seat0"></div>
+        <div class="mp-timer" id="mpTimer" hidden></div>
         <div class="center" id="center">
           <div class="slot bottom" id="slot0"></div><div class="slot right" id="slot1"></div>
           <div class="slot top" id="slot2"></div><div class="slot left" id="slot3"></div>
@@ -341,7 +358,7 @@ button, .card { touch-action: manipulation; }
       </div>
     </section>
     <aside>
-      <div class="panel">
+      <div class="panel" id="coachPanel">
         <h2 data-t="c.coach">Coach</h2>
         <div class="coach-row">
           <button class="btn" id="btnHint" data-t="c.showBest">Show best play</button>
@@ -369,7 +386,7 @@ button, .card { touch-action: manipulation; }
 <dialog id="dlgSettings">
   <form method="dialog" id="formSettings">
     <h3 data-t="lk.rulesPlayers">Rules and players</h3>
-    <fieldset>
+    <fieldset class="solo-only">
       <legend data-t="lk.legendGame">Game</legend>
       <div class="row">
         <label><input type="radio" name="mode" value="team" checked> <span data-t="lk.partnership">Partnership</span></label>
@@ -382,7 +399,7 @@ button, .card { touch-action: manipulation; }
       <label class="opt"><input type="checkbox" name="avoid" checked><span data-t="lk.avoid">Avoid taking a leekha</span>
         <small data-t="lk.avoidDesc">If a leekha is in the trick and you can play under the winning card, you must.</small></label>
     </fieldset>
-    <fieldset>
+    <fieldset class="solo-only">
       <legend data-t="c.computerPlayers">Computer players</legend>
       <div class="row"><span data-t="c.strength">Strength</span>
         <select name="difficulty">
@@ -398,13 +415,18 @@ button, .card { touch-action: manipulation; }
       <div class="row"><span style="min-width:110px" data-t="c.seatLeft">Ziad (left)</span><select name="style3"></select></div>
       <small class="hint" id="styleDesc3"></small>
     </fieldset>
+    <fieldset class="solo-only">
+      <legend data-t="mp.playFriends">Play with friends</legend>
+      <small class="hint" data-t="mp.playFriendsDesc">Creates a room online. Friends join with its code or link.</small>
+      <div class="row"><button type="button" class="btn" id="btnFriends" data-t="mp.playFriends">Play with friends</button></div>
+    </fieldset>
     <fieldset>
       <legend data-t="lk.playDisplay">Play and display</legend>
       <div class="row lang-row"><span data-t="c.lang">Language</span> <button type="button" class="btn" data-lang="en">English</button> <button type="button" class="btn" data-lang="ar">عربي</button></div><!-- i18n-ok: language names stay in their own language -->
       <div class="row"><span data-t="c.animSpeed">Animation speed</span> <select name="speed" id="selSpeed"></select></div>
       <label class="opt"><input type="checkbox" name="autoForced" id="chkAutoForced"><span data-t="c.autoForced">Play forced cards automatically</span>
         <small data-t="c.autoForcedDesc">When only one of your cards can be played, it plays itself.</small></label>
-      <label class="opt"><input type="checkbox" name="stopAtPoints" id="chkStopAtPoints"><span data-t="lk.stopAtPoints">End the hand when all points are taken</span>
+      <label class="opt solo-only"><input type="checkbox" name="stopAtPoints" id="chkStopAtPoints"><span data-t="lk.stopAtPoints">End the hand when all points are taken</span>
         <small data-t="lk.stopAtPointsDesc">Once all 36 points are taken, the rest of the hand can't change the score.</small></label>
       <small class="hint" data-t="lk.changeNow">These change right away, without starting a new game.</small>
       <div class="row"><button type="button" class="btn" id="btnStats" data-t="c.statistics">Statistics</button></div>
@@ -412,7 +434,7 @@ button, .card { touch-action: manipulation; }
     </fieldset>
     <div class="dlg-actions">
       <button class="btn" value="cancel" data-t="c.cancel">Cancel</button>
-      <button class="btn primary" value="apply" data-t="c.startNewGame">Start new game</button>
+      <button class="btn primary solo-only" value="apply" data-t="c.startNewGame">Start new game</button>
     </div>
   </form>
 </dialog>
@@ -441,6 +463,7 @@ button, .card { touch-action: manipulation; }
     <button class="btn" id="btnHandUndo" data-t="c.undoLast">Undo last card</button>
     <button class="btn" id="btnHandReplay" data-t="c.replayHand">Replay hand</button>
     <button class="btn" id="btnReview" data-t="c.reviewHand">Review hand</button>
+    <button class="btn online-only" id="btnHandRoom" data-t="mp.room">Room</button>
     <button class="btn primary" id="btnNext" data-t="c.nextHand">Next hand</button>
   </div>
 </dialog>
@@ -475,13 +498,16 @@ button, .card { touch-action: manipulation; }
 <script src="text-common.js"></script>
 <script src="text-leekha.js"></script>
 <script src="stats.js"></script>
+<script src="mp.js"></script>
+<script src="mp-ui.js"></script>
+<script src="mp-page.js"></script>
 <script>
 I18n.init();
 const t = I18n.t, tn = I18n.tn, tSeat = I18n.tSeat;
 
 const RANKS = ['2','3','4','5','6','7','8','9','10','11','12','13','1']; // 1 is the ace, the highest card
 const QS = 36, TD = 21;
-const name = s => t('c.seat' + s);
+const name = s => I18n.seatName(s); // online, other players' names (cleaned and isolated)
 const POS = ['bottom', 'right', 'top', 'left'];
 const DISPLAY_SUIT_ORDER = [2, 3, 0, 1]; // spades, hearts, clubs, diamonds: colours alternate
 // Every style plays to Steady's objective; character comes from the engine's habits (set_style).
@@ -529,11 +555,13 @@ const $ = id => document.getElementById(id);
 // The engine runs in a Web Worker. eng() calls one export; V is the latest table snapshot.
 let worker = null, V = null, seq = 0;
 const pending = new Map();
-function eng(fn, ...args) {
+function eng(fn, ...args) { return engOut(null, fn, ...args); }
+// out: values the worker writes to OUT before the call (load_deal reads its deal from there).
+function engOut(out, fn, ...args) {
   return new Promise((resolve, reject) => {
     const id = ++seq;
     pending.set(id, { resolve, reject });
-    worker.postMessage({ id, fn, args });
+    worker.postMessage(out ? { id, fn, args, out } : { id, fn, args });
   });
 }
 function onEngineMessage(e) {
@@ -542,7 +570,7 @@ function onEngineMessage(e) {
   pending.delete(id);
   if (!p) return;
   if (error) { p.reject(new Error(error)); return; }
-  V = view;
+  if (!M.on) V = view; // online, V comes from the server and the engine only replays finished hands
   p.resolve({ r, list });
 }
 const call = async (fn, ...args) => (await eng(fn, ...args)).r;
@@ -565,11 +593,28 @@ function loadSettings() {
   } catch (e) {}
 }
 function saveSettings() {
-  try { localStorage.setItem('leekha-settings', JSON.stringify(S.settings)); } catch (e) {}
+  let st = S.settings;
+  // Online, only the display options are this device's; the rest are the room's rules.
+  if (M.on) st = S.solo = { ...S.solo, speed: S.settings.speed, autoForced: S.settings.autoForced };
+  try { localStorage.setItem('leekha-settings', JSON.stringify(st)); } catch (e) {}
 }
 
 // ---------- Statistics ----------
 const GAME = 'leekha';
+
+// ---------- Online play ----------
+// M.on: this page plays a room on the server. V then comes from the server's view (turned so you are seat 0)
+// in the engine worker's shape, moves are sent, and the engine only replays finished hands for the review.
+// Online, S.settings holds the room's rules; S.solo keeps this device's own settings for saving.
+const M = MPPage.state();
+const STYLE_KEYS = Object.keys(STYLES); // in engine id order, 0 to 4
+// The rules the host can set, with the settings dialog's labels; the first option is the server's default.
+const LK_RULES = [
+  { rule: 'partnership', label: 'lk.legendGame', options: [[true, 'lk.partnership'], [false, 'lk.individual']] },
+  { rule: 'passRestrict', label: 'lk.passRestrict', options: [[true, 'mp.yes'], [false, 'mp.no']] },
+  { rule: 'queenFirst', label: 'lk.queenFirst', options: [[true, 'mp.yes'], [false, 'mp.no']] },
+  { rule: 'avoid', label: 'lk.avoid', options: [[true, 'mp.yes'], [false, 'mp.no']] },
+];
 let ST = Stats.emptyStats();
 function loadStats() { try { ST = Stats.load(localStorage.getItem('leekha-stats')); } catch (e) { ST = Stats.emptyStats(); } }
 function saveStats() { try { localStorage.setItem('leekha-stats', Stats.dump(ST)); } catch (e) {} }
@@ -638,6 +683,10 @@ function unpack(p) { return [p & 63, (p >> 8) & 63, (p >> 16) & 63]; }
 async function confirmPass() {
   if (S.phase !== 'pass' || S.busy || S.selected.size !== 3) return;
   const cs = [...S.selected];
+  if (M.on) { // the server checks the pass; a refused one comes back as an error and the selection stays
+    if (M.conn.send({ t: 'move', m: { pass: cs } })) { S.busy = true; setMsg(''); render(); } else setMsg(E('mp.reconnecting'), true);
+    return;
+  }
   S.busy = true;
   if (!(await call('valid_pass', 0, ...cs))) {
     S.busy = false;
@@ -856,6 +905,10 @@ async function humanPlay(card) {
   S.raised = null;
   const legal = V.legal;
   if (!legal.includes(card)) return;
+  if (M.on) {
+    if (M.conn.send({ t: 'move', m: { play: card } })) { S.busy = true; S.received.clear(); setMsg(''); render(); } else setMsg(E('mp.reconnecting'), true);
+    return;
+  }
   S.busy = true;
   const slot = 2 + V.tricksDone; // slot 1 is the start of passing, 2 to 14 your plays
   await call('save_state', slot);
@@ -875,6 +928,7 @@ async function humanPlay(card) {
 }
 
 async function showHint() {
+  if (M.on) return;
   if (S.busy) { setCoach(E('c.waitTurn')); return; }
   if (S.phase === 'pass') {
     S.busy = true;
@@ -912,6 +966,7 @@ async function showHint() {
 let check = null;
 const checkKey = () => `${S.dealNo}:${S.phase}:${V.histLen}`;
 function wantsCheck() {
+  if (M.on) return false;
   return S.phase === 'pass' || (S.phase === 'play' && V.turn === 0 && V.legal.length > 1 && !handOver());
 }
 function coachCheck() {
@@ -1039,7 +1094,135 @@ function fillHandDialog() {
   $('handTitle').textContent = S.gameOver ? t('c.gameOver') : t('c.handDone', { n: S.handNo });
   $('handResult').textContent = S.gameOver ? logLine(S.gameOver.text) : tSeat('lk.qsDeals', S.dealer);
   renderHandTable();
-  $('btnNext').textContent = t(S.gameOver ? 'c.newGame' : 'c.nextHand');
+  const b = $('btnNext');
+  if (M.on && S.gameOver) { b.textContent = t(M.host ? 'mp.rematch' : 'mp.waitRematch'); b.disabled = !M.host; }
+  else { b.textContent = t(S.gameOver ? 'c.newGame' : 'c.nextHand'); b.disabled = false; }
+}
+
+async function startOnline(code) {
+  V = null; // the engine's own table means nothing online
+  S.solo = JSON.parse(JSON.stringify(S.settings));
+  Object.assign(S.settings, { stopAtPoints: false, difficulty: 'normal' });
+  S.phase = 'lobby';
+  await MPPage.start({ M, code, game: GAME, file: 'leekha.html', rules: LK_RULES, roomButton: $('btnNew'), setMsg, // i18n-ok
+    styleNames: STYLE_KEYS.map(k => 'lk.style.' + k + '.name'),
+    lobby: onlineLobby, view: onlineView, handOver: onlineHandOver, error: onlineError });
+}
+function createOnline() {
+  $('dlgSettings').close('cancel');
+  return MPPage.create({ game: GAME, file: 'leekha.html', setMsg }); // i18n-ok
+}
+function onlineError(m) { S.busy = false; setMsg(E(m.k), true); if (V) render(); }
+
+function onlineLobby(m) {
+  const r = m.rules;
+  // Human seats have no style (null), so render() shows none for them.
+  Object.assign(S.settings, { mode: r.partnership === false ? 'solo' : 'team', passRestrict: r.passRestrict !== false,
+    queenFirst: r.queenFirst !== false, avoid: r.avoid !== false,
+    styles: m.seats.map((s, i) => (i && s.name === null && s.bot ? STYLE_KEYS[s.bot.style] : null)) });
+  S.totals = m.scores ? m.scores.slice() : [0, 0, 0, 0];
+  if (!m.scores) S.lastHand = [0, 0, 0, 0];
+  S.handNo = m.hand;
+  if (m.phase === 'lobby') S.phase = 'lobby';
+  MPUI.lobby(m);
+  if ($('dlgHand').open) fillHandDialog();
+  if (V) render(); else drawTexts();
+}
+
+// The server's view in the engine worker's shape, which render() and maybeAutoPlay() read.
+const fromServer = nv => ({ ...nv, pts: nv.points, histLen: nv.tricksDone * 4 + nv.trick.length, qsTaker: -1 });
+const myTurnOnline = () => !!V && V.hand.length > 0 && V.phase === 'play' && V.turn === 0;
+function onlineTimer() {
+  const key = S.phase === 'pass' ? `${S.handNo}:pass` : myTurnOnline() ? `${S.handNo}:${V.tricksDone * 4 + V.trick.length}` : '';
+  if (key === M.turnKey) return;
+  M.turnKey = key;
+  MPUI.timer(key && M.lobby ? M.lobby.timer : 0);
+}
+function onlinePhase() {
+  if (V.phase === 'pass') S.phase = V.hand.length === 13 && !V.passDone[0] ? 'pass' : 'passWait';
+  else S.phase = V.phase === 'handOver' ? 'handEnd' : 'play';
+}
+
+async function onlineView(nv) {
+  const old = V, events = M.events;
+  M.events = [];
+  if (nv.phase === 'pass' && (!old || old.phase !== 'pass')) { // a new deal
+    S.log = []; S.played.clear(); S.selected.clear(); S.received.clear(); S.shownTrick = null; S.raised = null;
+    S.gameOver = null; M.record = null;
+    if ($('dlgHand').open) $('dlgHand').close();
+    if (nv.hand.length === 13 && !nv.passDone[0]) setMsg(E('lk.pickPass', { seat: 1 }));
+  }
+  const plays = events.filter(e => e.move.play !== undefined), play = plays[plays.length - 1];
+  const from = play ? sourceRect(play.seat, play.move.play) : null;
+  for (const e of plays) S.played.add(e.move.play);
+  V = fromServer(nv);
+  S.dealer = V.dealer;
+  S.busy = false;
+  onlinePhase();
+  if (S.phase === 'passWait') { S.selected.clear(); if (old && old.phase === 'pass' && old.hand.length === 13 && V.hand.length === 10) setMsg(''); }
+  if (old && old.phase === 'pass' && V.phase !== 'pass') setMsg('');
+  const animate = M.behind <= 1 && !document.hidden;
+  const ended = old && V.phase !== 'pass' && V.tricksDone > old.tricksDone;
+  let shown = false;
+  if (ended) {
+    const cards = V.lastTrick.slice(), leader = V.lastLeader, r = trickWinner(cards, leader), pts = cards.reduce((a, c) => a + cardPts(c), 0);
+    S.log.push({ parts: [E('c.led', { n: V.tricksDone, card: cards[0] }, { s: leader }), pts ? E('lk.tookPts', { pts: signed(pts) }, { s: r }) : E('c.took', {}, { s: r })] });
+    if (play && animate) {
+      S.shownTrick = { cards, leader, winner: r };
+      render(pts ? E('lk.takesPts', { pts: signed(pts) }, { s: r }) : E('c.takes', {}, { s: r }));
+      await MPPage.capped(flyIn(play.seat, from));
+      await sleep(1150 * pace());
+      await MPPage.capped(sweepTo(r));
+      S.shownTrick = null;
+      shown = true;
+    }
+  }
+  render(myTurnOnline() ? E('c.yourTurn') : S.phase === 'passWait' && V.hand.length ? E('lk.passWait') : '');
+  if (play && animate && !shown) await MPPage.capped(flyIn(play.seat, from));
+  onlineTimer();
+  maybeAutoPlay();
+}
+
+// The finished hand goes into this page's own engine, with the room's rules, so the hand dialog, Best play,
+// the review and Copy hand work as in solo play.
+async function loadRecord(rec) {
+  await call('set_options', team() ? 1 : 0, S.settings.passRestrict ? 1 : 0, S.settings.queenFirst ? 1 : 0, S.settings.avoid ? 1 : 0);
+  const owner = new Array(52).fill(0);
+  rec.dealt.forEach((h, s) => h.forEach(c => { owner[c] = s; }));
+  if (!(await engOut(owner, 'load_deal', rec.leader)).r) return false;
+  for (const c of rec.play) if ((await call('play', c)) === -2) return false;
+  return true;
+}
+
+// The server decides the end of the game; this writes it with the texts gameOutcome() uses in solo play.
+function outcomeText(over) {
+  const max = Math.max(...S.totals), losers = over.losers;
+  if (team()) {
+    if (over.winner === -1) return { text: E('lk.drawTeams'), losers };
+    return { text: E(over.winner === 1 ? 'lk.teamLoses' : 'lk.teamWins', { seats: losers, max }), losers };
+  }
+  if (losers.length > 1) return { text: E('lk.drawSeats', { seats: losers, max }), losers };
+  return { text: losers[0] === 0 ? E('lk.youLose', { max }) : E('lk.loses', { max }, { s: losers[0] }), losers };
+}
+
+async function onlineHandOver(m) {
+  const rec = m.record;
+  M.record = rec;
+  M.turnKey = '';
+  MPUI.timer(0);
+  S.phase = 'handEnd';
+  S.lastHand = rec.points.slice();
+  S.totals = m.scores.slice();
+  S.dealer = rec.qsTaker >= 0 ? rec.qsTaker : (rec.dealer + 1) % 4; // who deals next, as fillHandDialog says
+  S.gameOver = m.over ? outcomeText(m.over) : null;
+  S.bestLine = null;
+  await stopBestLine();
+  const loaded = await loadRecord(rec).catch(() => false);
+  fillHandDialog();
+  $('btnReview').disabled = !loaded;
+  render('');
+  if (!$('dlgHand').open && !$('dlgReview').open) $('dlgHand').showModal();
+  if (loaded) computeBestLine();
 }
 function renderHandTable() {
   const b = S.bestLine;
@@ -1075,7 +1258,7 @@ async function openReview() {
   R.dealt = [];
   for (let s = 0; s < 4; s++) R.dealt.push(await list('dealt_list', s));
   R.hist = [];
-  for (let i = 0, n = V.histLen; i < n; i++) R.hist.push(await call('history_card', i));
+  for (let i = 0, n = M.on ? await call('history_len') : V.histLen; i < n; i++) R.hist.push(await call('history_card', i));
   R.leader = await call('deal_leader');
   R.cache = new Map();
   R.scanning = false;
@@ -1093,12 +1276,13 @@ async function openReview() {
 function handText() {
   const st = S.settings, cc = c => 'gybr'[suitOf(c)] + RANKS[rankOf(c)], cards = cs => [...cs].map(cc).join(',');
   const start = S.undo.find(p => p.phase === 'pass');
-  const passes = [S.myPass, S.botPasses[1], S.botPasses[2], S.botPasses[3]].map(p => (p === undefined ? [] : unpack(p)));
+  const passes = M.on && M.record ? M.record.passes : [S.myPass, S.botPasses[1], S.botPasses[2], S.botPasses[3]].map(p => (p === undefined ? [] : unpack(p)));
+  const scores = M.on ? S.totals.map((x, i) => x - S.lastHand[i]).join(',') : start ? start.totals.join(',') : '?';
   const tricks = [];
   for (let i = 0; i < R.hist.length; i += 4) tricks.push(cards(R.hist.slice(i, i + 4)));
   return [
     `leekha1 team=${team() ? 1 : 0} opts=${[st.passRestrict, st.queenFirst, st.avoid].map(x => (x ? 1 : 0)).join('')}` +
-      ` level=${st.difficulty} styles=${st.styles.slice(1).join(',')} scores=${start ? start.totals.join(',') : '?'}` +
+      ` level=${M.on ? 'normal' : st.difficulty} styles=${st.styles.slice(1).map(x => x || 'steady').join(',')} scores=${scores}` +
       ` dealer=${(R.leader + 3) % 4} lead=${R.leader}`, // S.dealer already names the next hand's dealer
     `pass ${passes.map(cards).join(' ')}`,
     `hand ${R.dealt.map(h => cards([...h].sort((a, b) => a - b))).join(' ')}`,
@@ -1126,6 +1310,7 @@ function closeReview() {
   R.token++;
   $('dlgReview').close();
   call('dd_done');
+  if (M.on && S.phase !== 'handEnd') return; // online, the next deal has begun
   renderHandTable();
   $('dlgHand').showModal();
 }
@@ -1304,7 +1489,7 @@ function render(status) {
   for (let s = 0; s < 4; s++) {
     const el = $('seat' + s);
     const count = V.counts[s];
-    const style = s === 0 ? '' : styleName(STYLES[S.settings.styles[s]] ? S.settings.styles[s] : 'steady');
+    const style = s === 0 || !S.settings.styles[s] ? '' : styleName(STYLES[S.settings.styles[s]] ? S.settings.styles[s] : 'steady');
     const partner = team() && s === 2;
     el.className = `seat ${POS[s]}${turn === s ? ' turn' : ''}`;
     el.innerHTML = `
@@ -1464,6 +1649,7 @@ function drawStyleDescs() {
 
 // Redraws every text written by code after a language switch; the game itself is untouched.
 function relang() {
+  if (M.on) MPUI.relang();
   for (const b of document.querySelectorAll('[data-lang]')) b.setAttribute('aria-pressed', String(b.dataset.lang === I18n.lang()));
   const ar = I18n.lang() === 'ar';
   [['rvFirst', '⏮', '⏭'], ['rvPrev', '◀', '▶'], ['rvNext', '▶', '◀'], ['rvLast', '⏭', '⏮']].forEach(([id, en, rtl]) => { $(id).textContent = ar ? rtl : en; });
@@ -1526,12 +1712,16 @@ function wire() {
     if (e.key === back) reviewGo(R.k - 1);
     if (e.key === fwd) reviewGo(R.k + 1);
   });
+  $('btnFriends').onclick = createOnline;
+  $('btnHandRoom').onclick = () => MPUI.show();
   $('btnNext').onclick = () => {
     $('dlgHand').close();
+    if (M.on) { M.conn.send(S.gameOver ? { t: 'rematch' } : { t: 'next' }); return; }
     if (S.gameOver) newGame(); else startHand();
   };
   $('dlgSettings').addEventListener('close', () => {
     if ($('dlgSettings').returnValue !== 'apply') return;
+    if (M.on) return;
     const f = $('formSettings');
     Object.assign(S.settings, {
       mode: f.mode.value, passRestrict: f.passRestrict.checked, queenFirst: f.queenFirst.checked,
@@ -1652,6 +1842,8 @@ async function boot() {
   loadStats();
   wire();
   relang();
+  const room = new URLSearchParams(location.search).get('room');
+  if (room !== null) { const code = MP.normCode(room); if (code) { startOnline(code); return; } setMsg(E('mp.badCode'), true); }
   newGame();
 }
 boot();

@@ -41,6 +41,7 @@
     'lk.badPass': { en: 'That pass would empty a color. Only leekhas and higher (blue 12, 13, 1, or yellow 10 to 1) can empty a color.', ar: 'هذه الهدية تفرغ لونًا. لا يفرغ اللون إلا الليخات وما فوقها (أزرق 12 و13 و1، أو أصفر من 10 إلى 1).' },
     'lk.passedYou': { en: '{seat} passed you {cards}.', ar: 'هدية {seat} لك: {cards}.' },
     'lk.passedYouMsg': { en: '{seat} passed you {cards}. They\'re highlighted in your hand.', ar: 'هدية {seat} لك: {cards}. هي مميّزة في يدك.' },
+    'lk.passWait': { en: 'Waiting for the others to pass.', ar: 'بانتظار هدايا اللاعبين الآخرين.' },
     'lk.recvTitle': { en: '{seat} passed you', ar: 'هدية {seat} لك' },
     'lk.backToPass': { en: 'Back to passing. Pick 3 cards to pass to {seat}.', ar: 'عدتَ إلى الهدية. اختر 3 أوراق هدية إلى {seat}.' },
     'lk.replaying': { en: 'Replaying this hand. Pick 3 cards to pass to {seat}.', ar: 'إعادة هذا الفت. اختر 3 أوراق هدية إلى {seat}.' },

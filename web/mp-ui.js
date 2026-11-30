@@ -3,7 +3,7 @@
 (function (root) {
   'use strict'; // i18n-ok
   const t = (k, p) => root.I18n.t(k, p);
-  const STYLE_KEYS = ['steady', 'bold', 'cautious', 'backer', 'spoiler']; // engine style ids 0 to 4
+  const STYLE_NAMES = ['c.style.steady.name', 'c.style.bold.name', 'c.style.cautious.name', 'c.style.backer.name', 'c.style.spoiler.name']; // engine style ids 0 to 4; a page may pass its own
   // i18n-keys: c.style.steady.name c.style.bold.name c.style.cautious.name c.style.backer.name c.style.spoiler.name c.easy c.normal c.hard mp.pos0 mp.pos1 mp.pos2 mp.pos3
   const el = (tag, props = {}, ...kids) => {
     const e = document.createElement(tag);
@@ -24,7 +24,7 @@
     return s;
   };
 
-  const U = { conn: null, code: '', link: '', rules: [], lobbyMsg: null, asked: [], userOpened: false, endKey: undefined, onLeave: () => {} };
+  const U = { conn: null, code: '', link: '', rules: [], styleNames: STYLE_NAMES, lobbyMsg: null, asked: [], userOpened: false, endKey: undefined, onLeave: () => {} };
   let dRoom = null, dAsks = null, dEnd = null, dName = null, tick = null;
 
   U.askName = initial => new Promise(resolve => {
@@ -41,7 +41,7 @@
     input.focus();
   });
 
-  U.init = o => { Object.assign(U, o); if (!dRoom) { dRoom = dialog(); dRoom.addEventListener('close', () => { U.userOpened = false; }); } };
+  U.init = o => { Object.assign(U, o); if (!Array.isArray(U.styleNames)) U.styleNames = STYLE_NAMES; if (!dRoom) { dRoom = dialog(); dRoom.addEventListener('close', () => { U.userOpened = false; }); } };
 
   function drawRoom() {
     const m = U.lobbyMsg;
@@ -69,10 +69,10 @@
       } else if (host) {
         const b = m.bots[i];
         who.append(select(root.MP.LEVELS.map(l => [l, t('c.' + l)]), b.level, k => setup({ bot: [i, { level: root.MP.LEVELS[k], style: b.style }] })),
-          select(STYLE_KEYS.map((k, id) => [id, t('c.style.' + k + '.name')]), b.style, k => setup({ bot: [i, { level: b.level, style: k }] })));
+          select(U.styleNames.map((k, id) => [id, t(k)]), b.style, k => setup({ bot: [i, { level: b.level, style: k }] })));
       } else {
         const b = s.bot || m.bots[i];
-        who.append(t('mp.botDesc', { level: t('c.' + b.level), style: t('c.style.' + STYLE_KEYS[b.style] + '.name') }));
+        who.append(t('mp.botDesc', { level: t('c.' + b.level), style: t(U.styleNames[b.style]) }));
       }
       const row = el('div', { className: 'mp-seat' }, el('span', { className: 'mp-pos', text: t('mp.pos' + i) }), who);
       if (lobby && s.name === null && !m.waiting) row.append(button('mp.sitHere', () => U.conn.send({ t: 'sit', seat: i })));
