@@ -875,8 +875,16 @@ EXPORT(init) void init(u32 seed) {
   initStyles();
 }
 
-EXPORT(set_options) void set_options(int scoring, int kabootWins, int suitLimit) {
-  optScoring = scoring ? 1 : 0; optKaboot = kabootWins ? 1 : 0; optSuitLimit = suitLimit ? 1 : 0;
+static int optEndMade = 0, endAt = 13;
+EXPORT(set_options) void set_options(int scoring, int kabootWins, int suitLimit, int endMade) {
+  optScoring = scoring ? 1 : 0; optKaboot = kabootWins ? 1 : 0; optSuitLimit = suitLimit ? 1 : 0; optEndMade = endMade ? 1 : 0;
+}
+// With Bid only scoring, nothing after the bid is made changes the score, unless all 13 can still win the game.
+static bool madeAndDone() {
+  if (!optEndMade || optScoring || highBidder < 0) return false;
+  int tb = G.tricks[highBidder & 1];
+  if (tb < highBid) return false;
+  return !(optKaboot && tb == G.tricksDone);
 }
 
 static void resetHand(int dealer) {
@@ -891,6 +899,7 @@ static void resetHand(int dealer) {
   for (int s = 0; s < 4; s++) dealt[s] = G.hand[s];
   histLen = 0;
   lastLeader = -1;
+  endAt = 13;
   for (int i = 0; i < 4; i++) lastTrick[i] = -1;
 }
 
@@ -1042,10 +1051,23 @@ EXPORT(play) int play(int card) {
   if (r >= 0) {
     for (int i = 0; i < 4; i++) { lastTrick[i] = G.trick[i]; pile[r & 1][pileN[r & 1]++] = G.trick[i]; }
     lastLeader = ld;
+    if (G.tricksDone < 13 && madeAndDone()) { // the rest is played out quickly so the record holds all 52 cards
+      endAt = G.tricksDone;
+      int keep[2] = { G.tricks[0], G.tricks[1] }; // shown and scored as at the end; a made bid scores the same
+      while (G.tricksDone < 13) {
+        int c = policyMove(G, G.turn);
+        hist[histLen++] = c;
+        int w = applyMove(G, c);
+        if (w >= 0) for (int i = 0; i < 4; i++) pile[w & 1][pileN[w & 1]++] = G.trick[i];
+      }
+      G.tricks[0] = keep[0]; G.tricks[1] = keep[1];
+    }
     if (G.tricksDone == 13) phase = 3;
   }
   return r;
 }
+
+EXPORT(ended_at) int ended_at() { return endAt; }
 
 EXPORT(hand_result) int hand_result() {
   int d[2];
@@ -1071,7 +1093,7 @@ EXPORT(hand_list) int hand_list(int seat) {
 // ---------- Save and restore (undo, replay hand) ----------
 struct Snapshot {
   State g; u64 rng;
-  int phase, bidTurn, highBid, highBidder, highSuit, bidOf[4], bidSuit[4], lastTrick[4], lastLeader;
+  int phase, bidTurn, highBid, highBidder, highSuit, bidOf[4], bidSuit[4], lastTrick[4], lastLeader, endAt;
   int bidLog[40][3], bidLogN;
   int pile[2][52], pileN[2];
   u64 dealt[4];
@@ -1085,7 +1107,7 @@ EXPORT(save_state) int save_state(int slot) {
   Snapshot& s = snaps[slot];
   s.g = G; s.rng = rngS; s.phase = phase; s.bidTurn = bidTurn; s.highBid = highBid; s.highBidder = highBidder; s.highSuit = highSuit;
   for (int i = 0; i < 4; i++) { s.bidOf[i] = bidOf[i]; s.bidSuit[i] = bidSuit[i]; s.lastTrick[i] = lastTrick[i]; }
-  s.lastLeader = lastLeader;
+  s.lastLeader = lastLeader; s.endAt = endAt;
   for (int i = 0; i < 40; i++) for (int k = 0; k < 3; k++) s.bidLog[i][k] = bidLog[i][k];
   s.bidLogN = bidLogN;
   for (int i = 0; i < 4; i++) s.dealt[i] = dealt[i];
@@ -1102,7 +1124,7 @@ EXPORT(load_state) int load_state(int slot) {
   const Snapshot& s = snaps[slot];
   G = s.g; rngS = s.rng; phase = s.phase; bidTurn = s.bidTurn; highBid = s.highBid; highBidder = s.highBidder; highSuit = s.highSuit;
   for (int i = 0; i < 4; i++) { bidOf[i] = s.bidOf[i]; bidSuit[i] = s.bidSuit[i]; lastTrick[i] = s.lastTrick[i]; }
-  lastLeader = s.lastLeader;
+  lastLeader = s.lastLeader; endAt = s.endAt;
   for (int i = 0; i < 40; i++) for (int k = 0; k < 3; k++) bidLog[i][k] = s.bidLog[i][k];
   bidLogN = s.bidLogN;
   for (int i = 0; i < 4; i++) dealt[i] = s.dealt[i];

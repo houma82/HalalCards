@@ -434,6 +434,8 @@ body:not(.online) .online-only { display: none !important; }
         <small data-t="tb.kabootDesc">Off: all 13 tricks score like any other hand.</small></label>
       <label class="opt"><input type="checkbox" name="suitLimit"><span data-t="tb.suitLimit">Suit length limit</span>
         <small data-t="tb.suitLimitDesc">Each bid names a hidden suit, and must be higher than the number of cards you hold in it. The winning bid's suit is trumps.</small></label>
+      <label class="opt"><input type="checkbox" name="endMade"><span data-t="tb.endMade">End the hand when the bid is made</span>
+        <small data-t="tb.endMadeDesc">With Bid only scoring, the rest of the hand can't change the score.</small></label>
       <div class="row"><span data-t="c.gameTo">Game to</span> <select name="target"><option value="31">31</option><option value="41">41</option></select></div>
       <div class="row"><span data-t="tb.dealing">Dealing</span>
         <select name="shuffle"><option value="0" data-t="tb.shuffleFull">Full shuffle</option><option value="6" data-t="tb.shuffle6">Table, 6 shuffles</option><option value="2" data-t="tb.shuffle2">Table, 2 shuffles</option></select>
@@ -605,7 +607,7 @@ const call = async (fn, ...args) => (await eng(fn, ...args)).r;
 const list = async (fn, ...args) => (await eng(fn, ...args)).list;
 
 const S = {
-  settings: { difficulty: 'normal', scoring: 0, kaboot: true, suitLimit: true, target: 41, shuffle: 0, speed: 'normal', autoForced: false, claimEnd: false, flag: true, styles: NO_STYLES.slice() },
+  settings: { difficulty: 'normal', scoring: 0, kaboot: true, suitLimit: true, endMade: true, target: 41, shuffle: 0, speed: 'normal', autoForced: false, claimEnd: false, flag: true, styles: NO_STYLES.slice() },
   totals: [0, 0], lastDelta: [0, 0], dealer: 0, handNo: 0,
   rules: null, restartPending: false, // rules: the settings in force for the current game
   phase: 'idle', busy: false, raised: null, hintCard: null, bidHint: null, undo: [], log: [], shownTrick: null, gameOver: null, bidSuit: null,
@@ -643,7 +645,7 @@ function saveStats() { try { localStorage.setItem('tarneeb-stats', Stats.dump(ST
 
 async function pushEngineSettings() {
   const st = S.rules, L = LEVELS[st.difficulty] || LEVELS.normal;
-  await call('set_options', st.scoring, st.kaboot ? 1 : 0, st.suitLimit ? 1 : 0);
+  await call('set_options', st.scoring, st.kaboot ? 1 : 0, st.suitLimit ? 1 : 0, st.endMade ? 1 : 0);
   for (let s = 1; s < 4; s++) await call('set_persona', s, L.sims, L.noise);
   for (let s = 1; s < 4; s++) await call('set_bidding', s, L.bid);
   for (let s = 1; s < 4; s++) await call('set_style', s, (STYLES[st.styles[s]] || STYLES.steady).id);
@@ -657,15 +659,15 @@ async function pushEngineSettings() {
 async function newGame() {
   S.busy = true;
   S.restartPending = false;
-  const { difficulty, scoring, kaboot, suitLimit, target, shuffle } = S.settings;
-  S.rules = { difficulty, scoring, kaboot, suitLimit, target, shuffle, styles: S.settings.styles.slice() };
+  const { difficulty, scoring, kaboot, suitLimit, endMade, target, shuffle } = S.settings;
+  S.rules = { difficulty, scoring, kaboot, suitLimit, endMade, target, shuffle, styles: S.settings.styles.slice() };
   await pushEngineSettings();
   S.totals = [0, 0];
   S.lastDelta = [0, 0];
   S.handNo = 0;
   S.gameOver = null;
   S.gameId = Stats.newId();
-  S.gameInfo = { id: S.gameId, levels: [S.rules.difficulty, S.rules.difficulty, S.rules.difficulty], rules: { scoring: S.rules.scoring, kaboot: S.rules.kaboot, suitLimit: S.rules.suitLimit, target: S.rules.target, shuffle: S.rules.shuffle } };
+  S.gameInfo = { id: S.gameId, levels: [S.rules.difficulty, S.rules.difficulty, S.rules.difficulty], rules: { scoring: S.rules.scoring, kaboot: S.rules.kaboot, suitLimit: S.rules.suitLimit, endMade: !!S.rules.endMade, target: S.rules.target, shuffle: S.rules.shuffle } };
   S.dealer = Math.floor(Math.random() * 4);
   await startHand();
 }
@@ -847,8 +849,10 @@ async function doPlay(card) {
   if (r === -2) return false;
   if (r >= 0) {
     const cards = V.lastTrick.slice(), leader = V.lastLeader;
+    const endedAt = V.phase === 3 && !M.on ? await call('ended_at') : 13; // the bid was made and the rest played itself
     S.shownTrick = { cards, leader, winner: r };
-    S.log.push({ parts: [E('c.led', { n: V.tricksDone, card: cards[0] }, { s: leader }), E('c.took', {}, { s: r })] });
+    S.log.push({ parts: [E('c.led', { n: endedAt < 13 ? endedAt : V.tricksDone, card: cards[0] }, { s: leader }), E('c.took', {}, { s: r })] });
+    if (endedAt < 13) { S.claimAt = endedAt * 4; S.log.push(E('tb.endedMade', { n: endedAt })); }
     render(E('c.takes', {}, { s: r }));
     await flyIn(seat, from);
     await sleep(1000 * pace());
@@ -997,7 +1001,7 @@ async function onlineView(nv) {
 // The finished hand goes into this page's own engine, so the hand dialog, Best play, the review and Copy hand
 // work as in solo play.
 async function loadRecord(rec) {
-  await call('set_options', S.rules.scoring, S.rules.kaboot ? 1 : 0, S.rules.suitLimit ? 1 : 0);
+  await call('set_options', S.rules.scoring, S.rules.kaboot ? 1 : 0, S.rules.suitLimit ? 1 : 0, 0); // the record holds all 52 cards
   const owner = new Array(52).fill(0);
   rec.dealt.forEach((h, s) => h.forEach(c => { owner[c] = s; }));
   if (!(await engOut(owner, 'load_deal', rec.dealer)).r) return false;
@@ -1380,7 +1384,7 @@ function styleTag(s) {
 function handTextNow() {
   const start = S.undo[0];
   return TarneebText.handText({
-    rules: { scoring: S.rules.scoring, kaboot: !!S.rules.kaboot, suitLimit: !!S.rules.suitLimit, target: S.rules.target, shuffle: S.rules.shuffle || 0 },
+    rules: { scoring: S.rules.scoring, kaboot: !!S.rules.kaboot, suitLimit: !!S.rules.suitLimit, endMade: !!S.rules.endMade, target: S.rules.target, shuffle: S.rules.shuffle || 0 },
     styles: (S.rules.styles || NO_STYLES).slice(1), level: S.rules.difficulty,
     // S.dealer already names the next dealer in solo play; online the record names the hand's dealer
     scores: M.on ? S.totals.map((x, i) => x - S.lastDelta[i]) : start ? start.totals : S.totals, dealer: M.on && M.record ? M.record.dealer : (S.dealer + 3) % 4,
@@ -1703,6 +1707,7 @@ function openSettings() {
   f.scoring.value = String(st.scoring);
   f.kaboot.checked = !!st.kaboot;
   f.suitLimit.checked = !!st.suitLimit;
+  f.endMade.checked = !!st.endMade;
   f.target.value = String(st.target);
   f.shuffle.value = String(st.shuffle || 0);
   f.autoForced.checked = !!st.autoForced;
@@ -1810,7 +1815,7 @@ function wire() {
     if ($('dlgSettings').returnValue !== 'apply' || M.on) return;
     const f = $('formSettings');
     Object.assign(S.settings, {
-      scoring: Number(f.scoring.value), kaboot: f.kaboot.checked, suitLimit: f.suitLimit.checked,
+      scoring: Number(f.scoring.value), kaboot: f.kaboot.checked, suitLimit: f.suitLimit.checked, endMade: f.endMade.checked,
       target: Number(f.target.value), shuffle: Number(f.shuffle.value), difficulty: f.difficulty.value,
       styles: [null, f.style1.value, f.style2.value, f.style3.value],
     });
