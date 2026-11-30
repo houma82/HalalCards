@@ -1161,9 +1161,13 @@ function onlinePhase(old) {
 async function onlineView(nv) {
   const old = V, events = M.events;
   M.events = [];
-  if (nv.phase === 'pass' && (!old || old.phase !== 'pass')) { // a new deal
+  const deal = MPPage.newDeal(M, old, !!old && nv.phase === 'pass' && old.phase !== 'pass');
+  if (deal) {
     S.log = []; S.played.clear(); S.selected.clear(); S.received.clear(); S.shownTrick = null; S.raised = null;
     S.gameOver = null; M.record = null;
+    // A page that joins a deal after its first card never saw the earlier plays, so its played-cards grid would be wrong.
+    M.partial = nv.phase !== 'pass' && (nv.tricksDone > 0 || nv.trick.length > 0);
+    for (const c of [...nv.lastTrick, ...nv.trick]) if (c >= 0) S.played.add(c);
     if ($('dlgHand').open) $('dlgHand').close();
     if (nv.hand.length === 13 && !nv.passDone[0]) setMsg(E('lk.pickPass', { seat: 1 }));
   }
@@ -1172,10 +1176,14 @@ async function onlineView(nv) {
   for (const e of plays) S.played.add(e.move.play);
   // Your own pass comes back with its cards, also when the timer passed for you; others' passes show only as done.
   for (const { seat, move } of events) if (seat === 0 && Array.isArray(move.pass)) S.log.push(E('lk.youPassed', { cards: move.pass, seat: 1 }));
+  if (deal && !events.some(e => e.seat === 0 && Array.isArray(e.move.pass))) { // passes made before this page joined the deal
+    if (nv.passed.length === 3) S.log.push(E('lk.youPassed', { cards: nv.passed, seat: 1 }));
+    if (nv.received.length === 3 && M.partial) S.log.push(E('lk.passedYou', { seat: 3, cards: nv.received }));
+  }
   V = fromServer(nv);
   S.dealer = V.dealer;
   S.busy = false;
-  onlinePhase(old);
+  onlinePhase(deal ? null : old);
   if (S.phase === 'passWait') { S.selected.clear(); if (old && old.phase === 'pass' && old.hand.length === 13 && V.hand.length === 10) setMsg(''); }
   const animate = M.behind <= 1 && !document.hidden;
   const ended = old && V.phase !== 'pass' && V.tricksDone > old.tricksDone;
@@ -1224,11 +1232,15 @@ function outcomeText(over) {
 
 async function onlineHandOver(m) {
   const rec = m.record;
+  // An open review analyses the engine's hand, which loadRecord is about to replace.
+  if ($('dlgReview').open) closeReview();
   M.record = rec;
   M.turnKey = '';
   MPUI.timer(0);
   S.phase = 'handEnd';
   S.lastHand = rec.points.slice();
+  for (const c of rec.play) S.played.add(c);
+  M.partial = false;
   S.totals = m.scores.slice();
   S.dealer = rec.qsTaker >= 0 ? rec.qsTaker : (rec.dealer + 1) % 4; // who deals next, as fillHandDialog says
   S.gameOver = m.over ? outcomeText(m.over) : null;
@@ -1599,6 +1611,7 @@ function render(status) {
 
   // Cards played grid
   const g = $('grid');
+  g.parentElement.style.display = M.on && M.partial ? 'none' : '';
   let html = '';
   for (const s of DISPLAY_SUIT_ORDER) {
     html += `<div class="h"><span class="dot s${s}"></span></div>`;

@@ -81,6 +81,26 @@ test('the lobby sets the seat names and the host before the page sees it', async
   I18n.setNames(null);
 });
 
+test('a new deal is known by its opening view, or by its number after a reconnect', async () => {
+  const M = P.state(), log = [];
+  const o = opts(M, log);
+  o.view = () => {};
+  await P.start(o);
+  const lobby = hand => conn.o.onMessage({ t: 'lobby', seats: [], seated: true, host: false, hand });
+  lobby(3);
+  await M.queue;
+  assert.strictEqual(P.newDeal(M, null, false), true, 'the first view after loading the page');
+  assert.strictEqual(P.newDeal(M, {}, false), false, 'the same deal');
+  assert.strictEqual(P.newDeal(M, {}, true), true, 'the next deal opens before its lobby arrives');
+  lobby(4);
+  await M.queue;
+  assert.strictEqual(P.newDeal(M, {}, false), false, 'the lobby numbers the deal just opened');
+  lobby(6); // a reconnect two deals later: the lobby comes first, then a view in the middle of that deal
+  await M.queue;
+  assert.strictEqual(P.newDeal(M, {}, false), true, 'a deal the page never saw open');
+  assert.strictEqual(P.newDeal(M, {}, false), false);
+});
+
 test('a stuck animation holds the queue for capMs at most', async () => {
   P.capMs = 20;
   const t0 = Date.now();

@@ -7,12 +7,23 @@
 
   // M: the page's online state. Pages add their own fields through extra.
   P.state = extra => ({ on: false, code: null, conn: null, lobby: null, host: false, events: [], queue: Promise.resolve(),
-    record: null, recordKey: '', turnKey: '', behind: 0, ...extra });
+    record: null, recordKey: '', turnKey: '', behind: 0, deal: null, ...extra });
 
   P.serverOpts = () => ({ fetch: (...a) => root.fetch(...a), server: root.MP.serverFor(root.location.hostname) });
 
   // An animation in a tab the browser stops drawing may never finish; the next server message must not wait on it.
   P.capped = p => Promise.race([p, new Promise(r => root.setTimeout(r, P.capMs))]);
+
+  // Whether a view belongs to a deal the page has not drawn yet. The server sends a new deal's opening view before the
+  // lobby that numbers it, but after a (re)connect the lobby comes first, so a page that missed a whole deal is caught by
+  // the number. M.deal is null between an opening view and its lobby.
+  P.newDeal = (M, old, opening) => {
+    const hand = M.lobby ? M.lobby.hand : 0;
+    if (!old) { M.deal = hand; return true; }
+    if (opening) { M.deal = null; return true; }
+    if (M.deal !== null && M.deal !== hand) { M.deal = hand; return true; }
+    return false;
+  };
 
   // Seat 0 is you only when you hold a seat; until then it is the seat you would take.
   P.names = m => root.I18n.setNames(m.seats.map((s, i) => (i === 0 && m.seated ? null : s.name)));
@@ -45,7 +56,7 @@
     if (!nm) { back(); return false; }
     MP.saveName(store(), nm);
     const handle = async m => {
-      if (m.t === 'lobby') { M.lobby = m; M.host = m.host; P.names(m); return o.lobby(m); }
+      if (m.t === 'lobby') { M.lobby = m; M.host = m.host; if (M.deal === null) M.deal = m.hand; P.names(m); return o.lobby(m); }
       if (m.t === 'event') { M.events.push(m); return; }
       if (m.t === 'view') return o.view(m.V);
       if (m.t === 'handOver') {

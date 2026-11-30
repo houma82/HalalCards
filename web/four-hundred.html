@@ -923,7 +923,7 @@ async function onlineView(nv) {
   const old = V, events = M.events;
   M.events = [];
   const fresh = nv.phase === 0 && nv.bids.every(b => b === 0);
-  if (fresh && (!old || old.phase !== 0 || old.bids.some(b => b !== 0))) { // a new deal
+  if (MPPage.newDeal(M, old, !!old && fresh && (old.phase !== 0 || old.bids.some(b => b !== 0)))) { // a new deal
     S.log = []; S.shownTrick = null; S.raised = null; S.gameOver = null; S.tiedTop = false; M.record = null; M.hand = null;
     if ($('dlgHand').open) $('dlgHand').close();
   }
@@ -974,6 +974,8 @@ async function loadRecord(rec) {
 
 async function onlineHandOver(m) {
   const rec = m.record;
+  // An open review analyses the engine's hand, which loadRecord is about to replace.
+  if ($('dlgReview').open) closeReview();
   M.record = rec;
   const bids = [0, 0, 0, 0];
   rec.bids.forEach(([s, b]) => { bids[s] = b; });
