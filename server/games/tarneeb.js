@@ -12,7 +12,7 @@ const keysIn = (m, keys) => Object.keys(m).every(k => keys.includes(k));
 function create(W, rules, seed) {
   const out = n => Array.from(new Int32Array(W.memory.buffer, W.out_ptr(), 256).slice(0, n));
   W.init(seed >>> 0);
-  W.set_options(rules.scoring, rules.kaboot ? 1 : 0, rules.suitLimit ? 1 : 0);
+  W.set_options(rules.scoring, rules.kaboot ? 1 : 0, rules.suitLimit ? 1 : 0, rules.endMade ? 1 : 0);
   W.set_target(rules.target);
   W.set_shuffle(rules.shuffle);
   let dealer = 0;
@@ -102,7 +102,7 @@ function create(W, rules, seed) {
       W.contract_info();
       const c = out(3);
       return { thrown: false, scores: s, carry, nextDealer: (dealer + 1) % 4, over,
-        record: { dealer, dealt, bids, suits, play, contract: { bidder: c[0], bid: c[1], trump: c[2] }, delta: [d0, d1], kaboot } };
+        record: { dealer, dealt, bids, suits, play, contract: { bidder: c[0], bid: c[1], trump: c[2] }, delta: [d0, d1], kaboot, endedAt: W.ended_at() } };
     },
   };
 }
@@ -110,7 +110,7 @@ function create(W, rules, seed) {
 module.exports = {
   id: 'tarneeb',
   wasm: 'tarneeb.wasm',
-  rules: { scoring: [0, 1], kaboot: [true, false], suitLimit: [true, false], target: [41, 31], shuffle: [0, 6, 2] }, // defaults as in the solo page
+  rules: { scoring: [0, 1], kaboot: [true, false], suitLimit: [true, false], endMade: [true, false], target: [41, 31], shuffle: [0, 6, 2] }, // defaults as in the solo page
   create,
   publicMove: (viewer, actor, m) => (viewer !== actor && m.suit !== undefined ? { bid: m.bid } : m),
   turnRecord: (r, p) => ({ ...r, dealer: T.seat(r.dealer, p), dealt: T.seats(r.dealt, p), bids: r.bids.map(([s, b, min]) => [T.seat(s, p), b, min]),

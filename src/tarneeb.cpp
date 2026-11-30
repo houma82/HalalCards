@@ -1013,12 +1013,13 @@ static int claimSeat(const State& st) {
 }
 EXPORT(claim_seat) int claim_seat() { return phase == 2 ? claimSeat(G) : -1; }
 // The play-out after a claim: the claimer leads trumps first, the others follow with their lowest card.
-EXPORT(claim_move) int claim_move() {
-  if (phase != 2) return -1;
-  u64 L = legalMask(G, G.turn);
-  if (G.trickLen == 0) { u64 t = L & suitMask(G.trump); return highestBit(t ? t : L); }
+// Plain play with no random numbers: the leader leads trumps first, highest first; the others follow low.
+static int plainMove(const State& st) {
+  u64 L = legalMask(st, st.turn);
+  if (st.trickLen == 0) { u64 t = L & suitMask(st.trump); return highestBit(t ? t : L); }
   return lowestRank(L);
 }
+EXPORT(claim_move) int claim_move() { return phase == 2 ? plainMove(G) : -1; }
 
 EXPORT(dealt_list) int dealt_list(int seat) { int n = 0; for (u64 m = dealt[seat & 3]; m; m &= m - 1) OUT[n++] = lowestBit(m); return n; }
 EXPORT(history_len) int history_len() { return histLen; }
@@ -1051,11 +1052,11 @@ EXPORT(play) int play(int card) {
   if (r >= 0) {
     for (int i = 0; i < 4; i++) { lastTrick[i] = G.trick[i]; pile[r & 1][pileN[r & 1]++] = G.trick[i]; }
     lastLeader = ld;
-    if (G.tricksDone < 13 && madeAndDone()) { // the rest is played out quickly so the record holds all 52 cards
+    if (G.tricksDone < 13 && madeAndDone()) { // the rest is played out plainly so the record holds all 52 cards
       endAt = G.tricksDone;
       int keep[2] = { G.tricks[0], G.tricks[1] }; // shown and scored as at the end; a made bid scores the same
       while (G.tricksDone < 13) {
-        int c = policyMove(G, G.turn);
+        int c = plainMove(G);
         hist[histLen++] = c;
         int w = applyMove(G, c);
         if (w >= 0) for (int i = 0; i < 4; i++) pile[w & 1][pileN[w & 1]++] = G.trick[i];

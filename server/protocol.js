@@ -2,7 +2,7 @@
 // Every message a client sends is checked here, strictly, before the Room looks at it.
 const { TOKEN_RE } = require('./ids.js');
 
-const VERSION = 3; // raise when pages and server stop understanding each other (2: ping, 3: two players to play)
+const VERSION = 4; // raise when pages and server stop understanding each other (2: ping, 3: two players to play, 4: Tarneeb's early end)
 // roomPerMinute counts every connection's messages together: a whole game played by instant test players peaks
 // near 72 a minute, people play slower, and each 20 incoming messages cost one of the free plan's 100,000 daily requests.
 const LIMITS = { bytes: 2048, perSecond: 10, closeAbove: 30, connections: 8, name: 16, roomPerMinute: 120 };

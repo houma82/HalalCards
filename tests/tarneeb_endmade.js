@@ -65,6 +65,14 @@ for (let k = 0; k < 200; k++) {
     ok(W.ended_at() === 13 && W.get_phase() === 2, `deal ${k}: earlier slot is still in play`);
   }
 
+  // The cards after the end follow the claim's plain order (no random numbers), so a rebuilt room records the same hand.
+  if (on.endedAt < 13) {
+    W.load_state(0); W.set_options(0, kaboot, 1, 0);
+    for (let i = 0; i < on.endedAt * 4; i++) W.play(on.hist[i]);
+    let same = true;
+    for (let i = on.endedAt * 4; i < 52; i++) { const c = W.claim_move(); if (c !== on.hist[i]) same = false; W.play(c); }
+    ok(same, `deal ${k}: played-out cards follow claim_move`);
+  }
   // Tricks taken scoring never ends early.
   const tt = playHand(1, 1, kaboot);
   ok(tt.endedAt === 13, `deal ${k}: tricks taken plays every trick`);

@@ -623,6 +623,7 @@ const STYLE_KEYS = Object.keys(STYLES); // in engine id order, 0 to 4
 const TB_RULES = [
   { rule: 'scoring', label: 'tb.scoring', options: [[0, 'tb.scoreBid'], [1, 'tb.scoreTricks']] },
   { rule: 'kaboot', label: 'tb.kaboot', options: [[true, 'mp.yes'], [false, 'mp.no']] },
+  { rule: 'endMade', label: 'tb.endMade', options: [[true, 'mp.yes'], [false, 'mp.no']] },
   { rule: 'suitLimit', label: 'tb.suitLimit', options: [[true, 'mp.yes'], [false, 'mp.no']] },
   { rule: 'target', label: 'c.gameTo', options: [[41, 'mp.n41'], [31, 'mp.n31']] },
   { rule: 'shuffle', label: 'tb.dealing', options: [[0, 'tb.shuffleFull'], [6, 'tb.shuffle6'], [2, 'tb.shuffle2']] },
@@ -920,7 +921,7 @@ function fillHandDialog() {
 // ---------- Online play ----------
 async function startOnline(code) {
   V = null; // the engine's own table means nothing online
-  S.rules = { difficulty: 'normal', scoring: 0, kaboot: true, suitLimit: true, target: 41, shuffle: 0, styles: NO_STYLES.slice() };
+  S.rules = { difficulty: 'normal', scoring: 0, kaboot: true, suitLimit: true, endMade: true, target: 41, shuffle: 0, styles: NO_STYLES.slice() };
   S.phase = 'lobby';
   await MPPage.start({ M, code, game: GAME, file: 'tarneeb.html', rules: TB_RULES, roomButton: $('btnNew'), setMsg, // i18n-ok
     lobby: onlineLobby, view: onlineView, handOver: onlineHandOver, error: onlineError });
@@ -980,7 +981,8 @@ async function onlineView(nv) {
   // a phone back from another app) catches up at once.
   const animate = M.behind <= 1 && !document.hidden;
   const ended = old && V.phase >= 2 && V.tricksDone > old.tricksDone;
-  if (ended) S.log.push({ parts: [E('c.led', { n: V.tricksDone, card: V.lastTrick[0] }, { s: V.lastLeader }), E('c.took', {}, { s: trickWinner(V.lastTrick, V.lastLeader, V.contract.trump) })] });
+  // the teams' tricks count to the trick that ended the hand, also when a made bid ended it early
+  if (ended) S.log.push({ parts: [E('c.led', { n: V.teamTricks[0] + V.teamTricks[1], card: V.lastTrick[0] }, { s: V.lastLeader }), E('c.took', {}, { s: trickWinner(V.lastTrick, V.lastLeader, V.contract.trump) })] });
   if (play && ended && animate) {
     const cards = V.lastTrick.slice(), leader = V.lastLeader, r = trickWinner(cards, leader, V.contract.trump);
     S.shownTrick = { cards, leader, winner: r };
@@ -1001,14 +1003,17 @@ async function onlineView(nv) {
 // The finished hand goes into this page's own engine, so the hand dialog, Best play, the review and Copy hand
 // work as in solo play.
 async function loadRecord(rec) {
-  await call('set_options', S.rules.scoring, S.rules.kaboot ? 1 : 0, S.rules.suitLimit ? 1 : 0, 0); // the record holds all 52 cards
+  await call('set_options', S.rules.scoring, S.rules.kaboot ? 1 : 0, S.rules.suitLimit ? 1 : 0, S.rules.endMade ? 1 : 0);
   const owner = new Array(52).fill(0);
   rec.dealt.forEach((h, s) => h.forEach(c => { owner[c] = s; }));
   if (!(await engOut(owner, 'load_deal', rec.dealer)).r) return false;
   for (let i = 0; i < rec.bids.length; i++) if (!(await call('make_bid', rec.bids[i][0], rec.bids[i][1], rec.suits[i] >= 0 ? rec.suits[i] : 0))) return false;
   if ((await call('get_phase')) === 1 && !(await call('set_trump', rec.contract.trump))) return false;
-  for (const c of rec.play) if ((await call('play', c)) === -2) return false;
-  return true;
+  for (const c of rec.play) {
+    if (V.phase === 3) break; // a made bid ended the hand; the engine played the rest the same plain way
+    if ((await call('play', c)) === -2) return false;
+  }
+  return V.phase === 3;
 }
 
 async function onlineHandOver(m) {
@@ -1018,6 +1023,8 @@ async function onlineHandOver(m) {
   MPUI.timer(0);
   const rec = m.record, c = rec.contract, bt = c.bidder % 2;
   S.phase = 'handEnd';
+  S.claimAt = rec.endedAt < 13 ? rec.endedAt * 4 : null;
+  if (rec.endedAt < 13) S.log.push(E('tb.endedMade', { n: rec.endedAt }));
   S.lastDelta = rec.delta.slice();
   S.totals = m.scores.slice();
   // i18n-keys: tb.kaboot0 tb.kaboot1 tb.reached0 tb.reached1

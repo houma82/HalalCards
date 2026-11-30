@@ -37,6 +37,13 @@ assert.strictEqual(P.checkRules(schema, { other: 1 }), null);
 assert.strictEqual(P.checkRules(schema, []), null);
 assert.strictEqual(P.checkRules(schema, JSON.parse('{"__proto__":{"target":31}}')), null);
 assert.strictEqual(({}).target, undefined);
+{
+  const tb = require('../server/games/tarneeb.js').rules;
+  assert.strictEqual(P.checkRules(tb, {}).endMade, true, 'Tarneeb ends the hand at the made bid by default');
+  assert.strictEqual(P.checkRules(tb, { endMade: false }).endMade, false);
+  assert.strictEqual(P.checkRules(tb, { endMade: 1 }), null);
+  assert.strictEqual(P.checkRules(tb, { endMade: 'yes' }), null);
+}
 
 // Origins: local pages only on a local server (wrangler dev --var DEV:1).
 for (const o of ['https://houma82.github.io']) { assert.ok(P.allowedOrigin(o, false), o); assert.ok(P.allowedOrigin(o, true), o); }
@@ -50,7 +57,7 @@ for (const o of ['https://houma82.github.io.evil.com', 'https://evil.github.io',
   assert.ok(!P.allowedOrigin(o, true), String(o));
 
 // Version 2 added ping; names lose markup characters.
-assert.strictEqual(P.VERSION, 3);
+assert.strictEqual(P.VERSION, 4);
 assert.deepStrictEqual(P.parseClient('{"t":"ping"}'), { t: 'ping' });
 assert.strictEqual(P.parseClient('{"t":"ping","x":1}'), null);
 assert.strictEqual(P.cleanName('<b>Ali</b> & "co"'), 'bAli/b co');

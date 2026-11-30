@@ -21,6 +21,30 @@ function finish(g) {
 }
 const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 
+test('Tarneeb: the early end is a room rule, on by default; the record keeps all 52 cards and the same score', async () => {
+  const { mod } = await make('tarneeb');
+  assert.deepStrictEqual(mod.rules.endMade, [true, false]);
+  let early = 0;
+  for (let seed = 1; seed <= 40 && early < 3; seed++) {
+    const res = [];
+    for (const endMade of [true, false]) {
+      const { g } = await make('tarneeb', { scoring: 0, endMade }, seed);
+      g.startHand(seed % 4, [0, 0], null);
+      finish(g);
+      if (g.phase() === 'thrown') break;
+      res.push(g.handResult([0, 0], null));
+    }
+    if (res.length < 2) continue;
+    const [on, off] = res;
+    assert.strictEqual(on.record.play.length, 52);
+    assert.deepStrictEqual(on.scores, off.scores, `seed ${seed}: same score`);
+    assert.strictEqual(off.record.endedAt, 13);
+    assert.ok(on.record.endedAt >= 1 && on.record.endedAt <= 13);
+    if (on.record.endedAt < 13) early++;
+  }
+  assert.ok(early >= 3, `early ends seen: ${early}`);
+});
+
 test('400: the first bidder sits at the dealer\'s right, and the minimum bid follows the score', async () => {
   const { g } = await make('400');
   g.startHand(3, [30, 0, 0, 40], null);

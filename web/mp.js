@@ -4,7 +4,7 @@
   'use strict';
   const LIVE = 'https://halalcards-rooms.houma.workers.dev';
   const LOCAL = 'http://127.0.0.1:8787'; // wrangler dev, for pages served from this computer
-  const VERSION = 3; // server/protocol.js
+  const VERSION = 4; // server/protocol.js
   const CODE_RE = /^[BCDFGHJKLMNPQRSTVWXZ]{5}$/;
   const TOKEN_RE = /^[0-9a-f]{32}$/;
   const PING_MS = 25000, SILENT_MS = 60000, BACKOFF = [1000, 2000, 4000, 8000, 15000], MAX_TEXT = 65536;
@@ -56,11 +56,11 @@
       ints(V.lastTrick, -1, 51, 4, 4) && cards(V.hand, 13) && cards(V.legal, 13) && ints(V.legalBids, 0, 55, 0, 29),
     move: m => (shape(m, ['bid'], ['suit']) && (m.bid === 0 || isInt(m.bid, 7, 13)) && (m.suit === undefined || isInt(m.suit, 0, 3))) ||
       (shape(m, ['trump']) && isInt(m.trump, 0, 3)) || (shape(m, ['play']) && isInt(m.play, 0, 51)),
-    record: r => shape(r, ['dealer', 'dealt', 'bids', 'suits', 'play', 'contract', 'delta', 'kaboot']) && isInt(r.dealer, 0, 3) &&
+    record: r => shape(r, ['dealer', 'dealt', 'bids', 'suits', 'play', 'contract', 'delta', 'kaboot', 'endedAt']) && isInt(r.dealer, 0, 3) &&
       deal(r.dealt) &&
       Array.isArray(r.bids) && r.bids.length <= 40 && r.bids.every(b => ints(b, -1, 14, 3, 3) && isInt(b[0], 0, 3)) &&
       ints(r.suits, -1, 3, 0, 40) && cards(r.play, 52) && shape(r.contract, ['bidder', 'bid', 'trump']) && seat(r.contract.bidder) &&
-      isInt(r.contract.bid, 0, 13) && isInt(r.contract.trump, -1, 3) && ints(r.delta, -100, 100, 2, 2) && isInt(r.kaboot, -1, 1),
+      isInt(r.contract.bid, 0, 13) && isInt(r.contract.trump, -1, 3) && ints(r.delta, -100, 100, 2, 2) && isInt(r.kaboot, -1, 1) && isInt(r.endedAt, 1, 13),
     scores: s => Array.isArray(s) && s.length === 2 && s.every(score),
     over: o => o === null || (shape(o, ['winner']) && isInt(o.winner, 0, 1)),
   };
