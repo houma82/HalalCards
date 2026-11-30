@@ -3,7 +3,9 @@
 const { TOKEN_RE } = require('./ids.js');
 
 const VERSION = 1; // raise when pages and server stop understanding each other
-const LIMITS = { bytes: 2048, perSecond: 10, closeAbove: 30, connections: 8, name: 16 };
+// roomPerMinute counts every connection's messages together: a whole game played by instant test players peaks
+// near 72 a minute, people play slower, and each 20 incoming messages cost one of the free plan's 100,000 daily requests.
+const LIMITS = { bytes: 2048, perSecond: 10, closeAbove: 30, connections: 8, name: 16, roomPerMinute: 120 };
 const TIMERS = [0, 30, 60, 120];
 const LEVELS = ['easy', 'normal', 'hard'];
 const ORIGINS = ['https://houma82.github.io'];

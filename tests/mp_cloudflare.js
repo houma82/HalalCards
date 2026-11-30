@@ -31,8 +31,14 @@ class FakePair { constructor() { const c = new FakeSocket(), s = new FakeSocket(
 // serial: run one request at a time per object, as Cloudflare's input gates do for an object that awaits only
 // its own storage (the limit object). Room objects await wasm loading too, so their requests interleave.
 class FakeNamespace {
-  constructor(make, serial = false) { this.make = make; this.serial = serial; this.objects = new Map(); this.queues = new Map(); }
-  idFromName(name) { return { name }; }
+  constructor(make, serial = false) { this.make = make; this.serial = serial; this.objects = new Map(); this.queues = new Map(); this.ids = new Map(); }
+  // Like Cloudflare's ids, the string form does not show the name.
+  idFromName(name) {
+    if (!this.ids.has(name)) this.ids.set(name, 'id' + this.ids.size);
+    const text = this.ids.get(name);
+    return { name, toString: () => text };
+  }
+  idFromString(text) { for (const [name, t] of this.ids) if (t === text) return this.idFromName(name); throw new Error('unknown id'); }
   get(id) {
     if (!this.objects.has(id.name)) this.objects.set(id.name, this.make());
     const o = this.objects.get(id.name);
@@ -151,17 +157,53 @@ test('unknown games, paths and methods get 404 and create nothing', async () => 
 
 test('room creation is limited per address and per hour', async () => {
   const t = setup();
-  for (let i = 0; i < HOURLY.create; i++) assert.strictEqual((await t.req('POST', '/new/tarneeb')).status, 200);
+  const made = async (game, opts) => {
+    const r = await t.req('POST', '/new/' + game, opts);
+    if (r.status === 200) await t.tick((await r.json()).code, 61000); // an empty room ends, freeing its open-room place
+    return r.status;
+  };
+  for (let i = 0; i < HOURLY.create; i++) assert.strictEqual(await made('tarneeb'), 200);
   assert.strictEqual((await t.req('POST', '/new/tarneeb')).status, 429);
   assert.strictEqual((await t.req('POST', '/new/tarneeb', { ip: '198.51.100.1' })).status, 200);
-  for (let i = 0; i < HOURLY.create; i++) assert.strictEqual((await t.req('POST', '/new/400', { ip: `2001:db8:1:2::${i + 1}` })).status, 200);
+  for (let i = 0; i < HOURLY.create; i++) assert.strictEqual(await made('400', { ip: `2001:db8:1:2::${i + 1}` }), 200);
   assert.strictEqual((await t.req('POST', '/new/400', { ip: '2001:db8:1:2:aa:bb:cc:dd' })).status, 429, 'one /64 is one address');
   t.clock.t = (Math.floor(t.clock.t / 3600000) + 1) * 3600000;
-  assert.strictEqual((await t.req('POST', '/new/tarneeb')).status, 200);
+  assert.strictEqual(await made('tarneeb'), 200);
   const lim = t.env.LIMITS.objects.get('203.0.113.7');
   assert.ok(lim.ctx.storage.alarm > t.clock.now());
   await lim.alarm();
   assert.strictEqual(lim.ctx.storage.m.size, 0);
+});
+
+test('one address keeps at most 3 rooms open at once, and an ended room frees its place', async () => {
+  const t = setup();
+  const codes = [];
+  for (let i = 0; i < 3; i++) codes.push(await newRoom(t, 'tarneeb'));
+  assert.strictEqual((await t.req('POST', '/new/tarneeb')).status, 429);
+  assert.strictEqual((await t.req('POST', '/new/tarneeb', { ip: '198.51.100.1' })).status, 200);
+  const a = await open(t, codes[0]);
+  await hello(a, 'Ali');
+  await a.send({ t: 'leave' });
+  assert.strictEqual(t.obj(codes[0]).room.dead, true);
+  assert.strictEqual((await t.req('POST', '/new/tarneeb')).status, 200);
+  for (const c of codes.slice(1)) assert.ok(!JSON.stringify([...t.obj(c).ctx.storage.m]).includes('203.0.113'), 'no address in room storage');
+});
+
+test('open-room places last while the room lives, and expire if a room vanishes without ending', async () => {
+  const t = setup();
+  const codes = [];
+  for (let i = 0; i < 3; i++) codes.push(await newRoom(t, '400'));
+  t.clock.t += 30 * 60000;
+  for (const c of codes) await t.obj(c).alarm(); // live rooms renew their places
+  t.clock.t += 30 * 60000;
+  assert.strictEqual((await t.req('POST', '/new/400')).status, 429, 'still three live rooms');
+  t.clock.t += 45 * 60000; // no alarms: as if the rooms vanished
+  assert.strictEqual((await t.req('POST', '/new/400')).status, 200);
+  const lim = t.env.LIMITS.objects.get('203.0.113.7');
+  t.clock.t += 24 * 3600000;
+  await lim.alarm();
+  assert.strictEqual(lim.ctx.storage.m.size, 0, 'nothing about the address stays once everything expired');
+  assert.strictEqual(lim.ctx.storage.alarm, null);
 });
 
 test('wrong codes are limited per address, and the limit also blocks real codes', async () => {

@@ -5,7 +5,7 @@ const P = require('./protocol.js');
 const T = require('./turn.js');
 const { newToken, hashToken } = require('./ids.js');
 
-const HOLD_MS = 60000, IDLE_MS = 30 * 60000, NEXT_MS = 30000, HELLO_MS = 10000, BOT_MS = 700, DEAL_MS = 1500;
+const HOLD_MS = 60000, IDLE_MS = 30 * 60000, LOBBY_MS = 10 * 60000, NEXT_MS = 30000, HELLO_MS = 10000, BOT_MS = 700, DEAL_MS = 1500;
 const FILL = { level: 'normal', style: 0 }; // the default bot, and the one that plays for a dropped or slow player
 const HOST_ONLY = new Set(['setup', 'start', 'rematch', 'admit', 'refuse']);
 const HANDLERS = { sit: 'onSit', stand: 'onStand', setup: 'onSetup', start: 'onStart', move: 'onMove', next: 'onNext',
@@ -18,6 +18,7 @@ class Room {
     this.mod = null;
     this.game = null;
     this.conns = new Map();  // clientId -> { pid, win, count }
+    this.flood = { win: 0, count: 0 }; // messages from every connection together, per minute
     this.connOf = new Map(); // person id -> clientId
     this.timers = {};
     this.turnKey = null;
@@ -65,6 +66,7 @@ class Room {
     this.st = { v: 1, game, people: [], host: null, nextId: 1, seats: [null, null, null, null],
       rules: P.checkRules(this.mod.rules, {}), bots: [0, 1, 2, 3].map(() => ({ ...FILL })), timer: 0,
       phase: 'lobby', scores: null, carry: null, dealer: 0, handNo: 0, hand: null, last: null, ready: [] };
+    this.watchLobby();
     this.touch();
     this.watchEmpty();
     await this.save();
@@ -82,6 +84,7 @@ class Room {
     }
     for (const p of this.st.people) if (p.seat >= 0) this.later('hold:' + p.id, HOLD_MS, () => this.holdOver(p.id));
     if (this.st.phase === 'handOver') this.later('next', NEXT_MS, () => this.nextHand());
+    this.watchLobby();
     this.touch();
     this.watchEmpty();
     this.schedule();
@@ -117,6 +120,9 @@ class Room {
     const now = this.clock.now();
     if (now - c.win >= 1000) { c.win = now; c.count = 0; }
     c.count++;
+    const r = this.flood;
+    if (now - r.win >= 60000) { r.win = now; r.count = 0; }
+    if (++r.count > P.LIMITS.roomPerMinute) return this.close(cid);
     if (c.count > P.LIMITS.closeAbove) return this.close(cid);
     if (c.count > P.LIMITS.perSecond) return this.err(cid, 'mp.tooFast');
     const o = P.parseClient(text);
@@ -262,6 +268,9 @@ class Room {
     this.send(this.connOf.get(h.id), { t: 'asks', list });
   }
   touch() { this.later('idle', IDLE_MS, () => this.destroy()); }
+  // A room where no hand has started ends after LOBBY_MS whatever its players do, so an open lobby cannot be
+  // kept running for free. A restart gives it a fresh LOBBY_MS.
+  watchLobby() { if (this.st.handNo === 0) this.later('lobby', LOBBY_MS, () => this.destroy()); }
   watchEmpty() {
     if (this.dead) return;
     if (this.staying().length) this.stop('empty');
@@ -328,6 +337,7 @@ class Room {
       p.waiting = true; // unseated people ask the host for a seat, like late joiners
       if (this.connOf.has(p.id)) this.send(this.connOf.get(p.id), { t: 'notice', k: 'mp.waitHost', p: {} });
     }
+    this.stop('lobby');
     this.touch();
     await this.newGame();
   }
@@ -491,4 +501,4 @@ class Room {
   }
 }
 
-module.exports = { Room, HOLD_MS, IDLE_MS, NEXT_MS, HELLO_MS };
+module.exports = { Room, HOLD_MS, IDLE_MS, LOBBY_MS, NEXT_MS, HELLO_MS };

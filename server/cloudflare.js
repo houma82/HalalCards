@@ -1,6 +1,6 @@
 'use strict';
 // Cloudflare host for the room. A Worker routes requests, one Durable Object per room code runs a Room, and one
-// Durable Object per address counts room creations and wrong codes. Platform pieces come in through `platform`,
+// Durable Object per address counts room creations, wrong codes and the rooms it has open. Platform pieces come in through `platform`,
 // so the Node tests run this file unchanged; server/worker.js passes the real ones.
 const P = require('./protocol.js');
 const { Room } = require('./room.js');
@@ -8,8 +8,10 @@ const { newCode, randomBytes, CODE_RE } = require('./ids.js');
 
 const HOURLY = { create: 10, wrong: 20 };
 const HOUR = 3600000;
-const GC_MS = 35 * 60000;
-const GRACE_MS = 3 * 60000; // past the room's 30-minute idle limit, so it only clears rooms nobody came back to
+const GC_MS = 35 * 60000; // past the room's 30-minute idle limit, so it only clears rooms nobody came back to
+const GRACE_MS = 3 * 60000;
+const OPEN_MAX = 3;
+const OPEN_MS = GC_MS + 2 * GRACE_MS; // a live room renews its place at every clean-up alarm
 const LOCAL = ['localhost', '127.0.0.1'];
 
 // One IPv6 user usually holds a whole /64, so a /64 counts as one address.
@@ -44,28 +46,58 @@ function makeServer({ games, wasm, platform }) {
 
   class LimitObject {
     constructor(ctx) { this.ctx = ctx; }
-    // take: count one and say whether it was allowed; refund: give one back.
+    // take/<kind>: count one and say whether it was allowed; refund/<kind>: give one back.
+    // open/<code>: hold or renew a place for an open room, refused past OPEN_MAX; close/<code>: free it.
     async fetch(request) {
-      const [, op, kind] = new URL(request.url).pathname.split('/');
-      if (!Object.hasOwn(HOURLY, kind) || !['take', 'refund'].includes(op)) return new Response(null, { status: 404 });
-      const hour = Math.floor(clock.now() / HOUR);
-      let c = await this.ctx.storage.get('c');
-      if (!c || c.hour !== hour) c = { hour, create: 0, wrong: 0 };
-      if (op === 'take' && c[kind] >= HOURLY[kind]) return Response.json({ ok: false });
-      c[kind] += op === 'take' ? 1 : c[kind] > 0 ? -1 : 0;
-      await this.ctx.storage.put('c', c);
-      await this.ctx.storage.setAlarm((hour + 1) * HOUR);
-      return Response.json({ ok: true });
+      const [, op, arg] = new URL(request.url).pathname.split('/');
+      const s = this.ctx.storage, now = clock.now();
+      if ((op === 'take' || op === 'refund') && Object.hasOwn(HOURLY, arg)) {
+        const hour = Math.floor(now / HOUR);
+        let c = await s.get('c');
+        if (!c || c.hour !== hour) c = { hour, create: 0, wrong: 0 };
+        if (op === 'take' && c[arg] >= HOURLY[arg]) return Response.json({ ok: false });
+        c[arg] += op === 'take' ? 1 : c[arg] > 0 ? -1 : 0;
+        await s.put('c', c);
+        await this.arm((hour + 1) * HOUR);
+        return Response.json({ ok: true });
+      }
+      if ((op === 'open' || op === 'close') && CODE_RE.test(arg)) {
+        const o = await this.openRooms(now);
+        if (op === 'close') delete o[arg];
+        else if (Object.hasOwn(o, arg) || Object.keys(o).length < OPEN_MAX) o[arg] = now + OPEN_MS;
+        else return Response.json({ ok: false });
+        await s.put('o', o);
+        if (op === 'open') await this.arm(now + OPEN_MS);
+        return Response.json({ ok: true });
+      }
+      return new Response(null, { status: 404 });
     }
-    async alarm() { await this.ctx.storage.deleteAll(); }
+    async openRooms(now) {
+      const o = (await this.ctx.storage.get('o')) || {};
+      for (const k of Object.keys(o)) if (o[k] <= now) delete o[k];
+      return o;
+    }
+    async arm(t) {
+      const a = await this.ctx.storage.getAlarm();
+      if (a === null || a < t) await this.ctx.storage.setAlarm(t);
+    }
+    // Everything here expires; the object forgets the address once nothing is left.
+    async alarm() {
+      const s = this.ctx.storage, now = clock.now();
+      const o = await this.openRooms(now), times = Object.values(o);
+      if (!times.length) { await s.deleteAlarm(); return s.deleteAll(); }
+      await s.delete('c');
+      await s.put('o', o);
+      await s.setAlarm(Math.max(...times));
+    }
   }
 
   class RoomObject {
-    constructor(ctx) { this.ctx = ctx; this.room = null; this.loading = null; this.sockets = new Map(); this.n = 0; }
+    constructor(ctx, env) { this.ctx = ctx; this.env = env; this.room = null; this.loading = null; this.sockets = new Map(); this.n = 0; }
     newRoom() {
       const s = this.ctx.storage;
       const room = new Room({ games, clock, random, instantiate,
-        store: { get: k => s.get(k), put: (k, v) => s.put(k, v), deleteAll: async () => { await s.deleteAlarm(); await s.deleteAll(); } } });
+        store: { get: k => s.get(k), put: (k, v) => s.put(k, v), deleteAll: async () => { await this.place('close'); await s.deleteAlarm(); await s.deleteAll(); } } });
       room.onSend = (cid, text) => {
         const ws = this.sockets.get(cid);
         if (ws) try { ws.send(text); } catch (e) { this.drop(room, cid); }
@@ -99,20 +131,31 @@ function makeServer({ games, wasm, platform }) {
     async alarm() {
       const s = this.ctx.storage;
       if (this.loading) await this.loading;
-      if (this.room && !this.room.dead) { await s.delete('gc'); return s.setAlarm(clock.now() + GC_MS); }
+      if (this.room && !this.room.dead) { await s.delete('gc'); await this.place('open'); return s.setAlarm(clock.now() + GC_MS); }
       if (!await s.get('gc')) { await s.put('gc', 1); return s.setAlarm(clock.now() + GRACE_MS); }
+      await this.place('close');
       await s.deleteAlarm();
-      await this.ctx.storage.deleteAll();
+      await s.deleteAll();
+    }
+    // Renews or frees this room's place in its creator's open-room count. The room keeps only the limit object's
+    // id, never the address.
+    async place(op) {
+      const owner = await this.ctx.storage.get('owner');
+      if (!owner) return;
+      const lim = this.env.LIMITS;
+      await lim.get(lim.idFromString(owner.lim)).fetch(`https://limits/${op}/${owner.code}`, { method: 'POST' });
     }
     async fetch(request) {
       if (new URL(request.url).pathname === '/create' && request.method === 'POST') {
         if (await this.current()) return new Response(null, { status: 409 });
-        let game = null;
-        try { game = (await request.json()).game; } catch (e) { /* refused below */ }
+        let body = null;
+        try { body = await request.json(); } catch (e) { /* refused below */ }
+        const { game, owner } = body || {};
         if (typeof game !== 'string' || !Object.hasOwn(games, game)) return new Response(null, { status: 404 });
         const room = this.newRoom();
         if (!await room.create(game)) return new Response(null, { status: 404 });
         this.room = room;
+        if (owner) await this.ctx.storage.put('owner', owner);
         await this.ctx.storage.setAlarm(clock.now() + GC_MS);
         return new Response(null, { status: 201 });
       }
@@ -157,10 +200,18 @@ function makeServer({ games, wasm, platform }) {
     if (kind === 'new' && request.method === 'POST' && !upgrade) {
       if (!Object.hasOwn(games, arg)) return reply(origin, 404);
       if (!await limit(env, request, 'take', 'create')) return reply(origin, 429);
+      const limId = env.LIMITS.idFromName(ipKey(request.headers.get('CF-Connecting-IP')));
+      const place = async (op, code) => {
+        const r = await env.LIMITS.get(limId).fetch(`https://limits/${op}/${code}`, { method: 'POST' });
+        return r.ok && (await r.json()).ok === true;
+      };
       for (let i = 0; i < 3; i++) {
         const code = newCode(random);
-        const r = await roomStub(env, code).fetch('https://room/create', { method: 'POST', body: JSON.stringify({ game: arg }) });
+        if (!await place('open', code)) return reply(origin, 429);
+        const body = JSON.stringify({ game: arg, owner: { lim: limId.toString(), code } });
+        const r = await roomStub(env, code).fetch('https://room/create', { method: 'POST', body });
         if (r.status === 201) return reply(origin, 200, { code });
+        await place('close', code);
         if (r.status !== 409) break;
       }
       return reply(origin, 503);

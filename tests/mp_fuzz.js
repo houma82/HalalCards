@@ -3,6 +3,8 @@
 // never lets an object's prototype be changed, and a refused message changes nothing.
 const assert = require('assert');
 const H = require('./mp_helpers.js');
+const P = require('../server/protocol.js');
+P.LIMITS.roomPerMinute = Infinity; // this test is about what messages say, not how many
 
 let x = 2463534242;
 const rnd = n => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x % n; };

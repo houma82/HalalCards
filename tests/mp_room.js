@@ -368,12 +368,11 @@ test('deletion: a room nobody joins, the last player leaving, everyone dropping,
     assert.deepStrictEqual(env.errors, []);
   }
   {
-    const env = H.newEnv();
-    await env.room.create('tarneeb');
-    const a = await env.join('Ali');
+    const { env, a, b } = await started();
     await env.tick(29 * 60000);
     assert.ok(!env.room.dead);
-    await a.send({ t: 'sit', seat: 0 });
+    const mover = [a, b].find(c => c.last('view') && H.humanMove('tarneeb', c.last('view').V));
+    await mover.send({ t: 'move', m: H.humanMove('tarneeb', mover.last('view').V) });
     await env.tick(29 * 60000);
     assert.ok(!env.room.dead);
     await env.tick(2 * 60000);
@@ -381,6 +380,44 @@ test('deletion: a room nobody joins, the last player leaving, everyone dropping,
     assert.ok(a.closed);
     assert.deepStrictEqual(env.errors, []);
   }
+});
+
+test('quota: a room where no hand starts closes after 10 minutes, even with players active', async () => {
+  const env = H.newEnv();
+  await env.room.create('tarneeb');
+  const a = await env.join('Ali');
+  await a.send({ t: 'sit', seat: 0 });
+  await env.tick(9 * 60000);
+  await a.send({ t: 'stand' });
+  assert.ok(!env.room.dead);
+  await env.tick(61000);
+  assert.ok(env.room.dead);
+  assert.ok(a.closed);
+  assert.strictEqual(env.store.m.size, 0);
+  const s = await started();
+  await s.env.tick(11 * 60000);
+  assert.ok(!s.env.room.dead, 'a started game is not ended by the lobby limit');
+  assert.deepStrictEqual([...env.errors, ...s.env.errors], []);
+});
+
+test('quota: a room takes a limited number of messages a minute from everyone together', async () => {
+  const L = require('../server/protocol.js').LIMITS.roomPerMinute;
+  const env = H.newEnv();
+  await env.room.create('tarneeb');
+  const a = await env.join('Ali'), b = await env.join('Badr');
+  for (let i = 0; i < (L - 2) / 2; i++) {
+    await a.send({ t: 'stand' });
+    await b.send({ t: 'stand' });
+    if (i % 5 === 4) await env.tick(1000);
+  }
+  assert.ok(!a.closed && !b.closed, 'up to the limit is fine');
+  await a.send({ t: 'stand' });
+  assert.ok(a.closed, 'one more closes the connection that sent it');
+  assert.ok(!b.closed);
+  await env.tick(60000);
+  await b.send({ t: 'stand' });
+  assert.ok(!b.closed, 'a new minute, a new allowance');
+  assert.deepStrictEqual(env.errors, []);
 });
 
 const RESTART = [['tarneeb', { target: 31 }, ['phase0', 'phase2', 'handOver', 'gameOver']], ['400', { target: 31 }, ['phase0', 'phase2', 'handOver', 'gameOver']],

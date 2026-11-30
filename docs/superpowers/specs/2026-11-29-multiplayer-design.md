@@ -136,7 +136,7 @@ Protecting players' devices:
 
 Protecting the server and the free quota:
 - WebSockets are accepted only with an `Origin` of `https://houma82.github.io` (plus `http://localhost` and `http://127.0.0.1` for development), over TLS (`wss`) in production.
-- Limits: 2 KB per message; 10 messages a second per connection, closing the connection above 30; at most 8 connections per room; room creation limited per IP (10 an hour) and wrong-code joins limited per IP (20 an hour), counted in a separate Durable Object.
+- Limits: 2 KB per message; 10 messages a second per connection, closing the connection above 30; at most 8 connections per room; room creation limited per IP (10 an hour) and wrong-code joins limited per IP (20 an hour), counted in a separate Durable Object. Added after the plan 3 review (2026-11-30): at most 3 open rooms per IP, a room where no hand starts ends after 10 minutes, and at most 120 messages a minute per room from all connections together.
 - Room codes: 5 letters from 20 consonants (3.2 million codes), generated from `crypto.getRandomValues`. Joining a started game needs the host anyway.
 - Tokens: 128 random bits; the Room stores only their SHA-256 hashes.
 - Only clients send messages; bots move on the server's own schedule, so clients cannot trigger extra bot computation. The engines receive only validated integers and also refuse illegal moves themselves.
