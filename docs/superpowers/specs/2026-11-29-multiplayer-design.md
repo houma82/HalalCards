@@ -176,7 +176,7 @@ Data and secrets:
 2. The 400 and Leekha modules, Leekha's new export, and the contract tests.
 3. Cloudflare adapter and the rate-limit object, deployed by hand with `wrangler`.
 4. `web/mp.js` and multiplayer mode in the Tarneeb page, plus the picker's Join a room.
-5. The same for the 400 and Leekha pages (done, plan `docs/superpowers/plans/2026-11-30-multiplayer-400-leekha-pages.md`), then the CSP and Online statistics.
+5. The same for the 400 and Leekha pages (done, plan `docs/superpowers/plans/2026-11-30-multiplayer-400-leekha-pages.md`), then the CSP and Online statistics (done, plan `docs/superpowers/plans/2026-12-01-csp-and-online-stats.md`).
 6. Optional: deploy the Worker from GitHub Actions.
 
 ## Approvals needed
