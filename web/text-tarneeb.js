@@ -92,6 +92,7 @@
     'tb.contractLineHtml.f': { en: '<b>{who}</b> bid <b>{b}</b>, trumps {dot} {color}', ar: '<b>{who}</b> طلبت <b>{b}</b>، الطرنيب {dot} {color}' },
     'tb.contractLineHtml.you': { en: '<b>You</b> bid <b>{b}</b>, trumps {dot} {color}', ar: '<b>أنت</b> طلبتَ <b>{b}</b>، الطرنيب {dot} {color}' },
     'tb.contractTricks': { en: 'Tricks: us {a}, them {b}', ar: 'الأكل: نحن {a}، هم {b}' },
+    'tb.highest.you': { en: 'Highest bid so far: {b} by You', ar: 'أعلى طلب حتى الآن: {b} منك' },
     'tb.highest': { en: 'Highest bid so far: {b} by {who}', ar: 'أعلى طلب حتى الآن: {b} من {who}' },
     'tb.biddingNow': { en: 'Bidding', ar: 'الطلب جارٍ' },
   };

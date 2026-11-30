@@ -12,7 +12,7 @@
     try { return root.localStorage && root.localStorage.getItem(LS) === 'ar' ? 'ar' : 'en'; } catch (e) { return 'en'; }
   }
   // Numbers and signs keep their left-to-right order inside an Arabic sentence.
-  const numeric = v => typeof v === 'number' || (typeof v === 'string' && /^[-+−±≈]?\d[\d.,:/%]*$/.test(v));
+  const numeric = v => typeof v === 'number' || (typeof v === 'string' && /^≈?[-+−±]?\d[\d.,:/%]*$/.test(v));
   function fill(s, p) {
     if (!p) return s;
     return s.replace(/\{(\w+)\}/g, (m, k) => {

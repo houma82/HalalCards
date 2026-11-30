@@ -190,7 +190,7 @@ select { font: inherit; padding: 4px 6px; border-radius: 6px; border: 1px solid 
 .dlg-actions.wrap { flex-wrap: wrap; }
 .stats { width: 100%; border-collapse: collapse; font-size: 14px; }
 .stats td { padding: 5px 4px; border-bottom: 1px solid var(--line); }
-.stats td + td { text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.stats td + td { text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; unicode-bidi: plaintext; }
 .stats tr:first-child td { color: var(--muted); font-size: 12.5px; }
 .stats-diff { gap: 6px; margin-bottom: 8px; }
 .stats-diff .btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
@@ -207,6 +207,7 @@ select { font: inherit; padding: 4px 6px; border-radius: 6px; border: 1px solid 
 .rv-seat { font-size: 13.5px; line-height: 1.5; padding: 6px 8px; border-radius: 8px; }
 .rv-seat.mover { box-shadow: 0 0 0 2px var(--glow) inset; }
 .rv-seat b { font-family: "Reem Kufi", "Rubik", sans-serif; font-size: 15px; display: block; }
+.rv-seat > b { unicode-bidi: plaintext; }
 .rv-seat .red { color: #ff9a9a; }
 .rv-seat .next { text-decoration: underline 2px var(--glow); text-underline-offset: 3px; font-weight: 600; }
 .rv-mid { grid-area: mid; display: grid; grid-template-columns: repeat(3, auto); grid-template-areas: ". t ." "l . r" ". b ."; justify-content: center; align-items: center; gap: 2px 6px; font-weight: 600; font-size: 16px; }
@@ -1143,14 +1144,14 @@ function reviewGo(k) {
     $('rvInfo').innerHTML = `${t('tb.rvTeams', { a: pos.tricks[0], b: pos.tricks[1] })} ${tSeat(made ? 'tb.rvMade' : 'tb.rvDown', R.bidder, { b: R.bid })}`;
     return;
   }
-  if (!R.cache.has(k)) $('rvInfo').innerHTML = t('c.solving', { seat: name(pos.turn) }) + bidsLine;
+  if (!R.cache.has(k)) $('rvInfo').innerHTML = tSeat('c.solving', pos.turn, { seat: name(pos.turn) }) + bidsLine;
   setTimeout(async () => {
     if (token !== R.token) return;
     const alts = await ddAt(k);
     if (token !== R.token) return;
     const res = lossOf(alts, next);
     const side = t(pos.turn % 2 === 0 ? 'c.yourTeam' : 'c.theirTeam');
-    let info = t('c.toPlay', { seat: name(pos.turn) });
+    let info = tSeat('c.toPlay', pos.turn, { seat: name(pos.turn) });
     if (res) info += ' ' + t('tb.rvPerfect', { side, about: res.approx ? t('c.about') : '', v: res.best, note: t(contractNote(pos.turn, res.best)) });
     if (res && res.loss >= (res.approx ? 2 : 1))
       info += ` <span class="cost">${tn('tb.rvCost', res.loss, { seat: name(pos.turn), card: label(next), side, about: res.approx ? t('c.about') : '' })}</span>`;
@@ -1498,7 +1499,7 @@ function render(status) {
   if (V.phase === 2 || V.phase === 3) {
     ch = `<div class="contract-line">${tSeat('tb.contractLineHtml', c.bidder, { b: c.bid, dot: dot(c.trump), color: color(c.trump) })}</div>` +
       `<div class="contract-line">${t('tb.contractTricks', { a: V.teamTricks[0], b: V.teamTricks[1] })}</div>`;
-  } else if (c.bidder >= 0) ch = `<div class="contract-line">${t('tb.highest', { b: c.bid, who: name(c.bidder) })}</div>`;
+  } else if (c.bidder >= 0) ch = `<div class="contract-line">${tSeat('tb.highest', c.bidder, { b: c.bid, who: name(c.bidder) })}</div>`;
   else ch = `<div class="contract-line">${t('tb.biddingNow')}</div>`;
   $('contract').innerHTML = ch;
   $('scores').innerHTML = `<tr><td style="color:var(--muted)">${t('c.gameToN', { n: S.rules.target })}</td><td style="color:var(--muted)">${t('c.last')}</td><td style="color:var(--muted)">${t('c.total')}</td></tr>` +

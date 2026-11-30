@@ -50,8 +50,8 @@
     'fh.bidCol': { en: 'Bid', ar: 'الطلب' },
     'fh.tricksCol': { en: 'Tricks', ar: 'الأكل' },
     'fh.bestTitle': { en: 'Tricks with perfect play by all four, all cards visible', ar: 'الأكل مع أفضل لعب من الأربعة، وكل الأوراق مكشوفة' },
-    'fh.made': { en: 'made', ar: 'نجح' },
-    'fh.failed': { en: 'failed', ar: 'فشل' },
+    'fh.made': { en: 'made', ar: 'ناجح' },
+    'fh.failed': { en: 'failed', ar: 'فاشل' },
     'fh.bestNote': { en: 'Best play: tricks each player takes, and whether they make their bid, if all four play perfectly with every card visible, from the deal.', ar: 'أفضل لعب: الأكل الذي يأخذه كل لاعب، وهل ينجح طلبه، لو لعب الأربعة أفضل لعب وكل الأوراق مكشوفة، من التوزيع.' },
 
     'fh.bidLabel': { en: 'Bid {b}', ar: 'طلب {b}' },

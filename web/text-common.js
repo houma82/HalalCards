@@ -106,6 +106,8 @@
     'c.handDone': { en: 'Hand {n} done', ar: 'انتهى الفت {n}' },
     'c.trickCard': { en: 'Trick {t}, card {c}', ar: 'الأكل {t}، الورقة {c}' },
     'c.toPlay': { en: '{seat} to play.', ar: 'دور {seat}.' },
+    'c.toPlay.you': { en: 'You to play.', ar: 'دورك.' },
+    'c.solving.you': { en: 'You to play. Solving with all hands visible…', ar: 'دورك. جارٍ الحل وكل الأوراق مكشوفة…' },
     'c.solving': { en: '{seat} to play. Solving with all hands visible…', ar: 'دور {seat}. جارٍ الحل وكل الأوراق مكشوفة…' },
     'c.estNote': { en: '≈ marks estimates: this early in the hand an exact solve takes too long, so the engine looks one trick ahead and plays the rest out, solving the last tricks exactly.', ar: '≈ تعني تقديرًا: في أول الفت يطول الحل الدقيق، فينظر المحرّك أكلًا واحدًا إلى الأمام ثم يكمل اللعب، ويحل آخر الأكل بدقة.' },
     'c.unknownNote': { en: '? marks cards the engine ran out of time on.', ar: '? تعني ورقة لم يتسع وقت المحرّك لحلها.' },

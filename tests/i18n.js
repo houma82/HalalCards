@@ -58,6 +58,7 @@ function freshI18n(storage) {
   ok(I.t('x.onlyEn') === 'Only English', 'missing Arabic falls back to English');
   ok(I.t('x.score', { v: -4 }) === 'النقاط \u2066-4\u2069', 'numbers isolated in Arabic');
   ok(I.t('x.hello', { name: 'رامي' }) === 'مرحبا رامي', 'Arabic words not isolated');
+  ok(I.t('x.score', { v: '≈-4' }) === 'النقاط \u2066≈-4\u2069' && I.t('x.score', { v: '≈+12' }) === 'النقاط \u2066≈+12\u2069', 'estimates with a sign isolated');
   ok(I.tn('x.tricks', 2) === 'أكلان' && I.tn('x.tricks', 5) === '\u20665\u2069 أكلات', 'Arabic plurals');
   ok(I.tSeat('x.took', 2) === 'ندى أخذته', 'feminine form for Nada');
   ok(I.tSeat('x.took', 3) === 'زياد أخذه', 'masculine base form for Ziad');
@@ -105,6 +106,15 @@ function freshI18n(storage) {
     for (const m of src.matchAll(/i18n-keys:([^\n]*)/g)) m[1].trim().split(/\s+/).forEach(k => used.add(k));
   }
   for (const k of used) ok(k in all, `used key ${k} is defined`);
+  // Review findings: lines whose subject can be you take a .you form, 400's made/failed describe the bid
+  // (so they agree after Nada and you), and Arabic text inside left-to-right boxes sets its own direction.
+  for (const [f, src] of sources) ok(!/\bt\('c\.(toPlay|solving)'/.test(src), `${f} uses tSeat for c.toPlay and c.solving`);
+  for (const k of ['c.toPlay.you', 'c.solving.you', 'tb.highest.you']) ok(k in all, `${k} is defined`);
+  ok(all['fh.made'] && all['fh.made'].ar === 'ناجح' && all['fh.failed'].ar === 'فاشل', 'fh.made and fh.failed describe the bid');
+  for (const [f, src] of sources) if (f !== 'index.html' && f !== 'stats.js') {
+    ok(/\.rv-seat > b \{[^}]*unicode-bidi: plaintext/.test(src), `${f} review seat names set their own direction`);
+    ok(/\.stats td \+ td \{[^}]*unicode-bidi: plaintext/.test(src), `${f} statistics values set their own direction`);
+  }
   // Keys also travel as quoted strings (E('c.took'), t(x ? 'a' : 'b'), showBanner('c.update')), so any
   // quoted key counts as a use here.
   const mentioned = new Set(used);
