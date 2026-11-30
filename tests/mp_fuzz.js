@@ -23,14 +23,15 @@ function junk() {
   if (k === 1) return JSON.stringify(pick(VALUES));
   const o = { t: pick(TYPES) };
   for (let i = rnd(4); i > 0; i--) o[pick(KEYS)] = pick(VALUES);
-  if (k < 5) o.m = pick([{ play: pick(VALUES) }, { bid: pick(VALUES), suit: pick(VALUES) }, { trump: pick(VALUES) }, { pass: pick(VALUES) }, pick(VALUES)]);
+  if (k < 5) o.m = pick([{ play: pick(VALUES) }, { bid: pick(VALUES), suit: pick(VALUES) }, { trump: pick(VALUES) }, { pass: pick(VALUES) },
+    { pass: [rnd(52), rnd(52), rnd(52)] }, { bid: rnd(16) }, pick(VALUES)]);
   if (k === 5) o.bots = [pick(VALUES), pick(VALUES), pick(VALUES), pick(VALUES)];
   return JSON.stringify(o);
 }
 
-(async () => {
-  const env = H.newEnv({ seed: 21 });
-  await env.room.create('tarneeb');
+async function fuzz(game, seed) {
+  const env = H.newEnv({ seed });
+  await env.room.create(game);
   const a = await env.join('Ali'), b = await env.join('Badr');
   await a.send({ t: 'sit', seat: 0 });
   await b.send({ t: 'sit', seat: 2 });
@@ -45,17 +46,24 @@ function junk() {
     await c.send(junk());
     if (c.msgs.slice(n).some(m => m.t === 'error')) {
       refused++;
-      assert.strictEqual(JSON.stringify(env.room.st), before, 'a refused message changed the room');
+      assert.strictEqual(JSON.stringify(env.room.st), before, `${game}: a refused message changed the room`);
     }
     if (i % 5 === 4) await env.tick(1000);
   }
-  assert.ok(refused > 2000, `only ${refused} refused`);
+  assert.ok(refused > 2000, `${game}: only ${refused} refused`);
   assert.strictEqual(({}).polluted, undefined);
   assert.strictEqual(Object.prototype.polluted, undefined);
-  assert.deepStrictEqual(env.errors, []);
-  assert.strictEqual(env.room.dead, false);
+  assert.deepStrictEqual(env.errors, [], game);
+  assert.strictEqual(env.room.dead, false, game);
   const h = env.room.st.handNo;
-  assert.ok(await H.drive(env, [a, b], () => env.room.st.handNo > h + 1), 'the room still plays normally');
-  assert.deepStrictEqual(env.errors, []);
+  assert.ok(await H.drive(env, [a, b], () => env.room.st.handNo > h + 1), `${game}: the room still plays normally`);
+  assert.deepStrictEqual(env.errors, [], game);
+  console.log(`mp_fuzz: ${game} passed`);
+}
+
+(async () => {
+  await fuzz('tarneeb', 21);
+  await fuzz('400', 22);
+  await fuzz('leekha', 23);
   console.log('mp_fuzz: all passed');
 })().catch(e => { console.error(e); process.exit(1); });

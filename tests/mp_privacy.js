@@ -1,10 +1,12 @@
 'use strict';
-// Every message a player receives, checked against what that player may see before the hand ends:
-// no other hand's cards, no hidden bid suits, no hand record, no tokens or token hashes.
+// Every message a player receives in each game, checked against what that player may see before the hand
+// ends: no other hand's cards, no other player's pass, no hidden bid suits, no hand record, no tokens or hashes.
 const assert = require('assert');
 const H = require('./mp_helpers.js');
 
-(async () => {
+const GAMES = [['tarneeb', { suitLimit: true }], ['400', {}], ['leekha', {}]];
+
+async function check(game, rules) {
   const env = H.newEnv({ seed: 11 });
   const problems = [];
   const deliver = env.room.onSend;
@@ -13,30 +15,37 @@ const H = require('./mp_helpers.js');
     const msg = JSON.parse(text), room = env.room, c = room.conns.get(cid), p = c && room.person(c.pid);
     if (msg.t !== 'welcome' && /[0-9a-f]{32}/.test(text)) problems.push('token or hash in ' + msg.t);
     if (!p || msg.t === 'handOver') return;
-    if (/"(dealt|deal|record|moves|hash|suits)"/.test(text)) problems.push('hand record field in ' + msg.t);
+    if (/"(dealt|deal|record|moves|hash|suits|passes)"/.test(text)) problems.push('hand record field in ' + msg.t);
+    if (msg.t === 'event' && msg.seat !== 0 && (msg.move.suit !== undefined || Array.isArray(msg.move.pass))) problems.push("another player's bid suit or pass");
     if (!room.st.hand || room.st.phase !== 'hand') return;
-    const own = p.waiting || p.seat < 0 ? [] : room.game.view(p.seat, false).hand;
+    const seated = !p.waiting && p.seat >= 0;
+    const own = seated ? room.game.view(p.seat, false).hand : [];
+    const mine = room.st.hand.moves.find(([s, m]) => seated && s === p.seat && m.pass);
     const played = room.st.hand.moves.filter(([, m]) => m.play !== undefined).map(([, m]) => m.play);
-    const seen = new Set([...own, ...played, -1]);
+    const seen = new Set([...own, ...played, ...(mine ? mine[1].pass : []), -1]);
     const scan = (x, key) => {
-      if (Array.isArray(x) && ['hand', 'legal', 'trick', 'lastTrick'].includes(key)) {
+      if (Array.isArray(x) && ['hand', 'legal', 'trick', 'lastTrick', 'passed', 'received'].includes(key)) {
         for (const card of x) if (!seen.has(card)) problems.push(`card ${card} in ${msg.t}.${key}`);
       } else if (x && typeof x === 'object') for (const k of Object.keys(x)) scan(x[k], k);
     };
     scan(msg, '');
-    if (msg.t === 'event' && msg.move.suit !== undefined && msg.seat !== 0) problems.push("another player's bid suit");
   };
-  await env.room.create('tarneeb');
+  await env.room.create(game);
   const a = await env.join('Ali'), b = await env.join('Badr');
   await a.send({ t: 'sit', seat: 0 });
   await b.send({ t: 'sit', seat: 1 });
-  await a.send({ t: 'setup', rules: { suitLimit: true }, bots: [null, null, null, null], timer: 0 });
+  await a.send({ t: 'setup', rules, bots: [null, null, null, null], timer: 0 });
   await a.send({ t: 'start' });
   const c = await env.join('Cara'); // a spectator until the host seats them, which never happens here
-  assert.ok(await H.drive(env, [a, b], () => env.room.st.handNo >= 4));
-  assert.deepStrictEqual(problems, []);
-  assert.deepStrictEqual(env.errors, []);
-  assert.ok(a.last('handOver').record.dealt.every(h => h.length === 13));
-  assert.ok(c.all('view').length > 0 && c.all('view').every(m => m.V.hand.length === 0));
+  assert.ok(await H.drive(env, [a, b], () => env.room.st.handNo >= 4), game);
+  assert.deepStrictEqual(problems, [], game);
+  assert.deepStrictEqual(env.errors, [], game);
+  assert.ok(a.last('handOver').record.dealt.every(h => h.length === 13), game);
+  assert.ok(c.all('view').length > 0 && c.all('view').every(m => m.V.hand.length === 0), game);
+  console.log(`mp_privacy: ${game} passed`);
+}
+
+(async () => {
+  for (const [game, rules] of GAMES) await check(game, rules);
   console.log('mp_privacy: all passed');
 })().catch(e => { console.error(e); process.exit(1); });
