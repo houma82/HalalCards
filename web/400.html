@@ -935,11 +935,11 @@ function renderHandTable() {
   const b = S.bestLine;
   $('handTable').innerHTML = `<tr><td></td><td>Bid</td><td>Tricks</td><td title="Tricks with perfect play by all four, all cards visible">Best play</td><td></td><td>Hand</td><td>Total</td></tr>` +
     [0, 2, 1, 3].map(p => `<tr><td>${NAMES[p]}</td><td>${V.bids[p]}</td><td>${V.tricks[p]}</td>` +
-      `<td class="best">${b ? (b.approx ? '≈' : '') + b.tricks[p] : '…'}</td>` +
+      `<td class="best">${b ? (b.approx ? '≈' : '') + b.tricks[p] + (b.tricks[p] >= V.bids[p] ? ' made' : ' failed') : '…'}</td>` +
       `<td>${V.tricks[p] >= V.bids[p] ? 'made' : 'failed'}</td>` +
       `<td>${S.lastDelta[p] > 0 ? '+' : ''}${S.lastDelta[p]}</td><td>${S.totals[p]}</td></tr>`).join('');
   $('handNote').textContent = (b ? '' : 'Working out best play… ') +
-    'Best play: tricks each player takes if all four play perfectly with every card visible, from the deal.' +
+    'Best play: tricks each player takes, and whether they make their bid, if all four play perfectly with every card visible, from the deal.' +
     (b && b.approx ? ' ≈ marks an estimate: the opening tricks are too long to solve exactly.' : '');
 }
 async function computeBestLine() {
