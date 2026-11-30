@@ -31,6 +31,7 @@ class Room {
   // Every step runs alone, in arrival order, so no step sees another half done.
   run(fn) { this.queue = this.queue.then(fn).catch(e => this.onError(e)); return this.queue; }
   create(game) { return this.run(() => this.doCreate(game)); }
+  restore() { return this.run(() => this.doRestore()); }
   receive(cid, text) { return this.run(() => this.handle(cid, text)); }
   disconnect(cid) { return this.run(() => this.gone(cid)); }
 
@@ -55,16 +56,47 @@ class Room {
     await this.save();
     return true;
   }
-
-  connect(cid) { // Task 5 adds the connection cap and the hello timer
-    if (!this.st || this.dead || this.conns.has(cid)) return false;
-    this.conns.set(cid, { pid: null, win: 0, count: 0 });
+  // After a restart: load the deal into a fresh engine and replay the recorded moves; bots' past moves come
+  // from the record, so the random state does not matter. Everyone is disconnected and gets the usual hold.
+  async doRestore() {
+    const text = await this.store.get('room');
+    if (!text) return false;
+    this.st = JSON.parse(text);
+    this.mod = this.games[this.st.game];
+    this.st.people = this.st.people.filter(p => !p.waiting || p.wantSeat >= 0); // open requests ended with their connections
+    for (const p of this.st.people) p.away = false;
+    if (this.st.hand) {
+      const h = this.st.hand;
+      await this.newEngine();
+      if (!this.game.load(h.dealer, h.deal, h.scores, h.carry)) throw new Error('restore: deal refused');
+      for (const [s, m] of h.moves) if (!this.game.apply(s, m)) throw new Error('restore: move refused');
+    }
+    for (const p of this.st.people) if (p.seat >= 0) this.later('hold:' + p.id, HOLD_MS, () => this.holdOver(p.id));
+    if (this.st.phase === 'handOver') this.later('next', NEXT_MS, () => this.nextHand());
+    this.touch();
+    this.watchEmpty();
+    this.schedule();
     return true;
   }
 
-  async handle(cid, text) { // Task 5 adds the rate limit
+  connect(cid) {
+    if (!this.st || this.dead || this.conns.has(cid) || this.conns.size >= P.LIMITS.connections) return false;
+    this.conns.set(cid, { pid: null, win: 0, count: 0 });
+    this.later('hello:' + cid, HELLO_MS, () => {
+      const c = this.conns.get(cid);
+      return c && c.pid === null ? this.close(cid) : null;
+    });
+    return true;
+  }
+
+  async handle(cid, text) {
     const c = this.conns.get(cid);
     if (!c || this.dead) return;
+    const now = this.clock.now();
+    if (now - c.win >= 1000) { c.win = now; c.count = 0; }
+    c.count++;
+    if (c.count > P.LIMITS.closeAbove) return this.close(cid);
+    if (c.count > P.LIMITS.perSecond) return this.err(cid, 'mp.tooFast');
     const o = P.parseClient(text);
     if (!o || (c.pid === null) !== (o.t === 'hello')) return this.err(cid, 'mp.badMessage');
     if (o.t === 'hello') return this.hello(cid, o);
@@ -202,8 +234,20 @@ class Room {
     const list = this.st.people.filter(p => p.waiting && p.wantSeat < 0).map(p => ({ id: p.id, name: p.name, seats }));
     this.send(this.connOf.get(h.id), { t: 'asks', list });
   }
-  touch() {} // Task 5
-  watchEmpty() {} // Task 5
+  touch() { this.later('idle', IDLE_MS, () => this.destroy()); }
+  watchEmpty() {
+    if (this.dead) return;
+    if (this.live().length) this.stop('empty');
+    else if (!this.timers.empty) this.later('empty', HOLD_MS, () => (this.live().length ? null : this.destroy()));
+  }
+  async destroy() {
+    if (this.dead) return;
+    this.dead = true;
+    for (const name of Object.keys(this.timers)) this.stop(name);
+    for (const cid of [...this.conns.keys()]) this.cut(cid);
+    this.connOf.clear();
+    await this.store.deleteAll();
+  }
   async changed() {
     for (const [cid, p] of this.bound()) this.sendLobby(cid, p);
     this.sendAsks();
@@ -280,9 +324,10 @@ class Room {
     this.touch();
     await this.changed();
   }
-  async onLeave(cid, me) { // Task 5 deletes the room when nobody is left
+  async onLeave(cid, me) {
     const wasHost = this.st.host === me.id, seat = me.seat;
     this.removePerson(me);
+    if (!this.live().length) return this.destroy();
     if (wasHost) this.passHost(seat >= 0 ? seat : 0);
     if (seat >= 0 && this.st.phase !== 'lobby') { this.noticeAll('mp.left', me); this.schedule(); }
     this.touch();

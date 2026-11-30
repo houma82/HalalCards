@@ -236,6 +236,118 @@ test('the turn timer plays one move for a player who runs out of time', async ()
   assert.deepStrictEqual(env.errors, []);
 });
 
+test('limits: hello time, connections, message size and rate', async () => {
+  const env = H.newEnv();
+  await env.room.create('tarneeb');
+  const idle = env.connect();
+  await env.tick(10000);
+  assert.strictEqual(idle.closed, true);
+  const conns = [];
+  for (let i = 0; i < 8; i++) conns.push(env.connect());
+  assert.ok(conns.every(c => c.accepted));
+  assert.strictEqual(env.connect().accepted, false);
+  for (const c of conns) await env.room.disconnect(c.id);
+  const a = await env.join('Ali');
+  await a.send('x'.repeat(3000));
+  assert.strictEqual(a.last('error').k, 'mp.badMessage');
+  await env.tick(1000);
+  for (let i = 0; i < 10; i++) await a.send({ t: 'stand' });
+  assert.strictEqual(a.last('error').k, 'mp.badMessage');
+  await a.send({ t: 'stand' });
+  assert.strictEqual(a.last('error').k, 'mp.tooFast');
+  for (let i = 0; i < 19; i++) await a.send({ t: 'stand' });
+  assert.strictEqual(a.closed, false);
+  await a.send({ t: 'stand' });
+  assert.strictEqual(a.closed, true);
+  assert.deepStrictEqual(env.errors, []);
+});
+
+test('deletion: a room nobody joins, the last player leaving, everyone dropping, and idling', async () => {
+  {
+    const env = H.newEnv();
+    await env.room.create('tarneeb');
+    await env.tick(59000);
+    assert.ok(!env.room.dead);
+    await env.tick(2000);
+    assert.ok(env.room.dead);
+    assert.strictEqual(env.store.m.size, 0);
+  }
+  {
+    const env = H.newEnv();
+    await env.room.create('tarneeb');
+    const a = await env.join('Ali'), b = await env.join('Badr');
+    await b.send({ t: 'leave' });
+    assert.ok(!env.room.dead);
+    await a.send({ t: 'leave' });
+    assert.ok(env.room.dead);
+    assert.strictEqual(env.store.m.size, 0);
+    assert.ok(a.closed && b.closed);
+  }
+  {
+    const { env, a, b } = await started();
+    await env.room.disconnect(a.id);
+    await env.room.disconnect(b.id);
+    await env.tick(30000);
+    const a2 = await env.join('Ali', a.token);
+    await env.tick(60000);
+    assert.ok(!env.room.dead, 'someone came back in time');
+    await env.room.disconnect(a2.id);
+    await env.tick(59000);
+    assert.ok(!env.room.dead);
+    await env.tick(2000);
+    assert.ok(env.room.dead);
+    assert.strictEqual(env.store.m.size, 0);
+    assert.deepStrictEqual(env.errors, []);
+  }
+  {
+    const env = H.newEnv();
+    await env.room.create('tarneeb');
+    const a = await env.join('Ali');
+    await env.tick(29 * 60000);
+    assert.ok(!env.room.dead);
+    await a.send({ t: 'sit', seat: 0 });
+    await env.tick(29 * 60000);
+    assert.ok(!env.room.dead);
+    await env.tick(2 * 60000);
+    assert.ok(env.room.dead);
+    assert.ok(a.closed);
+    assert.deepStrictEqual(env.errors, []);
+  }
+});
+
+test('a restarted room rebuilds every phase from storage', async () => {
+  const { env, a, b } = await started({ seed: 5 });
+  const points = [];
+  const snap = label => points.push({ label, store: H.copyStore(env.store), phase: env.room.st.phase, scores: JSON.stringify(env.room.st.scores),
+    views: env.room.st.hand && [0, 1, 2, 3].map(s => env.room.game.view(s, false)), handNo: env.room.st.handNo });
+  snap('start');
+  const seen = new Set();
+  await H.drive(env, [a, b], () => {
+    const key = env.room.st.phase === 'hand' ? 'phase' + a.last('view').V.phase : env.room.st.phase;
+    if (!seen.has(key)) { seen.add(key); snap(key); }
+    return env.room.st.phase === 'gameOver';
+  });
+  for (const k of ['phase0', 'phase2', 'handOver', 'gameOver']) assert.ok(seen.has(k), `never saw ${k}: ${[...seen]}`);
+  for (const pt of points) {
+    const env2 = H.newEnv({ store: pt.store, seed: 9 });
+    assert.strictEqual(await env2.room.restore(), true, pt.label);
+    assert.strictEqual(env2.room.st.phase, pt.phase, pt.label);
+    assert.strictEqual(JSON.stringify(env2.room.st.scores), pt.scores, pt.label);
+    if (pt.views) for (let s = 0; s < 4; s++) assert.deepStrictEqual(env2.room.game.view(s, false), pt.views[s], `${pt.label} seat ${s}`);
+    const a2 = await env2.join('Ali', a.token);
+    assert.ok(a2.last('welcome'), pt.label);
+    assert.strictEqual(a2.last('welcome').host, true, pt.label);
+    assert.ok(a2.last('view'), pt.label);
+    if (pt.label === 'phase2') {
+      const b2 = await env2.join('Badr', b.token);
+      assert.ok(await H.drive(env2, [a2, b2], () => env2.room.st.handNo > pt.handNo), 'play goes on after a restart');
+    }
+    assert.deepStrictEqual(env2.errors, [], pt.label);
+  }
+  assert.strictEqual(await H.newEnv().room.restore(), false);
+  assert.deepStrictEqual(env.errors, []);
+});
+
 // ---- run ----
 (async () => {
   for (const [name, fn] of tests) { await fn(); console.log('ok:', name); }
