@@ -64,5 +64,65 @@ function freshI18n(storage) {
   ok(changed === 1 && I.lang() === 'en', 'onChange called on switch');
 }
 
+// Tables and page sources
+{
+  const PENDING = new Set(['index.html', 'leekha.html', 'tarneeb.html', 'four-hundred.html']);
+  const I = freshI18n(fakeStorage());
+  const tableFiles = fs.readdirSync(WEB).filter(f => /^text-.*\.js$/.test(f));
+  ok(tableFiles.includes('text-common.js'), 'common table exists');
+  const all = {};
+  for (const f of tableFiles) {
+    const tbl = require(path.join(WEB, f));
+    for (const k of Object.keys(tbl)) { ok(!(k in all), `key ${k} defined once (${f})`); all[k] = tbl[k]; }
+  }
+  const LATIN_OK = new Set(); // keys whose Arabic may contain Latin letters; expected to stay empty
+  const params = s => [...String(s).matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort().join(',');
+  const forms = v => (typeof v === 'string' ? [v] : Object.values(v || {}));
+  for (const [k, e] of Object.entries(all)) {
+    ok(e && e.en && e.ar, `${k} has English and Arabic`);
+    if (!e || !e.en || !e.ar) continue;
+    ok(typeof e.en === typeof e.ar, `${k} same shape in both languages`);
+    const enP = new Set(forms(e.en).map(params)), arP = new Set(forms(e.ar).map(params));
+    const union = [...new Set(forms(e.en).concat(forms(e.ar)).flatMap(s => params(s).split(',').filter(Boolean)))];
+    for (const p of union) if (p !== 'n') ok(forms(e.en).some(s => s.includes(`{${p}}`)) && forms(e.ar).some(s => s.includes(`{${p}}`)), `${k} uses {${p}} in both languages`);
+    if (!LATIN_OK.has(k)) for (const s of forms(e.ar)) ok(!/[A-Za-z]/.test(s.replace(/<[^>]*>/g, '').replace(/\{\w+\}/g, '')), `${k} Arabic has no Latin letters`);
+    if (!k.endsWith('Html')) for (const s of forms(e.en).concat(forms(e.ar))) ok(!/<[a-z]/i.test(s), `${k} has no markup (only keys ending in Html may)`);
+  }
+
+  // Keys used in the pages and stats.js
+  const sources = ['index.html', 'leekha.html', 'tarneeb.html', 'four-hundred.html', 'stats.js'].filter(f => !PENDING.has(f)).map(f => [f, fs.readFileSync(path.join(WEB, f), 'utf8')]);
+  const used = new Set();
+  for (const [f, src] of sources) {
+    for (const m of src.matchAll(/data-t(?:-html|-title|-aria|-placeholder)?="([^"]+)"/g)) used.add(m[1]);
+    for (const m of src.matchAll(/\b(?:t|tn|tSeat|I18n\.t|I18n\.tn|I18n\.tSeat)\(\s*'([\w.]+)'/g)) used.add(m[1]);
+    for (const m of src.matchAll(/\bkey:\s*'([\w.]+)'/g)) used.add(m[1]);
+    for (const m of src.matchAll(/\bk:\s*'([\w.]+)'/g)) used.add(m[1]);
+    // Keys built from a prefix and a value are listed in a comment: // i18n-keys: c.seat0 c.seat1 ...
+    for (const m of src.matchAll(/i18n-keys:([^\n]*)/g)) m[1].trim().split(/\s+/).forEach(k => used.add(k));
+  }
+  for (const k of used) ok(k in all, `used key ${k} is defined`);
+  // Only meaningful once every page is converted: before that, shared keys wait for their pages.
+  if (!PENDING.size) for (const k of Object.keys(all)) ok(used.has(k) || used.has(k.replace(/\.(you|m|f)$/, '')), `defined key ${k} is used`);
+
+  // English left outside t(): two or more English words in a string literal, a template literal or
+  // HTML text, outside <style>, the Copy hand files, console calls and lines marked i18n-ok.
+  for (const [f, src] of sources) {
+    if (f === 'stats.js') continue;
+    const lines = src.split('\n');
+    let inStyle = false;
+    lines.forEach((line, i) => {
+      if (/<style>/.test(line)) inStyle = true;
+      if (/<\/style>/.test(line)) { inStyle = false; return; }
+      if (inStyle || /i18n-ok|console\.|^\s*\/\//.test(line)) return;
+      const code = line.replace(/\/\/.*$/, '');
+      const strings = [...code.matchAll(/'([^'\\]*(?:\\.[^'\\]*)*)'|"([^"\\]*)"|`([^`]*)`|>([^<>{}]+)</g)].map(m => m[1] || m[2] || m[3] || m[4] || '');
+      for (const s of strings) {
+        const plain = s.replace(/\$\{[^}]*\}/g, ' ').replace(/<[^>]*>/g, ' ');
+        if (/[A-Za-z]{2,}[ ,.:;!?']+[A-Za-z]{2,}/.test(plain) && !/^[\w.-]+$/.test(s)) ok(false, `${f}:${i + 1} English outside t(): ${s.trim().slice(0, 60)}`);
+      }
+    });
+  }
+}
+
 console.log(fails ? `${fails} failures` : 'i18n: all passed');
 process.exit(fails ? 1 : 0);
