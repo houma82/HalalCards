@@ -142,6 +142,9 @@ h1 small { font-size: 14px; font-weight: 500; color: var(--muted); margin-inline
 .recv-panel .recv-cards { display: flex; gap: 8px; justify-content: center; margin: 8px 0 12px; }
 .recv-panel .card { --w: 58px; }
 .recv-panel .recv-title { font-weight: 600; }
+.recv-panel .recv-cards.sent { opacity: .8; margin-bottom: 8px; }
+.recv-panel .recv-cards[hidden], .recv-panel .recv-title[hidden] { display: none; }
+.recv-panel .recv-cards.sent .card { --w: 46px; }
 @media (max-width: 560px) { .hand .card { --w: calc((100vw - 40px) / 7.2); margin-left: calc(var(--w) * -0.42); } }
 .actions { display: flex; justify-content: center; align-items: center; gap: 10px; min-height: 42px; flex-wrap: wrap; }
 .msg { font-size: 14px; color: var(--muted); }
@@ -348,6 +351,8 @@ body:not(.online) .online-only { display: none !important; }
           <div class="slot top" id="slot2"></div><div class="slot left" id="slot3"></div>
           <div class="status" id="status"></div>
           <div class="recv-panel" id="recvPanel" hidden>
+            <div class="recv-title" id="sentTitle"></div>
+            <div class="recv-cards sent" id="sentCards"></div>
             <div class="recv-title" id="recvTitle"></div>
             <div class="recv-cards" id="recvCards"></div>
             <button class="btn primary" id="btnStartPlay" data-t="lk.startPlaying">Start playing</button>
@@ -581,7 +586,7 @@ const S = {
               autoForced: false, stopAtPoints: false,
               styles: [null, 'steady', 'loyal', 'gambler'] },
   totals: [0, 0, 0, 0], lastHand: [0, 0, 0, 0], dealer: 0, handNo: 0,
-  phase: 'idle', selected: new Set(), received: new Set(), botPasses: [],
+  phase: 'idle', selected: new Set(), received: new Set(), passed: [], botPasses: [],
   busy: false, raised: null, undo: [], played: new Set(), log: [], hintCard: null, alts: [], shownTrick: null, gameOver: null,
   gameId: null, gameInfo: null, dealNo: 0, coachRun: { checked: 0, mistakes: 0, lost: 0 }, undoUsed: false,
 };
@@ -659,7 +664,7 @@ async function startHand() {
   S.dealNo++; S.coachRun = { checked: 0, mistakes: 0, lost: 0 }; S.undoUsed = false;
   await call('set_totals', ...S.totals);
   await call('start_hand', S.dealer);
-  S.played.clear(); S.log = []; S.selected.clear(); S.received.clear();
+  S.played.clear(); S.log = []; S.selected.clear(); S.received.clear(); S.passed = [];
   S.hintCard = null; S.alts = []; S.shownTrick = null; S.raised = null;
   S.phase = 'dealing';
   render(E('c.dealing'));
@@ -701,6 +706,7 @@ async function confirmPass() {
   S.busy = false;
   const got = unpack(S.botPasses[3]);
   S.received = new Set(got);
+  S.passed = cs;
   S.selected.clear();
   S.alts = [];
   setCoach('');
@@ -856,7 +862,7 @@ function lowerCard() {
 function undoPoint(phase, slot) {
   return {
     phase, slot, totals: S.totals.slice(), lastHand: S.lastHand.slice(), dealer: S.dealer, handNo: S.handNo,
-    played: [...S.played], log: S.log.slice(), received: [...S.received], botPasses: S.botPasses.slice(),
+    played: [...S.played], log: S.log.slice(), received: [...S.received], passed: S.passed.slice(), botPasses: S.botPasses.slice(),
     memory: S.memory.map(m => ({ ...m })), coachRun: { ...S.coachRun },
   };
 }
@@ -865,7 +871,7 @@ async function restorePoint(p) {
   await call('load_state', p.slot);
   Object.assign(S, {
     phase: p.phase, totals: p.totals.slice(), lastHand: p.lastHand.slice(), dealer: p.dealer, handNo: p.handNo,
-    played: new Set(p.played), log: p.log.slice(), received: new Set(p.received), botPasses: p.botPasses.slice(),
+    played: new Set(p.played), log: p.log.slice(), received: new Set(p.received), passed: (p.passed || []).slice(), botPasses: p.botPasses.slice(),
     memory: p.memory.map(m => ({ ...m })), coachRun: { ...p.coachRun },
     gameOver: null, selected: new Set(), hintCard: null, alts: [], shownTrick: null, raised: null,
   });
@@ -1152,6 +1158,7 @@ function onlinePhase(old) {
   if (before && V.received.length === 3 && (S.phase === 'received' || !old || old.phase === 'pass')) {
     if (S.phase !== 'received') {
       S.received = new Set(V.received);
+      S.passed = V.passed.slice();
       S.log.push(E('lk.passedYou', { seat: 3, cards: V.received }));
       setMsg(E('lk.passedYouMsg', { seat: 3, cards: V.received }));
     }
@@ -1168,7 +1175,7 @@ async function onlineView(nv) {
   M.events = [];
   const deal = MPPage.newDeal(M, old, !!old && nv.phase === 'pass' && old.phase !== 'pass');
   if (deal) {
-    S.log = []; S.played.clear(); S.selected.clear(); S.received.clear(); S.shownTrick = null; S.raised = null;
+    S.log = []; S.played.clear(); S.selected.clear(); S.received.clear(); S.passed = []; S.shownTrick = null; S.raised = null;
     S.gameOver = null; M.record = null;
     // A page that joins a deal after its first card never saw the earlier plays, so its played-cards grid would be wrong.
     M.partial = nv.phase !== 'pass' && (nv.tricksDone > 0 || nv.trick.length > 0);
@@ -1549,10 +1556,15 @@ function render(status) {
   const rp = $('recvPanel');
   rp.hidden = S.phase !== 'received';
   if (!rp.hidden) {
-    $('recvTitle').textContent = t('lk.recvTitle', { seat: name(3) });
-    const rc = $('recvCards');
-    rc.innerHTML = '';
-    for (const c of [...S.received].sort((a, b) => sortKey(a) - sortKey(b))) rc.appendChild(cardEl(c));
+    // Both sides of the pass: what you gave (when known) and what you got.
+    const row = (title, box, text, cards) => { // cards: an array or a Set
+      const list = [...cards].sort((a, b) => sortKey(a) - sortKey(b));
+      $(title).textContent = text;
+      $(title).hidden = $(box).hidden = !list.length;
+      $(box).replaceChildren(...list.map(c => cardEl(c)));
+    };
+    row('sentTitle', 'sentCards', t('lk.youPassedTo', { seat: name(1) }), S.passed);
+    row('recvTitle', 'recvCards', t('lk.recvFrom', { seat: name(3) }), S.received);
   }
 
   // Your hand

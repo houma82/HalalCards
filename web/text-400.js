@@ -22,6 +22,7 @@
     'fh.bidsDone.f': { en: 'Bids: {bids}. {who} leads.', ar: 'الطلبات: {bids}. تبدأ {who}.' },
     'fh.bidsDone.you': { en: 'Bids: {bids}. You lead.', ar: 'الطلبات: {bids}. أنت تبدأ.' },
     'fh.totalSoFar': { en: 'Total {tot}.', ar: 'المجموع {tot}.' },
+    'fh.tricksN': { en: { one: '{n} trick', other: '{n} tricks' }, ar: { zero: '{n} أكل', one: 'أكل واحد', two: 'أكلان', few: '{n} أكلات', many: '{n} أكلًا', other: '{n} أكل' } },
     'fh.under11': { en: 'Bids must total 11 or more.', ar: 'مجموع الطلبات 11 أو أكثر.' },
     'fh.bidTagHtml': { en: 'bid <b>{b}</b>', ar: 'طلب <b>{b}</b>' },
     'fh.bidTakenHtml': { en: 'bid <b>{b}</b> · <b>{tk}</b> taken', ar: 'طلب <b>{b}</b> · أكل <b>{tk}</b>' },
