@@ -95,17 +95,19 @@ Client to server:
 - `next {}`: ready for the next hand.
 - `admit { id, seat }`, `refuse { id }`: host only, answering a late-join request.
 - `leave {}`.
+- `ping {}`: every 25 seconds. The server answers `pong {}`. A ping is not activity, so it never keeps a room open.
 
 Server to client:
 - `welcome { you, token, host }`.
-- `lobby { game, seats, rules, bots, timer, host, started }`: seats list names, bot or human, connected or not.
+- `lobby { game, seats, rules, bots, timer, host, phase, waiting, seated, scores, hand }`: seats list names, bot or human, connected or not; `seated` says whether the receiver holds a seat, `hand` is the number of hands started. On a join or rejoin the lobby comes before the view and the hand result, so the page knows names, rules and the timer before it draws.
+- `pong {}`: the answer to `ping`.
 - `view { V }`: the turned snapshot after every change.
 - `event { seat, move }`: one per play, bid or pass, sent before the `view` that includes it, so the page animates as in solo play.
-- `handOver { record, scores }`.
+- `handOver { record, scores, over }`.
 - `asks { list }`: to the host only, every open late-join request as `{ id, name, seats }` with the bot seats on offer; an empty list clears the prompt.
 - `notice { k, p }` and `error { k, p }`: a text key and its values, drawn by the page through `t()`, so every player reads them in their own language. New keys use the prefix `mp.` in `web/text-common.js`.
 
-The server checks that the sender holds the seat it acts for, that it is that seat's turn, and that the move is legal through the game module and engine. Anything else gets an `error` and changes nothing. A `hello` whose version does not match the server gets an `error` asking the player to update (the service worker's update banner already handles that).
+The server checks that the sender holds the seat it acts for, that it is that seat's turn, and that the move is legal through the game module and engine. Anything else gets an `error` and changes nothing. A connection silent for 75 seconds (no message and no ping) is closed, which starts the seat's 60-second hold, so a half-open socket cannot keep a seat looking connected. A `hello` whose version does not match the server gets an `error` asking the player to update (the service worker's update banner already handles that).
 
 ## Room lifecycle
 
@@ -129,13 +131,13 @@ After every change the Room stores: the lobby state (seats, names, tokens' hashe
 ## Security
 
 Protecting players' devices:
-- Player names are the only free text from other people. 1 to 16 characters after trimming; control characters and bidi override and isolate characters are removed by the server and again by the page. Pages insert names only as text (`textContent`, or escaped before any `innerHTML`), everywhere: lobby, seats, log, end-of-hand table, review, Copy hand.
+- Player names are the only free text from other people. 1 to 16 characters after trimming; control characters, bidi override and isolate characters, and the markup characters `<`, `>`, `&`, `"`, `'` and the backtick are removed by the server and again by the page, and runs of spaces collapse to one. Pages insert names only as text (`textContent`, or escaped before any `innerHTML`), everywhere: lobby, seats, log, end-of-hand table, review, Copy hand.
 - The page reads every server message through a strict reader in `web/mp.js` that checks the message type, field types, ranges and lengths (cards 0 to 51, seats 0 to 3, text keys that exist in the tables) and ignores anything else.
 - A Content Security Policy on all four pages: `object-src 'none'`, `base-uri 'none'`, `form-action 'none'`, `connect-src 'self'` plus the one game server address, and other sources limited to `'self'` (scripts keep `'unsafe-inline'` because the pages use inline scripts; escaping is the main defence).
 - Room links carry only the code. The rejoin token lives in localStorage on the device and never appears in a URL.
 
 Protecting the server and the free quota:
-- WebSockets are accepted only with an `Origin` of `https://houma82.github.io` (plus `http://localhost` and `http://127.0.0.1` for development), over TLS (`wss`) in production.
+- WebSockets are accepted only with an `Origin` of `https://houma82.github.io` (plus `http://localhost` and `http://127.0.0.1` only when the Worker runs with `DEV=1`, which `wrangler dev --var DEV:1` sets; the deployed server refuses them), over TLS (`wss`) in production.
 - Limits: 2 KB per message; 10 messages a second per connection, closing the connection above 30; at most 8 connections per room; room creation limited per IP (10 an hour) and wrong-code joins limited per IP (20 an hour), counted in a separate Durable Object. Added after the plan 3 review (2026-11-30): at most 3 open rooms per IP, a room where no hand starts ends after 10 minutes, and at most 120 messages a minute per room from all connections together.
 - Room codes: 5 letters from 20 consonants (3.2 million codes), generated from `crypto.getRandomValues`. Joining a started game needs the host anyway.
 - Tokens: 128 random bits; the Room stores only their SHA-256 hashes.
