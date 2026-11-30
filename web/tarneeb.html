@@ -444,7 +444,7 @@ button, .card { touch-action: manipulation; }
       <label class="opt"><input type="checkbox" name="claimEnd" id="chkClaimEnd"><span data-t="c.claimEnd">End the hand when one player holds all winners</span>
         <small data-t="c.claimEndDesc">When the player on lead is sure to win every remaining trick, play stops, all hands are shown, and the rest plays out at once.</small></label>
       <small class="hint" data-t="c.speedNote">Speed and this option change right away; the other settings start a new game.</small>
-      <div class="row lang-row"><span data-t="c.lang">Language</span> <button type="button" class="btn" data-lang="en">English</button> <button type="button" class="btn" data-lang="ar">عربي</button></div>
+      <div class="row lang-row"><span data-t="c.lang">Language</span> <button type="button" class="btn" data-lang="en">English</button> <button type="button" class="btn" data-lang="ar">عربي</button></div><!-- i18n-ok: language names stay in their own language -->
       <div class="row"><button type="button" class="btn" id="btnStats" data-t="c.statistics">Statistics</button></div>
       <div class="row"><button type="button" class="btn" id="btnInstall" hidden data-t="c.installApp">Install app</button></div>
     </fieldset>
@@ -1423,7 +1423,7 @@ function render(status) {
   if (myBid) {
     const legal = new Set(V.legalBids), lim = S.rules.suitLimit;
     // The panel can cover the side seats on a phone, so it repeats the other players' bids.
-    const bidOf = q => (V.bids[q] > 0 ? `<b>${V.bids[q]}</b>` : V.bids[q] === -1 ? t('tb.pass') : t('tb.yetToBid'));
+    const bidOf = q => (V.bids[q] > 0 ? `<b>${V.bids[q]}</b>` : V.bids[q] === -1 ? t('tb.pass') : t('c.yetToBid'));
     $('bidOthers').innerHTML = [1, 2, 3].map(q => name(q) + ' ' + bidOf(q)).join(' · ');
     const suitsEl = $('bidSuits');
     suitsEl.hidden = !lim;

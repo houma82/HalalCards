@@ -70,7 +70,7 @@ function freshI18n(storage) {
 
 // Tables and page sources
 {
-  const PENDING = new Set(['four-hundred.html']);
+  const PENDING = new Set([]);
   const I = freshI18n(fakeStorage());
   const tableFiles = fs.readdirSync(WEB).filter(f => /^text-.*\.js$/.test(f));
   ok(tableFiles.includes('text-common.js'), 'common table exists');
@@ -106,8 +106,12 @@ function freshI18n(storage) {
     for (const m of src.matchAll(/i18n-keys:([^\n]*)/g)) m[1].trim().split(/\s+/).forEach(k => used.add(k));
   }
   for (const k of used) ok(k in all, `used key ${k} is defined`);
+  // Keys also travel as quoted strings (E('c.took'), t(x ? 'a' : 'b'), showBanner('c.update')), so any
+  // quoted key counts as a use here.
+  const mentioned = new Set(used);
+  for (const [, src] of sources) for (const m of src.matchAll(/['"`]((?:c|pk|lk|tb|fh|stats)\.[\w.]+)['"`]/g)) mentioned.add(m[1]);
   // Only meaningful once every page is converted: before that, shared keys wait for their pages.
-  if (!PENDING.size) for (const k of Object.keys(all)) ok(used.has(k) || used.has(k.replace(/\.(you|m|f)$/, '')), `defined key ${k} is used`);
+  if (!PENDING.size) for (const k of Object.keys(all)) ok(mentioned.has(k) || mentioned.has(k.replace(/\.(you|m|f)$/, '')), `defined key ${k} is used`);
 
   // English left outside t(): two or more English words in a string literal, a template literal or
   // HTML text, outside <style>, the Copy hand files, console calls and lines marked i18n-ok.
@@ -129,6 +133,8 @@ function freshI18n(storage) {
         const plain = s.replace(/\$\{[^}]*\}/g, ' ').replace(/<[^>]*>/g, ' ');
         if (/[A-Za-z]{2,}[ ,.:;!?']+[A-Za-z]{2,}/.test(plain) && !/^[\w.-]+$/.test(s)) ok(false, `${f}:${i + 1} English outside t(): ${s.trim().slice(0, 60)}`);
       }
+      // A single word between tags is visible text too.
+      for (const m of code.matchAll(/>\s*([A-Za-z]{3,})\s*</g)) ok(false, `${f}:${i + 1} English outside t(): ${m[1]}`);
     });
   }
 }

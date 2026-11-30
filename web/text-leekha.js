@@ -45,7 +45,7 @@
     'lk.backToPass': { en: 'Back to passing. Pick 3 cards to pass to {seat}.', ar: 'عدتَ إلى الهدية. اختر 3 أوراق هدية إلى {seat}.' },
     'lk.replaying': { en: 'Replaying this hand. Pick 3 cards to pass to {seat}.', ar: 'إعادة هذا الفت. اختر 3 أوراق هدية إلى {seat}.' },
     'lk.suggestedPass': { en: 'Suggested pass: {cards}. It’s selected for you.', ar: 'الهدية المقترحة: {cards}. اخترناها لك.' },
-    'lk.stronger': { en: '{cardCap} was stronger here, about {d} points better on average.', ar: '{cardCap} كانت أقوى هنا، أفضل بنحو {d} نقطة في المتوسط.' },
+    'lk.stronger': { en: '{cardCap} was stronger here, about {d} points better on average.', ar: '{cardCap} كانت أقوى هنا، أفضل في المتوسط بنحو {d} من النقاط.' },
 
     'lk.tookPts': { en: '{who} took it ({pts}).', ar: 'أخذه {who} ({pts}).' },
     'lk.tookPts.f': { en: '{who} took it ({pts}).', ar: 'أخذته {who} ({pts}).' },
@@ -73,10 +73,10 @@
     'lk.bestNoteTeam': { en: 'Best play: points each player takes if all four play perfectly with every card visible, from the deal after passing.', ar: 'أفضل لعب: النقاط التي يأخذها كل لاعب لو لعب الأربعة أفضل لعب وكل الأوراق مكشوفة، من التوزيع بعد الهدية.' },
     'lk.bestNoteSolo': { en: 'Best play: points if you play perfectly and the other three play to give you points, with every card visible, from the deal after passing.', ar: 'أفضل لعب: نقاطك لو لعبت أفضل لعب ولعب الثلاثة الآخرون ليعطوك النقاط، وكل الأوراق مكشوفة، من التوزيع بعد الهدية.' },
 
-    'lk.finishedYou': { en: 'You finished the hand with {p} points.', ar: 'أنهيتَ الفت ب{p} نقطة.' },
-    'lk.finishedTeam': { en: 'Your team finished the hand with {p} points.', ar: 'أنهى فريقك الفت ب{p} نقطة.' },
-    'lk.perfectYou': { en: 'With perfect play from here, you end with {about}{v} points.', ar: 'مع أفضل لعب من هنا، تنهي الفت ب{about}{v} نقطة.' },
-    'lk.perfectTeam': { en: 'With perfect play from here, your team ends with {about}{v} points.', ar: 'مع أفضل لعب من هنا، ينهي فريقك الفت ب{about}{v} نقطة.' },
+    'lk.finishedYou': { en: 'You finished the hand with {p} points.', ar: 'نقاطك في هذا الفت: {p}.' },
+    'lk.finishedTeam': { en: 'Your team finished the hand with {p} points.', ar: 'نقاط فريقك في هذا الفت: {p}.' },
+    'lk.perfectYou': { en: 'With perfect play from here, you end with {about}{v} points.', ar: 'مع أفضل لعب من هنا، تنهي الفت ونقاطك {about}{v}.' },
+    'lk.perfectTeam': { en: 'With perfect play from here, your team ends with {about}{v} points.', ar: 'مع أفضل لعب من هنا، ينهي فريقك الفت ونقاطه {about}{v}.' },
     'lk.costYou': {
       en: { one: '{seat} played {card}, which costs you {about}{n} point.', other: '{seat} played {card}, which costs you {about}{n} points.' },
       ar: { zero: '{seat}: {card}، وهذا يكلّفك {about}{n} نقطة.', one: '{seat}: {card}، وهذا يكلّفك {about}{n} نقطة.', two: '{seat}: {card}، وهذا يكلّفك {about}{n} نقطة.', few: '{seat}: {card}، وهذا يكلّفك {about}{n} نقاط.', many: '{seat}: {card}، وهذا يكلّفك {about}{n} نقطة.', other: '{seat}: {card}، وهذا يكلّفك {about}{n} نقطة.' },
