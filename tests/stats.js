@@ -170,5 +170,42 @@ const row = (sum, key) => sum.rows.find(r => r.key === key);
   ok(!threw, 'a hand with no coach record does not break recording or summaries');
 }
 
+// Online: which room game a hand joins
+{
+  const s = Stats.emptyStats();
+  const info = { levels: null, rules: { mode: 'team' } };
+  const on = (n, sig, extra = {}) => Stats.recordOnline(s, { code: 'BCDFG', n, sig, game: info, hand: lk(n, 5, { coach: coach(0, 0, 0) }), result: null, ...extra });
+  const a = on(1, 'x1');
+  ok(a && s.games.length === 1 && s.games[0].hands.length === 1, 'the first online hand starts a game');
+  ok(on(1, 'x1') === null && s.games[0].hands.length === 1, 'the same hand again (a reconnect) is skipped');
+  const b = on(2, 'x2');
+  ok(b && b.id === a.id && s.games[0].hands.length === 2, 'the next hand joins the game');
+  on(3, 'x3', { result: 'win' });
+  ok(s.games[0].result === 'win', 'the last hand gives the game its result');
+  ok(on(3, 'x3', { result: 'win' }) === null && s.games.length === 1, 'the last hand again is skipped');
+  const c = on(1, 'y1');
+  ok(c && c.id !== a.id && s.games.length === 2, 'a rematch after the end starts a new game');
+  const d = on(1, 'z1');
+  ok(d && d.id !== c.id && s.games.length === 3, 'a hand number going back starts a new game');
+  const e = Stats.recordOnline(s, { code: 'KTBRM', n: 2, sig: 'w2', game: info, hand: lk(2, 5), result: null });
+  ok(e && e.id !== d.id && s.games.length === 4, 'another room starts a new game');
+  ok(typeof e.finishId === 'number', 'recordOnline gives the finish id for perfect play');
+  const t = Stats.load(Stats.dump(s));
+  ok(t.cur && t.cur.code === 'KTBRM' && t.cur.last === 2, 'the room game in progress is saved');
+  const bad = JSON.parse(Stats.dump(s)); bad.cur = { code: 7 };
+  const u = Stats.load(JSON.stringify(bad));
+  ok(u.games.length === 4 && !u.cur, 'a malformed room game loads as none, keeping the games');
+}
+
+// Online summaries leave out the coach, bid cost and undo rows
+{
+  const s = Stats.emptyStats();
+  Stats.recordHand(s, game('a'), lk(1, 10));
+  const keys = Stats.summarize(s, 'tarneeb', tr, { online: true }).rows.map(r => r.key);
+  ok(!keys.some(k => ['stats.coachMistakes', 'stats.coachLost', 'stats.bidLost', 'stats.undo'].includes(k)), 'online rows have no coach, bid cost or undo');
+  ok(keys.includes('stats.winRate') && keys.includes('stats.perfectTricks'), 'online rows keep results and perfect play');
+  ok(Stats.summarize(s, 'tarneeb', tr).rows.some(r => r.key === 'stats.undo'), 'solo rows keep undo');
+}
+
 console.log(fails ? `${fails} failures` : 'stats: all passed');
 process.exit(fails ? 1 : 0);

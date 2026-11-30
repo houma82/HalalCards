@@ -15,6 +15,9 @@
   const validGame = g => isObj(g) && typeof g.id === 'string' && Array.isArray(g.hands) && g.hands.every(validHand);
   const validTotals = t => isObj(t) && ['games', 'finished', 'wins'].every(k => typeof t[k] === 'number') && isObj(t.sums) &&
     Object.values(t.sums).every(v => Array.isArray(v) && v.length === 2 && v.every(x => typeof x === 'number'));
+  // Online stores follow the room game in progress: { code, id, last hand number, sig of its deal, over }.
+  const validCur = c => isObj(c) && typeof c.code === 'string' && typeof c.id === 'string' && typeof c.last === 'number' &&
+    typeof c.sig === 'string' && typeof c.over === 'boolean';
   function addTotals(a, b) {
     a.games += b.games; a.finished += b.finished; a.wins += b.wins;
     for (const [k, [x, n]] of Object.entries(b.sums)) { const s = a.sums[k] || (a.sums[k] = [0, 0]); s[0] += x; s[1] += n; }
@@ -35,7 +38,10 @@
       const s = JSON.parse(text);
       if (isObj(s) && typeof s.seq === 'number') {
         if (s.v === 1) return fromV1(s) || emptyStats();
-        if (s.v === 2 && validTotals(s.totals) && Array.isArray(s.games) && s.games.every(validGame)) return s;
+        if (s.v === 2 && validTotals(s.totals) && Array.isArray(s.games) && s.games.every(validGame)) {
+          if ('cur' in s && !validCur(s.cur)) delete s.cur;
+          return s;
+        }
       }
     } catch (e) {}
     return emptyStats();
@@ -97,6 +103,19 @@
     if (g) g.result = result;
   }
 
+  // An online hand, from the server's record. The same deal again (a reconnect) is skipped; a later hand of
+  // the same room joins its game until that game is over; anything else (a rematch, another room) starts a
+  // new game. o: { code, n, sig, game: { levels, rules }, hand, result }. Returns { id, finishId } or null.
+  function recordOnline(stats, o) {
+    const c = validCur(stats.cur) ? stats.cur : null;
+    if (c && c.code === o.code && c.sig === o.sig) return null;
+    const id = c && c.code === o.code && !c.over && o.n > c.last ? c.id : newId();
+    const finishId = recordHand(stats, { ...o.game, id }, { ...o.hand, n: o.n });
+    if (o.result) finishGame(stats, id, o.result);
+    stats.cur = { code: o.code, id, last: o.n, sig: o.sig, over: !!o.result };
+    return { id, finishId };
+  }
+
   const avg = (t, k) => { const s = t.sums[k]; return s && s[1] ? s[0] / s[1] : null; };
   const perHand = (t, k) => { const s = t.sums[k], h = t.sums.hands; return s && h && h[0] ? s[0] / h[0] : null; };
   const num = (x, d = 1) => (x === null ? '-' : x.toFixed(d));
@@ -134,13 +153,15 @@
       { key: 'stats.perfectPts', fmt: t => num(avg(t, 'perfect')) },
       UNDO],
   };
-  function summarize(stats, game, tr = k => k) {
+  // Online play has no coach and no undo, so those rows are left out.
+  const SOLO_ONLY = new Set(['stats.coachMistakes', 'stats.coachLost', 'stats.bidLost', 'stats.undo']);
+  function summarize(stats, game, tr = k => k, { online = false } = {}) {
     const grp = stats;
     const recent = emptyTotals();
     grp.games.slice(-RECENT).forEach(g => addGame(recent, g));
     const overall = JSON.parse(JSON.stringify(grp.totals));
     grp.games.forEach(g => addGame(overall, g));
-    const rows = ROWS[game].filter(r => !r.when || r.when(overall)).map(r => ({ key: r.key, label: tr(r.key), recent: r.fmt(recent, tr), overall: r.fmt(overall, tr) }));
+    const rows = ROWS[game].filter(r => (!r.when || r.when(overall)) && !(online && SOLO_ONLY.has(r.key))).map(r => ({ key: r.key, label: tr(r.key), recent: r.fmt(recent, tr), overall: r.fmt(overall, tr) }));
     return { oneColumn: grp.totals.games === 0 && grp.games.length <= RECENT, games: overall.games, rows };
   }
 
@@ -216,7 +237,7 @@
     return lost;
   }
 
-  const api = { emptyStats, load, dump, newId, recordHand, setPerfect, finishGame, summarize, perfectLeekha, perfectTarneeb, perfect400 };
+  const api = { emptyStats, load, dump, newId, recordHand, recordOnline, setPerfect, finishGame, summarize, perfectLeekha, perfectTarneeb, perfect400 };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Stats = api;
 })(this);
