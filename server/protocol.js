@@ -2,7 +2,7 @@
 // Every message a client sends is checked here, strictly, before the Room looks at it.
 const { TOKEN_RE } = require('./ids.js');
 
-const VERSION = 1; // raise when pages and server stop understanding each other
+const VERSION = 2; // raise when pages and server stop understanding each other (2: ping)
 // roomPerMinute counts every connection's messages together: a whole game played by instant test players peaks
 // near 72 a minute, people play slower, and each 20 incoming messages cost one of the free plan's 100,000 daily requests.
 const LIMITS = { bytes: 2048, perSecond: 10, closeAbove: 30, connections: 8, name: 16, roomPerMinute: 120 };
@@ -11,7 +11,8 @@ const LEVELS = ['easy', 'normal', 'hard'];
 const ORIGINS = ['https://houma82.github.io'];
 const DEV_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/;
 
-const allowedOrigin = o => typeof o === 'string' && (ORIGINS.includes(o) || DEV_ORIGIN.test(o));
+// Pages served from this computer are allowed only by a local server (wrangler dev --var DEV:1).
+const allowedOrigin = (o, dev) => typeof o === 'string' && (ORIGINS.includes(o) || (dev === true && DEV_ORIGIN.test(o)));
 const isInt = (x, lo, hi) => Number.isInteger(x) && x >= lo && x <= hi;
 const plain = x => x !== null && typeof x === 'object' && Object.getPrototypeOf(x) === Object.prototype;
 const only = (o, keys) => Object.keys(o).every(k => keys.includes(k));
@@ -32,6 +33,7 @@ const SHAPES = {
   admit: o => only(o, ['t', 'id', 'seat']) && isInt(o.id, 1, 1e9) && isInt(o.seat, 0, 3),
   refuse: o => only(o, ['t', 'id']) && isInt(o.id, 1, 1e9),
   leave: o => only(o, ['t']),
+  ping: o => only(o, ['t']),
 };
 
 function parseClient(text) {
@@ -54,11 +56,12 @@ function checkRules(schema, rules) {
   return r;
 }
 
-// Control characters, zero-width marks and bidi embeddings, overrides and isolates could hide or reorder the text around a name.
-const STRIP = /[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁠-⁯﻿]/g;
+// Control characters, zero-width marks and bidi embeddings, overrides and isolates could hide or reorder the text
+// around a name; markup characters are dropped too, so a name is safe even where a page builds HTML.
+const STRIP = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff<>&"'`]/g;
 function cleanName(s) {
   if (typeof s !== 'string' || s.length > 200 || !s.isWellFormed()) return null;
-  const t = s.normalize('NFC').replace(/\s+/g, ' ').replace(STRIP, '').trim();
+  const t = s.normalize('NFC').replace(/\s+/g, ' ').replace(STRIP, '').replace(/ {2,}/g, ' ').trim();
   return Array.from(t).slice(0, LIMITS.name).join('').trim() || null;
 }
 

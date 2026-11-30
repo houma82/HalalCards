@@ -65,7 +65,7 @@ class Client {
 function newEnv({ seed = 1, store = new MemStore(), clock = new FakeClock() } = {}) {
   const room = new Room({ games, store, clock, random: seededRandom(seed), instantiate });
   const env = { room, clock, store, clients: new Map(), errors: [], n: 0 };
-  room.onSend = (cid, text) => { const c = env.clients.get(cid); if (c) c.msgs.push(JSON.parse(text)); };
+  room.onSend = (cid, text) => { const c = env.clients.get(cid), m = JSON.parse(text); if (c && m.t !== 'pong') c.msgs.push(m); };
   room.onClose = cid => { const c = env.clients.get(cid); if (c) c.closed = true; };
   room.onError = e => env.errors.push(e);
   env.connect = () => {
@@ -79,9 +79,21 @@ function newEnv({ seed = 1, store = new MemStore(), clock = new FakeClock() } = 
     await c.send({ t: 'hello', v: P.VERSION, name, ...(token ? { token } : {}) });
     const w = c.last('welcome');
     if (w) c.token = w.token;
+    c.pinged = clock.now(); // a page's first ping comes 25 seconds after it opens
     return c;
   };
-  env.tick = ms => clock.advance(ms, room);
+  // Pages ping every 25 seconds, so test players do too while the clock runs, unless a test makes one silent
+  // (c.silent = true) to play a half-open socket. Pongs are not kept in msgs.
+  env.tick = async ms => {
+    for (let left = ms; left > 0; left -= 25000) {
+      await clock.advance(Math.min(left, 25000), room);
+      for (const c of env.clients.values()) {
+        if (!c.token || c.closed || c.silent || clock.now() - c.pinged < 25000) continue;
+        c.pinged = clock.now();
+        await c.send({ t: 'ping' });
+      }
+    }
+  };
   return env;
 }
 

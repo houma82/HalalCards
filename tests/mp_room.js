@@ -405,6 +405,7 @@ test('quota: a room takes a limited number of messages a minute from everyone to
   const env = H.newEnv();
   await env.room.create('tarneeb');
   const a = await env.join('Ali'), b = await env.join('Badr');
+  a.silent = b.silent = true; // only the messages below count (both stay under the 75-second silence limit)
   for (let i = 0; i < (L - 2) / 2; i++) {
     await a.send({ t: 'stand' });
     await b.send({ t: 'stand' });
@@ -556,6 +557,40 @@ test('review: an admitted joiner keeps the room alive when the others leave', as
   assert.strictEqual(c.last('view').V.hand.length, 13);
   assert.strictEqual(c.last('lobby').host, true);
   assert.deepStrictEqual(env.errors, []);
+});
+
+test('heartbeat: ping gets a pong, a silent connection is closed, and pings alone do not keep a room alive', async () => {
+  const { env, a, b } = await started();
+  const sent = [];
+  const onSend = env.room.onSend;
+  env.room.onSend = (cid, text) => { sent.push(JSON.parse(text)); onSend(cid, text); };
+  await a.send({ t: 'ping' });
+  assert.deepStrictEqual(sent, [{ t: 'pong' }]);
+  // b goes silent, like a half-open socket: closed after ALIVE_MS, then the usual hold.
+  b.silent = true;
+  await env.tick(80000);
+  assert.strictEqual(a.closed, false, 'a pinging player stays');
+  assert.strictEqual(b.closed, true, 'a silent player is closed');
+  assert.ok(a.all('notice').some(n => n.k === 'mp.dropped'));
+  assert.deepStrictEqual(env.errors, []);
+  const env2 = H.newEnv();
+  await env2.room.create('tarneeb');
+  const c = await env2.join('Ali');
+  await c.send({ t: 'sit', seat: 0 });
+  await c.send({ t: 'start' });
+  await env2.tick(31 * 60000);
+  assert.strictEqual(env2.room.dead, true, 'the idle limit still ends the room');
+});
+
+test('lobby says whether you are seated, and Tarneeb views name the dealer', async () => {
+  const env = H.newEnv();
+  await env.room.create('tarneeb');
+  const a = await env.join('Ali');
+  assert.strictEqual(a.last('lobby').seated, false);
+  await a.send({ t: 'sit', seat: 2 });
+  assert.strictEqual(a.last('lobby').seated, true);
+  await a.send({ t: 'start' });
+  assert.strictEqual(a.last('view').V.dealer, (env.room.st.dealer - 2 + 4) % 4);
 });
 
 // ---- run ----

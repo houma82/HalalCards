@@ -193,7 +193,7 @@ function makeServer({ games, wasm, platform }) {
 
   async function fetch(request, env) {
     const url = new URL(request.url), origin = request.headers.get('Origin');
-    if (!P.allowedOrigin(origin) || (url.protocol !== 'https:' && !LOCAL.includes(url.hostname))) return reply(null, 403);
+    if (!P.allowedOrigin(origin, env.DEV === '1') || (url.protocol !== 'https:' && !LOCAL.includes(url.hostname))) return reply(null, 403);
     const parts = url.pathname.split('/');
     if (parts.length !== 3 || parts[0] !== '') return reply(origin, 404);
     const [, kind, arg] = parts, upgrade = isUpgrade(request);

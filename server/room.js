@@ -6,10 +6,13 @@ const T = require('./turn.js');
 const { newToken, hashToken } = require('./ids.js');
 
 const HOLD_MS = 60000, IDLE_MS = 30 * 60000, LOBBY_MS = 10 * 60000, NEXT_MS = 30000, HELLO_MS = 10000, BOT_MS = 700, DEAL_MS = 1500;
+// Pages ping every 25 seconds. A connection silent for longer is a half-open socket (a phone that slept or
+// changed networks) and is closed, which starts the usual hold.
+const ALIVE_MS = 75000;
 const FILL = { level: 'normal', style: 0 }; // the default bot, and the one that plays for a dropped or slow player
 const HOST_ONLY = new Set(['setup', 'start', 'rematch', 'admit', 'refuse']);
 const HANDLERS = { sit: 'onSit', stand: 'onStand', setup: 'onSetup', start: 'onStart', move: 'onMove', next: 'onNext',
-  rematch: 'onRematch', admit: 'onAdmit', refuse: 'onRefuse', leave: 'onLeave' };
+  rematch: 'onRematch', admit: 'onAdmit', refuse: 'onRefuse', leave: 'onLeave', ping: 'onPing' };
 
 class Room {
   constructor({ games, store, clock, random, instantiate }) {
@@ -111,12 +114,14 @@ class Room {
       const c = this.conns.get(cid);
       return c && c.pid === null ? this.close(cid) : null;
     });
+    this.alive(cid);
     return true;
   }
 
   async handle(cid, text) {
     const c = this.conns.get(cid);
     if (!c || this.dead) return;
+    this.alive(cid);
     const now = this.clock.now();
     if (now - c.win >= 1000) { c.win = now; c.count = 0; }
     c.count++;
@@ -170,8 +175,11 @@ class Room {
 
   // ---- connections ----
   bind(cid, p) { this.conns.get(cid).pid = p.id; this.connOf.set(p.id, cid); }
+  alive(cid) { this.later('alive:' + cid, ALIVE_MS, () => this.close(cid)); }
+  onPing(cid) { this.send(cid, { t: 'pong' }); } // not activity: touch() is left alone, so pings never keep a room open
   cut(cid) { // the room ends a connection without treating it as a drop
     this.stop('hello:' + cid);
+    this.stop('alive:' + cid);
     if (this.conns.delete(cid)) this.onClose(cid);
   }
   async close(cid) {
@@ -184,6 +192,7 @@ class Room {
     const c = this.conns.get(cid);
     if (!c) return;
     this.stop('hello:' + cid);
+    this.stop('alive:' + cid);
     this.conns.delete(cid);
     await this.lost(c.pid, cid);
   }
@@ -245,7 +254,7 @@ class Room {
         connected: !!q && this.connOf.has(q.id), host: !!q && q.id === this.st.host };
     });
     this.send(cid, { t: 'lobby', game: this.st.game, seats, rules: this.st.rules, bots: T.seats(this.st.bots, e), timer: this.st.timer,
-      host: this.st.host === p.id, phase: this.st.phase, waiting: p.waiting,
+      host: this.st.host === p.id, phase: this.st.phase, waiting: p.waiting, seated: p.seat >= 0,
       scores: this.st.scores && this.mod.turnScores(this.st.scores, e) });
   }
   sendView(cid, p) { this.send(cid, { t: 'view', V: this.game.view(this.eye(p), p.waiting) }); }
@@ -501,4 +510,4 @@ class Room {
   }
 }
 
-module.exports = { Room, HOLD_MS, IDLE_MS, LOBBY_MS, NEXT_MS, HELLO_MS };
+module.exports = { Room, HOLD_MS, IDLE_MS, LOBBY_MS, NEXT_MS, HELLO_MS, ALIVE_MS };

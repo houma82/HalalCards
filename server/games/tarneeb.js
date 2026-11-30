@@ -76,7 +76,7 @@ function create(W, rules, seed) {
       for (let i = 0, n = W.get_trick_len(); i < n; i++) trick.push(W.get_trick_card(i));
       const counts = [0, 1, 2, 3].map(i => W.hand_list((i + seat) % 4));
       return {
-        phase: ph, turn: T.seat(turn, seat), bidTurn: T.seat(bt, seat), leader: T.seat(W.get_leader(), seat), tricksDone: W.get_tricks_done(),
+        phase: ph, turn: T.seat(turn, seat), bidTurn: T.seat(bt, seat), leader: T.seat(W.get_leader(), seat), tricksDone: W.get_tricks_done(), dealer: T.seat(dealer, seat),
         contract: { bidder: T.seat(c[0], seat), bid: c[1], trump: c[2] },
         bids: T.seats([0, 1, 2, 3].map(s => W.get_bid(s)), seat),
         teamTricks: T.teams([W.team_tricks(0), W.team_tricks(1)], seat),

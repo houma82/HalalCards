@@ -122,7 +122,10 @@ test('other origins, a missing origin and plain http are refused without CORS he
   assert.strictEqual(ok.headers.get('Access-Control-Allow-Origin'), ORIGIN);
   assert.strictEqual(ok.headers.get('X-Content-Type-Options'), 'nosniff');
   assert.strictEqual(ok.headers.get('Cache-Control'), 'no-store');
-  assert.strictEqual((await t.req('POST', '/new/tarneeb', { origin: 'http://localhost:8000', base: 'http://127.0.0.1:8787' })).status, 200);
+  assert.strictEqual((await t.req('POST', '/new/tarneeb', { origin: 'http://localhost:8000', base: 'http://127.0.0.1:8787' })).status, 403, 'deployed: no local origins');
+  t.env.DEV = '1';
+  assert.strictEqual((await t.req('POST', '/new/tarneeb', { origin: 'http://localhost:8000', base: 'http://127.0.0.1:8787' })).status, 200, 'wrangler dev: local origins');
+  delete t.env.DEV;
 });
 
 test('a new room gets a code, and the code tells which game it is', async () => {

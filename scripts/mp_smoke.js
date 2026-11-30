@@ -3,6 +3,7 @@
 // origins and wrong codes are refused. Prints the server time per bot move (the gap before it, less the bots' pause).
 // Run: node scripts/mp_smoke.js <server-url> [origin]
 //   local:    node scripts/mp_smoke.js http://127.0.0.1:8787 http://localhost
+//             (the server started with wrangler dev ... --var DEV:1, which alone accepts local origins)
 //   deployed: node scripts/mp_smoke.js https://halalcards-rooms.<subdomain>.workers.dev
 // Each run counts 2 wrong codes for your address (20 an hour are allowed).
 const { VERSION } = require('../server/protocol.js');

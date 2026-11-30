@@ -18,7 +18,7 @@ assert.strictEqual(T.team(-1, 1), -1);
 
 // Names: plain text only, invisible and direction-changing characters removed, at most 16 characters.
 assert.strictEqual(P.cleanName('  Rami  '), 'Rami');
-assert.strictEqual(P.cleanName('<img src=x onerror=alert(1)>'), '<img src=x onerr');
+assert.strictEqual(P.cleanName('<img src=x onerror=alert(1)>'), 'img src=x onerro');
 assert.strictEqual(P.cleanName('Ra‮mi\u0007'), 'Rami');
 assert.strictEqual(P.cleanName('a⁦b⁩c​d﻿'), 'abcd');
 assert.strictEqual(P.cleanName('a\n\tb'), 'a b');
@@ -38,12 +38,24 @@ assert.strictEqual(P.checkRules(schema, []), null);
 assert.strictEqual(P.checkRules(schema, JSON.parse('{"__proto__":{"target":31}}')), null);
 assert.strictEqual(({}).target, undefined);
 
-// Origins.
-for (const o of ['https://houma82.github.io', 'http://localhost', 'http://localhost:8000', 'http://127.0.0.1:5173'])
-  assert.ok(P.allowedOrigin(o), o);
+// Origins: local pages only on a local server (wrangler dev --var DEV:1).
+for (const o of ['https://houma82.github.io']) { assert.ok(P.allowedOrigin(o, false), o); assert.ok(P.allowedOrigin(o, true), o); }
+for (const o of ['http://localhost', 'http://localhost:8000', 'http://127.0.0.1:5173']) {
+  assert.ok(P.allowedOrigin(o, true), o + ' on a local server');
+  assert.ok(!P.allowedOrigin(o, false), o + ' refused by the deployed server');
+  assert.ok(!P.allowedOrigin(o), o + ' refused when nothing says the server is local');
+}
 for (const o of ['https://houma82.github.io.evil.com', 'https://evil.github.io', 'http://houma82.github.io', 'null', '',
   undefined, 'http://localhost.evil.com', 'http://localhost:8000/x', 'https://localhost'])
-  assert.ok(!P.allowedOrigin(o), String(o));
+  assert.ok(!P.allowedOrigin(o, true), String(o));
+
+// Version 2 added ping; names lose markup characters.
+assert.strictEqual(P.VERSION, 2);
+assert.deepStrictEqual(P.parseClient('{"t":"ping"}'), { t: 'ping' });
+assert.strictEqual(P.parseClient('{"t":"ping","x":1}'), null);
+assert.strictEqual(P.cleanName('<b>Ali</b> & "co"'), 'bAli/b co');
+assert.strictEqual(P.cleanName("it's `x`"), 'its x');
+assert.strictEqual(P.cleanName('<>&'), null);
 
 // Messages.
 const ok = o => assert.ok(P.parseClient(JSON.stringify(o)), JSON.stringify(o));
