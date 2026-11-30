@@ -141,12 +141,23 @@ test('leekha: passes wait for all four, stay hidden, and survive a restart', asy
 
 test('leekha: the turn timer passes for everyone who runs out of time', async () => {
   const { env } = await started({ game: 'leekha', rules: {}, timer: 30 });
-  for (let i = 0; i < 100 && env.room.st.hand.moves.length < 2; i++) await env.tick(100); // the bots pass
+  let waited = 0;
+  for (; waited < 10000 && env.room.st.hand.moves.length < 2; waited += 100) await env.tick(100); // the bots pass
   assert.deepStrictEqual(env.room.st.hand.moves.map(([s]) => s).sort(), [2, 3]);
-  await env.tick(29000);
+  await env.tick(29000 - waited);
   assert.strictEqual(env.room.st.hand.moves.length, 2);
   await env.tick(1500);
   assert.deepStrictEqual(env.room.st.hand.moves.slice(2, 4).map(([s]) => s).sort(), [0, 1]);
+  assert.notStrictEqual(env.room.game.phase(), 'pass');
+  assert.deepStrictEqual(env.errors, []);
+});
+
+test('leekha: a late pass does not give the other passers more time', async () => {
+  const { env, a } = await started({ game: 'leekha', rules: {}, timer: 30 });
+  await env.tick(29000);
+  await a.send({ t: 'move', m: { pass: H.leekhaPass(a.last('view').V.hand) } });
+  assert.strictEqual(env.room.st.hand.moves.length, 3);
+  await env.tick(1500);
   assert.notStrictEqual(env.room.game.phase(), 'pass');
   assert.deepStrictEqual(env.errors, []);
 });

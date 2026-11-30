@@ -464,10 +464,12 @@ class Room {
     const who = this.game.toAct();
     if (!who.some(s => this.isBot(s))) this.stop('bot');
     else if (!this.timers.bot) this.later('bot', BOT_MS, () => this.botMove());
-    const key = `${this.st.handNo}:${this.st.hand.moves.length}`;
+    const key = this.turnKeyNow();
     if (!this.st.timer || who.every(s => this.isBot(s))) { this.stop('turn'); this.turnKey = null; }
     else if (this.turnKey !== key) { this.turnKey = key; this.later('turn', this.st.timer * 1000, () => this.outOfTime(key)); }
   }
+  // Simultaneous passing shares one deadline, so each pass must not restart it for the others.
+  turnKeyNow() { return `${this.st.handNo}:${this.game.phase() === 'pass' ? 'pass' : this.st.hand.moves.length}`; }
   isBot(s) { const p = this.person(this.st.seats[s]); return !p || p.away; }
   async botMove() {
     if (this.st.phase !== 'hand') return;
@@ -478,7 +480,7 @@ class Room {
     await this.afterMove();
   }
   async outOfTime(key) {
-    if (this.st.phase !== 'hand' || `${this.st.handNo}:${this.st.hand.moves.length}` !== key) return;
+    if (this.st.phase !== 'hand' || this.turnKeyNow() !== key) return;
     this.turnKey = null;
     for (const s of this.game.toAct()) {
       if (this.isBot(s) || !this.game.toAct().includes(s)) continue;
