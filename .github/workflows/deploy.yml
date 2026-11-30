@@ -68,6 +68,7 @@ jobs:
           node tests/mp_room.js
           node tests/mp_privacy.js
           node tests/mp_fuzz.js
+          node tests/mp_cloudflare.js
           node tests/stats_engine.js
           node tests/tournament_stats.js
           node tests/tournament_runs.js

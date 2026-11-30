@@ -1,0 +1,200 @@
+'use strict';
+// The Cloudflare adapter with fake Durable Objects, fake sockets and a fake clock: routing, origins, limits,
+// room objects, sockets and the clean-up alarm.
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const H = require('./mp_helpers.js');
+const games = require('../server/games/index.js');
+const { CODE_RE } = require('../server/ids.js');
+const { makeServer, ipKey, HOURLY, GC_MS } = require('../server/cloudflare.js');
+
+class FakeStorage {
+  constructor() { this.m = new Map(); this.alarm = null; this.gets = 0; }
+  async get(k) { this.gets++; return this.m.has(k) ? structuredClone(this.m.get(k)) : undefined; }
+  async put(k, v) { this.m.set(k, structuredClone(v)); }
+  async deleteAll() { this.m.clear(); }
+  async setAlarm(t) { this.alarm = t; }
+  async getAlarm() { return this.alarm; }
+  async deleteAlarm() { this.alarm = null; }
+}
+class FakeSocket {
+  constructor() { this.sent = []; this.closed = false; this.accepted = false; this.on = {}; }
+  accept() { this.accepted = true; }
+  send(text) { if (this.closed) throw new Error('socket closed'); this.sent.push(text); }
+  close() { this.closed = true; }
+  addEventListener(type, fn) { (this.on[type] ||= []).push(fn); }
+  emit(type, e) { for (const fn of this.on[type] || []) fn(e); }
+}
+class FakePair { constructor() { const c = new FakeSocket(), s = new FakeSocket(); c.peer = s; s.peer = c; this[0] = c; this[1] = s; } }
+class FakeNamespace {
+  constructor(make) { this.make = make; this.objects = new Map(); }
+  idFromName(name) { return { name }; }
+  get(id) {
+    if (!this.objects.has(id.name)) this.objects.set(id.name, this.make());
+    const o = this.objects.get(id.name);
+    return { fetch: (input, init) => o.fetch(input instanceof Request ? input : new Request(input, init)) };
+  }
+  // A restart or an eviction: a new object over the same storage.
+  restart(name) { this.objects.set(name, this.make(this.objects.get(name).ctx.storage)); }
+}
+
+const ORIGIN = 'https://houma82.github.io';
+function setup() {
+  const clock = new H.FakeClock();
+  const wasm = {};
+  for (const m of Object.values(games)) wasm[m.wasm] = new WebAssembly.Module(fs.readFileSync(path.join(__dirname, '..', 'web', m.wasm)));
+  const server = makeServer({ games, wasm, platform: {
+    WebSocketPair: FakePair, upgrade: client => ({ status: 101, webSocket: client }), clock, random: H.seededRandom(7) } });
+  const env = {};
+  env.ROOMS = new FakeNamespace((storage = new FakeStorage()) => new server.RoomObject({ storage }, env));
+  env.LIMITS = new FakeNamespace((storage = new FakeStorage()) => new server.LimitObject({ storage }, env));
+  const req = (method, p, { ip = '203.0.113.7', origin = ORIGIN, ws = false, base = 'https://rooms.example.workers.dev' } = {}) =>
+    server.fetch(new Request(base + p, { method, headers: {
+      ...(origin ? { Origin: origin } : {}), 'CF-Connecting-IP': ip, ...(ws ? { Upgrade: 'websocket' } : {}) } }), env);
+  const obj = code => env.ROOMS.objects.get(code);
+  const tick = (code, ms) => clock.advance(ms, obj(code).room);
+  return { server, env, clock, req, obj, tick };
+}
+async function newRoom(t, game) {
+  const r = await t.req('POST', '/new/' + game);
+  assert.strictEqual(r.status, 200);
+  return (await r.json()).code;
+}
+// A client socket on a room; send() waits for the room to finish what the message started.
+async function open(t, code, opts) {
+  const res = await t.req('GET', '/room/' + code, { ws: true, ...opts });
+  assert.strictEqual(res.status, 101);
+  const server = res.webSocket.peer, obj = t.obj(code);
+  const c = {
+    server, obj,
+    msgs: () => server.sent.map(x => JSON.parse(x)),
+    last: type => c.msgs().filter(m => m.t === type).pop(),
+    async send(o) {
+      server.emit('message', { data: typeof o === 'string' || o instanceof ArrayBuffer ? o : JSON.stringify(o) });
+      await H.settle(obj.room);
+    },
+  };
+  return c;
+}
+const hello = (c, name, token) => c.send({ t: 'hello', v: H.VERSION, name, ...(token ? { token } : {}) });
+
+const tests = [];
+const test = (name, fn) => tests.push([name, fn]);
+
+test('ipKey: IPv4 as is, IPv6 by its /64, anything else in one bucket', () => {
+  assert.strictEqual(ipKey('203.0.113.7'), '203.0.113.7');
+  assert.strictEqual(ipKey('2001:db8:a:b::9'), '2001:db8:a:b::/64');
+  assert.strictEqual(ipKey('2001:0DB8:a:b:1:2:3:4'), ipKey('2001:db8:a:b::9'));
+  assert.notStrictEqual(ipKey('2001:db8:a:c::9'), ipKey('2001:db8:a:b::9'));
+  assert.strictEqual(ipKey('::1'), '0:0:0:0::/64');
+  for (const bad of [null, undefined, '', 'x', '1:2:3:4:5:6:7:8:9', '1::2::3', 'zz::1', '1:2:3:4:5:6:7']) assert.strictEqual(ipKey(bad), 'none');
+});
+
+test('other origins, a missing origin and plain http are refused without CORS headers', async () => {
+  const t = setup();
+  for (const opts of [{ origin: 'https://evil.example' }, { origin: null }, { origin: 'https://houma82.github.io.evil.example' },
+    { base: 'http://rooms.example.workers.dev' }]) {
+    const r = await t.req('POST', '/new/tarneeb', opts);
+    assert.strictEqual(r.status, 403, JSON.stringify(opts));
+    assert.strictEqual(r.headers.get('Access-Control-Allow-Origin'), null);
+    assert.strictEqual((await t.req('GET', '/room/BCDFG', { ...opts, ws: true })).status, 403);
+  }
+  assert.strictEqual(t.env.ROOMS.objects.size, 0);
+  assert.strictEqual(t.env.LIMITS.objects.size, 0);
+  const ok = await t.req('POST', '/new/tarneeb');
+  assert.strictEqual(ok.status, 200);
+  assert.strictEqual(ok.headers.get('Access-Control-Allow-Origin'), ORIGIN);
+  assert.strictEqual(ok.headers.get('X-Content-Type-Options'), 'nosniff');
+  assert.strictEqual(ok.headers.get('Cache-Control'), 'no-store');
+  assert.strictEqual((await t.req('POST', '/new/tarneeb', { origin: 'http://localhost:8000', base: 'http://127.0.0.1:8787' })).status, 200);
+});
+
+test('a new room gets a code, and the code tells which game it is', async () => {
+  const t = setup();
+  for (const game of Object.keys(games)) {
+    const code = await newRoom(t, game);
+    assert.ok(CODE_RE.test(code), code);
+    const info = await t.req('GET', '/room/' + code);
+    assert.strictEqual(info.status, 200);
+    assert.deepStrictEqual(await info.json(), { game });
+    const stored = [...t.obj(code).ctx.storage.m.values()];
+    assert.strictEqual(typeof t.obj(code).ctx.storage.m.get('room'), 'string');
+    assert.ok(!JSON.stringify(stored).includes('203.0.113.7'), 'the room stores no address');
+  }
+});
+
+test('a room object refuses to create a second room over its own', async () => {
+  const t = setup();
+  const code = await newRoom(t, 'tarneeb');
+  const again = await t.env.ROOMS.get({ name: code }).fetch('https://room/create', { method: 'POST', body: JSON.stringify({ game: '400' }) });
+  assert.strictEqual(again.status, 409);
+  assert.deepStrictEqual(await (await t.req('GET', '/room/' + code)).json(), { game: 'tarneeb' });
+});
+
+test('unknown games, paths and methods get 404 and create nothing', async () => {
+  const t = setup();
+  for (const [m, p] of [['POST', '/new/chess'], ['POST', '/new/__proto__'], ['POST', '/new/toString'], ['GET', '/new/tarneeb'],
+    ['PUT', '/new/tarneeb'], ['POST', '/room/BCDFG'], ['GET', '/'], ['GET', '/room/BCDFG/x'], ['GET', '/rooms/BCDFG']])
+    assert.strictEqual((await t.req(m, p)).status, 404, `${m} ${p}`);
+  assert.strictEqual(t.env.ROOMS.objects.size, 0);
+});
+
+test('room creation is limited per address and per hour', async () => {
+  const t = setup();
+  for (let i = 0; i < HOURLY.create; i++) assert.strictEqual((await t.req('POST', '/new/tarneeb')).status, 200);
+  assert.strictEqual((await t.req('POST', '/new/tarneeb')).status, 429);
+  assert.strictEqual((await t.req('POST', '/new/tarneeb', { ip: '198.51.100.1' })).status, 200);
+  for (let i = 0; i < HOURLY.create; i++) assert.strictEqual((await t.req('POST', '/new/400', { ip: `2001:db8:1:2::${i + 1}` })).status, 200);
+  assert.strictEqual((await t.req('POST', '/new/400', { ip: '2001:db8:1:2:aa:bb:cc:dd' })).status, 429, 'one /64 is one address');
+  t.clock.t = (Math.floor(t.clock.t / 3600000) + 1) * 3600000;
+  assert.strictEqual((await t.req('POST', '/new/tarneeb')).status, 200);
+  const lim = t.env.LIMITS.objects.get('203.0.113.7');
+  assert.ok(lim.ctx.storage.alarm > t.clock.now());
+  await lim.alarm();
+  assert.strictEqual(lim.ctx.storage.m.size, 0);
+});
+
+test('wrong codes are limited per address, and the limit also blocks real codes', async () => {
+  const t = setup();
+  const code = await newRoom(t, 'tarneeb');
+  for (let i = 0; i < HOURLY.wrong; i++)
+    assert.strictEqual((await t.req('GET', i % 2 ? '/room/BBBBB' : '/room/abc', { ws: i % 3 === 0 })).status, 404);
+  assert.strictEqual((await t.req('GET', '/room/' + code)).status, 429);
+  assert.strictEqual((await t.req('GET', '/room/' + code, { ws: true })).status, 429);
+  assert.strictEqual((await t.req('GET', '/room/' + code, { ip: '198.51.100.1' })).status, 200);
+  assert.strictEqual(t.env.ROOMS.objects.has('abc'), false, 'a malformed code never reaches a room object');
+});
+
+test('a socket reaches its room, and bad frames are refused by the room', async () => {
+  const t = setup();
+  const code = await newRoom(t, 'tarneeb');
+  const a = await open(t, code);
+  assert.ok(a.server.accepted);
+  await hello(a, 'Ali');
+  assert.ok(a.last('welcome').token);
+  await a.send({ t: 'sit', seat: 0 });
+  assert.strictEqual(a.obj.room.st.seats[0], a.obj.room.st.people[0].id);
+  await a.send('x'.repeat(3000));
+  assert.strictEqual(a.last('error').k, 'mp.badMessage');
+  await a.send(new ArrayBuffer(8));
+  assert.strictEqual(a.msgs().filter(m => m.t === 'error').length, 2);
+  a.server.emit('close', {});
+  await H.settle(a.obj.room);
+  assert.strictEqual(a.obj.sockets.size, 0);
+  assert.strictEqual(a.obj.room.staying().length, 0);
+});
+
+test('a ninth connection to a room is refused and not counted as a wrong code', async () => {
+  const t = setup();
+  const code = await newRoom(t, 'tarneeb');
+  for (let i = 0; i < 8; i++) await open(t, code);
+  assert.strictEqual((await t.req('GET', '/room/' + code, { ws: true })).status, 503);
+  const counts = t.env.LIMITS.objects.get('203.0.113.7').ctx.storage.m.get('c');
+  assert.strictEqual(counts ? counts.wrong : 0, 0);
+});
+
+(async () => {
+  for (const [name, fn] of tests) { await fn(); console.log('ok:', name); }
+  console.log('mp_cloudflare: all passed');
+})().catch(e => { console.error(e); process.exit(1); });
