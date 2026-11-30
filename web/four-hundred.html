@@ -278,8 +278,12 @@ button, .card { touch-action: manipulation; }
 .s2 { --suit: #2563c9; --suit-ink: #ffffff; }
 .s3 { --suit: #d13b3b; --suit-ink: #ffffff; }
 .card { background: var(--suit); color: var(--suit-ink); border: 2px solid rgba(255,255,255,.9); box-shadow: 0 0 0 1px rgba(0,0,0,.35), 0 1px 3px rgba(0,0,0,.35); }
-.card .big { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: calc(var(--w) * .62); line-height: 1; text-shadow: 0 2px 0 rgba(0,0,0,.15); }
-.card .big.two { font-size: calc(var(--w) * .5); letter-spacing: -.04em; }
+/* Small corner numbers (top left, bottom right) and a large centre number. */
+.card .r, .card .r2 { position: absolute; font-weight: 700; font-size: calc(var(--w) * .18); line-height: 1; }
+.card .r { top: 4px; left: 5px; }
+.card .r2 { right: 5px; bottom: 4px; }
+.card .big { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: calc(var(--w) * .7); line-height: 1; text-shadow: 0 2px 0 rgba(0,0,0,.15); }
+.card .big.two { font-size: calc(var(--w) * .54); letter-spacing: -.04em; }
 .card .lkb { position: absolute; left: 50%; bottom: 7%; transform: translateX(-50%); background: #1b1b1b; color: #ffd54a; font-size: calc(var(--w) * .15); font-weight: 700; padding: 1px 6px; border-radius: 99px; white-space: nowrap; }
 .card.leekha::after { border: 2px dashed var(--suit-ink); opacity: .85; }
 .cc { display: inline-block; min-width: 1.75em; text-align: center; padding: 0 4px; border-radius: 4px; background: var(--suit); color: var(--suit-ink); font-weight: 700; font-size: .92em; line-height: 1.45; margin: 1px 0; margin-inline-end: 2px; }
@@ -1527,7 +1531,7 @@ function cardEl(c, tag = 'div') {
   const el = document.createElement(tag);
   const n = RANKS[rankOf(c)];
   el.className = `card s${suitOf(c)}`;
-  el.innerHTML = `<span class="big${n.length > 1 ? ' two' : ''}">${n}</span>`;
+  el.innerHTML = `<span class="r">${n}</span><span class="big${n.length > 1 ? ' two' : ''}">${n}</span><span class="r2">${n}</span>`;
   el.setAttribute('aria-label', label(c));
   return el;
 }

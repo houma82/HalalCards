@@ -70,8 +70,8 @@ The third game (design: `docs/superpowers/specs/2026-11-30-400-design.md`, plan 
 
 An original numbered four-color deck. Keep it original: do not imitate the look of commercial card games.
 - Colors: clubs green, diamonds yellow, spades blue, hearts red (CSS classes `.s0` to `.s3`).
-- Ranks shown as numbers: 2 to 10, then 11, 12, 13 for J, Q, K, and 1 for the ace, which is the highest card. Each face has one large bold number in the middle (`.big`, smaller for two digits) and no corner numbers, in the hand, the trick, the seats and the review.
-- Leekhas (blue 12, yellow 10): dashed inner border and a black badge with the penalty ("★ 13", "★ 10").
+- Ranks shown as numbers: 2 to 10, then 11, 12, 13 for J, Q, K, and 1 for the ace, which is the highest card. Each face has a large bold number in the middle (`.big`, smaller for two digits) and small numbers in the top-left and bottom-right corners (`.r`, `.r2`), in the hand, the trick, the seats and the review.
+- Leekhas (blue 12, yellow 10): dashed inner border, a small star under the top-left number, and a black badge with the penalty ("★ 13", "★ 10") in the bottom-left corner.
 - Play text (log, messages, coach, results, review) shows cards as colored number chips (`chip()`, with `role="img"` and an `aria-label` such as "blue 12") and suits as color dots (`dot()`, `UI.dot`); plain text (Copy hand, labels, `logText`) keeps words. Chips are escaped markup strings; names reach the page stripped of markup characters and server notice keys are allowlisted, so play text can go through `innerHTML`.
 
 ## Engine (`src/leekha.cpp`)
