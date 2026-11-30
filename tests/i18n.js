@@ -70,7 +70,6 @@ function freshI18n(storage) {
 
 // Tables and page sources
 {
-  const PENDING = new Set([]);
   const I = freshI18n(fakeStorage());
   const tableFiles = fs.readdirSync(WEB).filter(f => /^text-.*\.js$/.test(f));
   ok(tableFiles.includes('text-common.js'), 'common table exists');
@@ -94,7 +93,7 @@ function freshI18n(storage) {
   }
 
   // Keys used in the pages and stats.js
-  const sources = ['index.html', 'leekha.html', 'tarneeb.html', 'four-hundred.html', 'stats.js'].filter(f => !PENDING.has(f)).map(f => [f, fs.readFileSync(path.join(WEB, f), 'utf8')]);
+  const sources = ['index.html', 'leekha.html', 'tarneeb.html', 'four-hundred.html', 'stats.js'].map(f => [f, fs.readFileSync(path.join(WEB, f), 'utf8')]);
   const used = new Set();
   for (const [f, src] of sources) {
     for (const m of src.matchAll(/data-t(?:-html|-title|-aria|-placeholder)?="([^"]+)"/g)) used.add(m[1]);
@@ -110,8 +109,7 @@ function freshI18n(storage) {
   // quoted key counts as a use here.
   const mentioned = new Set(used);
   for (const [, src] of sources) for (const m of src.matchAll(/['"`]((?:c|pk|lk|tb|fh|stats)\.[\w.]+)['"`]/g)) mentioned.add(m[1]);
-  // Only meaningful once every page is converted: before that, shared keys wait for their pages.
-  if (!PENDING.size) for (const k of Object.keys(all)) ok(mentioned.has(k) || mentioned.has(k.replace(/\.(you|m|f)$/, '')), `defined key ${k} is used`);
+  for (const k of Object.keys(all)) ok(mentioned.has(k) || mentioned.has(k.replace(/\.(you|m|f)$/, '')), `defined key ${k} is used`);
 
   // English left outside t(): two or more English words in a string literal, a template literal or
   // HTML text, outside <style>, the Copy hand files, console calls and lines marked i18n-ok.

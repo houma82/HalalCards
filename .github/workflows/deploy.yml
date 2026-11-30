@@ -56,6 +56,7 @@ jobs:
           node tests/400_coach.js
           node tests/400_styles.js
           node tests/stats.js
+          node tests/i18n.js
           node tests/stats_engine.js
           node tests/tournament_stats.js
           node tests/tournament_runs.js
