@@ -70,6 +70,7 @@ jobs:
           node tests/mp_fuzz.js
           node tests/mp_cloudflare.js
           node tests/mp_worker.js
+          node tests/mp_client.js
           node tests/stats_engine.js
           node tests/tournament_stats.js
           node tests/tournament_runs.js
