@@ -80,7 +80,7 @@ A Worker routes `/room/<code>` to the Durable Object named by the code and `/new
 
 The engine keeps its seat numbers. Each player sees the table turned so they sit at the bottom: engine seat `s` appears to the player at engine seat `p` as seat `(s - p + 4) % 4`. Play order and partners (2 apart) survive the turn. Spectators waiting for a late join see the view of the seat they asked for, without its hand.
 
-What a player may see: their own hand, the number of cards in each hand, the current and last trick, every bid (under Tarneeb's suit limit the number only, never the suit), the contract and trumps once chosen, tricks, scores, and in Leekha the cards they passed and received. After a hand ends, the full hand record goes to everyone for the review and Copy hand.
+What a player may see: their own hand, the number of cards in each hand, the current and last trick, every bid (under Tarneeb's suit limit the number only, never the suit), the contract and trumps once chosen, the dealer, tricks, scores, and in Leekha the cards they passed and received. After a hand ends, the full hand record goes to everyone for the review and Copy hand.
 
 ## Protocol
 
@@ -176,7 +176,7 @@ Data and secrets:
 2. The 400 and Leekha modules, Leekha's new export, and the contract tests.
 3. Cloudflare adapter and the rate-limit object, deployed by hand with `wrangler`.
 4. `web/mp.js` and multiplayer mode in the Tarneeb page, plus the picker's Join a room.
-5. The same for the 400 and Leekha pages, then the CSP and Online statistics.
+5. The same for the 400 and Leekha pages (done, plan `docs/superpowers/plans/2026-11-30-multiplayer-400-leekha-pages.md`), then the CSP and Online statistics.
 6. Optional: deploy the Worker from GitHub Actions.
 
 ## Approvals needed
