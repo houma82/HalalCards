@@ -198,7 +198,7 @@ function freshI18n(storage) {
   }
 
   // Keys used in the pages and stats.js
-  const sources = ['index.html', 'leekha.html', 'tarneeb.html', 'four-hundred.html', 'stats.js', 'mp.js', 'mp-ui.js', 'mp-page.js'].map(f => [f, fs.readFileSync(path.join(WEB, f), 'utf8')]);
+  const sources = ['index.html', 'leekha.html', 'tarneeb.html', 'four-hundred.html', 'picker.js', 'leekha.js', 'tarneeb.js', 'four-hundred.js', 'stats.js', 'mp.js', 'mp-ui.js', 'mp-page.js'].map(f => [f, fs.readFileSync(path.join(WEB, f), 'utf8')]);
   const used = new Set();
   for (const [f, src] of sources) {
     for (const m of src.matchAll(/data-t(?:-html|-title|-aria|-placeholder)?="([^"]+)"/g)) used.add(m[1]);
@@ -215,7 +215,7 @@ function freshI18n(storage) {
   for (const [f, src] of sources) ok(!/\bt\('c\.(toPlay|solving)'/.test(src), `${f} uses tSeat for c.toPlay and c.solving`);
   for (const k of ['c.toPlay.you', 'c.solving.you', 'tb.highest.you']) ok(k in all, `${k} is defined`);
   ok(all['fh.made'] && all['fh.made'].ar === 'ناجح' && all['fh.failed'].ar === 'فاشل', 'fh.made and fh.failed describe the bid');
-  for (const [f, src] of sources) if (!['index.html', 'stats.js', 'mp.js', 'mp-ui.js', 'mp-page.js'].includes(f)) {
+  for (const [f, src] of sources) if (f.endsWith('.html') && f !== 'index.html') {
     ok(/\.rv-seat > b \{[^}]*unicode-bidi: plaintext/.test(src), `${f} review seat names set their own direction`);
     ok(/\.stats td \+ td \{[^}]*unicode-bidi: plaintext/.test(src), `${f} statistics values set their own direction`);
   }
