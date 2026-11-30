@@ -1275,7 +1275,7 @@ function sortKey(c) { return DISPLAY_SUIT_ORDER.indexOf(suitOf(c)) * 13 + rankOf
 function bidTag(s) {
   const b = V.bids[s];
   if (!b) return '';
-  if (V.phase < 2) return `<div class="bidtag">bid <b>${b}</b></div>`;
+  if (V.phase < 2 || V.phase === 4) return `<div class="bidtag">bid <b>${b}</b></div>`;
   const t = V.tricks[s];
   return `<div class="bidtag">bid <b>${b}</b> · <b>${t}</b> taken${t >= b ? ' <span class="made">made</span>' : ''}</div>`;
 }
@@ -1357,9 +1357,10 @@ function render(status) {
   $('scores').innerHTML = `<tr><td style="color:var(--muted)">Game to ${S.rules.target}</td><td style="color:var(--muted)">Last</td><td style="color:var(--muted)">Total</td></tr>` +
     `<tr class="grp"><td colspan="3">Us</td></tr>${row(0)}${row(2)}<tr class="grp"><td colspan="3">Them</td></tr>${row(1)}${row(3)}`;
   // A player at the target whose partner is below 0 does not win yet.
-  const waiting = [0, 1, 2, 3].find(p => S.totals[p] >= S.rules.target && S.totals[p ^ 2] < 0);
-  const note = waiting === undefined || S.gameOver ? '' : `${NAMES[waiting]} ${waiting === 0 ? 'have' : 'has'} ${S.totals[waiting]} but ${waiting === 2 ? 'you are' : NAMES[waiting ^ 2] + ' is'} below 0: ` +
-    `the game goes on until ${waiting === 2 ? 'you are' : NAMES[waiting ^ 2] + ' is'} back to 0.`;
+  const waiting = [0, 1, 2, 3].filter(p => S.totals[p] >= S.rules.target && S.totals[p ^ 2] < 0);
+  const below = p => p === 0 ? 'you are' : NAMES[p] + ' is';
+  const note = S.gameOver ? '' : waiting.map(w => `${NAMES[w]} ${w === 0 ? 'have' : 'has'} ${S.totals[w]} but ${below(w ^ 2)} below 0: ` +
+    `that team cannot win until ${below(w ^ 2)} back to 0.`).join(' ');
   $('scoreNote').hidden = !note;
   $('scoreNote').textContent = note;
   $('log').innerHTML = S.log.map(l => `<div>${l}</div>`).join('');

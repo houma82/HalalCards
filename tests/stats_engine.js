@@ -133,6 +133,13 @@ function apiFor(W, size, widths) {
       ok(typeof lost === 'number' && lost >= 0, `perfect400 gives a cost, deal ${g}`);
       ok(same(OUTA(A.history_list()), outOf(C, 256)(C.history_list())), `400 rebuilt play matches, deal ${g}`);
       ok(same([0, 1, 2, 3].map(s => C.get_bid(s)), [0, 1, 2, 3].map(s => A.get_bid(s))), `400 rebuilt bids match, deal ${g}`);
+      if (g === 0) {
+        const E = wasm('400.wasm'); E.init(9);
+        const inner = apiFor(E, 256, { dd_analyze: 3, bid_log: 3 }), seen = [];
+        const spy = { ...inner, call: (fn, ...a) => { if (fn === 'set_options') seen.push(a[0]); return inner.call(fn, ...a); } };
+        await Stats.perfect400(spy, rec, { nodeLimitK: 200 });
+        ok(seen.length > 0 && seen.every(x => x === 0), 'perfect400 counts points, never the 13 rule');
+      }
       const half = { ...rec, claimAt: 20 };
       const D = wasm('400.wasm'); D.init(9);
       const part = await Stats.perfect400(apiFor(D, 256, { dd_analyze: 3, bid_log: 3 }), half, { nodeLimitK: 200 });

@@ -350,7 +350,10 @@ static int ddScore(const State& st, int nodeLimitK, int approxDepth, int* cards,
       State ch = st;
       applyMove(ch, c);
       ddGen = ddGenExact; ddNodes = 0; ddLimit = (long long)nodeLimitK * 1000; ddAborted = false; ddApprox = false;
-      int f = ddSearch(ch, -DD_INF, DD_INF), status = 0;
+      // On the first trick the exact search almost never finishes inside the budget, so go straight to the estimate.
+      bool skipExact = approxDepth > 0 && ch.tricksDone == 0;
+      int f = skipExact ? 0 : ddSearch(ch, -DD_INF, DD_INF), status = 0;
+      if (skipExact) ddAborted = true;
       if (ddAborted && approxDepth > 0) {
         ddGen = ddGenApprox; ddApprox = true; ddApproxRoot = ch.tricksDone; ddApproxDepth = approxDepth;
         ddNodes = 0; ddAborted = false;

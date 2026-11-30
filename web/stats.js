@@ -194,7 +194,8 @@
 
   // The scores before the hand set each player's minimum bid, so they are restored before the bids.
   async function perfect400(api, rec, { nodeLimitK = 1500, approxDepth = 1, stale = () => false } = {}) {
-    await api.call('set_options', rec.rules.win13);
+    // A made 13 is valued at 100 when it wins the game; one such hand would swamp a points-per-hand figure.
+    await api.call('set_options', 0);
     await api.call('set_totals', ...rec.totals);
     await api.setOut(seatsOf(rec.dealt));
     if (!(await api.call('load_deal', rec.dealer))) return null;

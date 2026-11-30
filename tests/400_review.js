@@ -97,6 +97,37 @@ function bruteForce(hands, trick, leader, turn, bids, tricks, win13) {
   assert.ok(checked >= 60, 'enough endgames checked');
 }
 
+// The same check where one player has bid 13 with a strong hand and may still make it.
+{
+  let checked = 0, open = 0;
+  for (let k = 0; k < 24; k++) {
+    const win13 = k % 2, dealer = k % 4, bidder = (dealer + 1) % 4;
+    const strong = [43, 44, 45, 46, 47, 48, 49, 50, 51, 38, 37, 12, 24];
+    const rest = Array.from({ length: 52 }, (_, c) => c).filter(c => !strong.includes(c));
+    let r = 7919 * (k + 1);
+    for (let i = rest.length - 1; i > 0; i--) { r = (r * 1103515245 + 12345) % 2147483648; const j = r % (i + 1); [rest[i], rest[j]] = [rest[j], rest[i]]; }
+    W.init(500 + k); W.set_options(win13); W.set_target(41); W.set_totals(0, 0, 0, 0);
+    for (let s = 0; s < 4; s++) { W.set_persona(s, 6, 0.1); W.set_bidding(s, 0); }
+    const m = new Int32Array(W.memory.buffer, W.out_ptr(), 256);
+    strong.forEach(c => { m[c] = bidder; });
+    const others = [1, 2, 3].map(i => (bidder + i) % 4);
+    rest.forEach((c, i) => { m[c] = others[Math.floor(i / 13)]; });
+    assert.strictEqual(W.load_deal(dealer), 1);
+    assert.strictEqual(W.make_bid(bidder, 13), 1);
+    while (W.get_phase() === 0) { const s = W.bid_turn(); W.make_bid(s, W.ai_bid(s)); }
+    playOut(W, 52 - 4 * (3 + (k % 2)) + (k % 4));
+    if (W.get_phase() !== 2) continue;
+    const hands = [0, 1, 2, 3].map(s => out(W.hand_list(s)));
+    const trick = Array.from({ length: W.get_trick_len() }, (_, i) => W.get_trick_card(i));
+    const bids = [0, 1, 2, 3].map(s => W.get_bid(s)), tricks = [0, 1, 2, 3].map(s => W.player_tricks(s));
+    if (tricks[bidder] === W.get_tricks_done()) open++;
+    const expect = bruteForce(hands, trick, W.get_leader(), W.get_turn(), bids, tricks, win13);
+    assert.strictEqual(W.dd_solve_current(100000), expect, `13 bid position ${k}`);
+    checked++;
+  }
+  console.log(`13 bid endgames: ${checked}, ${open} still open`); assert.ok(checked >= 20 && open >= 6, `enough 13 bid endgames checked (${checked}, ${open} still open)`);
+}
+
 // Analysis leaves the bots' random state alone: the next bot card is the same with or without it.
 {
   newHand(W, 3100);
