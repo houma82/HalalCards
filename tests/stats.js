@@ -5,7 +5,12 @@ const ok = (cond, name) => { if (!cond) { fails++; console.log('FAIL', name); } 
 const coach = (checked = 3, mistakes = 1, lost = 2) => ({ checked, mistakes, lost });
 const game = (id, diff = 'normal') => ({ id, diff, rules: { mode: 'team' } });
 const lk = (n, pts, extra = {}) => ({ n, undo: 0, coach: coach(), pts, team: pts + 1, ...extra });
-const row = (sum, label) => sum.rows.find(r => r.label === label);
+global.localStorage = { getItem: () => null, setItem: () => {} };
+const I18n = require('../web/i18n.js');
+I18n.add(require('../web/text-common.js'));
+I18n.init();
+const tr = (k, p) => I18n.t(k, p);
+const row = (sum, key) => sum.rows.find(r => r.key === key);
 
 // record, replace, drop later hands, result cleared on replace
 {
@@ -54,29 +59,29 @@ const row = (sum, label) => sum.rows.find(r => r.label === label);
     if (i % 3 === 0) wins++;
   }
   ok(s.groups.normal.games.length === 21, 'keeps 21 games');
-  const sum = Stats.summarize(s, 'normal', 'leekha');
+  const sum = Stats.summarize(s, 'normal', 'leekha', tr);
   ok(!sum.oneColumn, 'two columns past 20 games');
-  ok(row(sum, 'Games finished').overall === '30', 'overall games finished');
-  ok(row(sum, 'Games finished').recent === '20', 'recent games finished');
-  ok(row(sum, 'Your points per hand (lower is better)').overall === (total / 60).toFixed(1), 'overall points per hand');
-  ok(row(sum, 'Win rate').overall === Math.round(wins / 30 * 100) + '%', 'overall win rate');
+  ok(row(sum, 'stats.gamesFinished').overall === '30', 'overall games finished');
+  ok(row(sum, 'stats.gamesFinished').recent === '20', 'recent games finished');
+  ok(row(sum, 'stats.ptsPerHand').overall === (total / 60).toFixed(1), 'overall points per hand');
+  ok(row(sum, 'stats.winRate').overall === Math.round(wins / 30 * 100) + '%', 'overall win rate');
   let rTotal = 0, rWins = 0;
   for (let i = 10; i < 30; i++) { rTotal += i + 1; if (i % 3 === 0) rWins++; }
-  ok(row(sum, 'Your points per hand (lower is better)').recent === (rTotal / 40).toFixed(1), 'recent points per hand');
-  ok(row(sum, 'Win rate').recent === Math.round(rWins / 20 * 100) + '%', 'recent win rate');
+  ok(row(sum, 'stats.ptsPerHand').recent === (rTotal / 40).toFixed(1), 'recent points per hand');
+  ok(row(sum, 'stats.winRate').recent === Math.round(rWins / 20 * 100) + '%', 'recent win rate');
 }
 
 // summaries with no data, draws count half, unfinished games left out of the win rate
 {
   const s = Stats.emptyStats();
-  const empty = Stats.summarize(s, 'easy', 'tarneeb');
+  const empty = Stats.summarize(s, 'easy', 'tarneeb', tr);
   ok(empty.oneColumn && empty.games === 0, 'empty summary');
-  ok(row(empty, 'Win rate').overall === '-', 'no win rate without games');
-  ok(row(empty, 'Your contracts made').overall === '-', 'no contracts');
+  ok(row(empty, 'stats.winRate').overall === '-', 'no win rate without games');
+  ok(row(empty, 'stats.contractsMade').overall === '-', 'no contracts');
   Stats.recordHand(s, game('d'), lk(1, 3));
   Stats.finishGame(s, 'd', 'draw');
   Stats.recordHand(s, game('u'), lk(1, 3));
-  ok(row(Stats.summarize(s, 'normal', 'leekha'), 'Win rate').overall === '50%', 'draw counts half, unfinished left out');
+  ok(row(Stats.summarize(s, 'normal', 'leekha', tr), 'stats.winRate').overall === '50%', 'draw counts half, unfinished left out');
 }
 
 // Tarneeb figures
@@ -86,11 +91,11 @@ const row = (sum, label) => sum.rows.find(r => r.label === label);
   Stats.recordHand(s, game('t'), tb(1, 1, true, 8));
   Stats.recordHand(s, game('t'), tb(2, 1, false, -8));
   Stats.recordHand(s, game('t'), tb(3, 0, false, 4));
-  const sum = Stats.summarize(s, 'normal', 'tarneeb');
-  ok(row(sum, 'Your contracts made').overall === '1 of 2 (50%)', 'contracts made');
-  ok(row(sum, "Your team's score per hand").overall === (4 / 3).toFixed(1), 'score per hand');
-  ok(row(sum, 'Coach: game chance given up in bidding per hand').overall === '2.0%', 'bid value per hand');
-  ok(row(sum, 'Perfect play: tricks given up per hand').overall === '-', 'no perfect figure yet');
+  const sum = Stats.summarize(s, 'normal', 'tarneeb', tr);
+  ok(row(sum, 'stats.contractsMade').overall === '1 of 2 (50%)', 'contracts made');
+  ok(row(sum, 'stats.teamScorePerHand').overall === (4 / 3).toFixed(1), 'score per hand');
+  ok(row(sum, 'stats.bidLost').overall === '2.0%', 'bid value per hand');
+  ok(row(sum, 'stats.perfectTricks').overall === '-', 'no perfect figure yet');
 }
 
 // 400 figures: every hand has your own bid
@@ -100,13 +105,20 @@ const row = (sum, label) => sum.rows.find(r => r.label === label);
   Stats.recordHand(s, game('f'), fh(1, true, 3, 7));
   Stats.recordHand(s, game('f'), fh(2, false, -4, -1));
   Stats.recordHand(s, game('f'), fh(3, true, 6, 2));
-  const sum = Stats.summarize(s, 'normal', '400');
-  ok(row(sum, 'Your bids made').overall === '2 of 3 (67%)', '400 bids made');
-  ok(row(sum, 'Your score per hand').overall === (5 / 3).toFixed(1), '400 score per hand');
-  ok(row(sum, "Your team's score per hand").overall === (8 / 3).toFixed(1), '400 team score per hand');
-  ok(row(sum, 'Coach: game chance given up in bidding per hand').overall === '4.0%', '400 bid value per hand');
-  ok(row(sum, 'Perfect play: points given up per hand').overall === '-', '400 no perfect figure yet');
-  ok(row(Stats.summarize(Stats.emptyStats(), 'easy', '400'), 'Your bids made').overall === '-', '400 no bids yet');
+  const sum = Stats.summarize(s, 'normal', '400', tr);
+  ok(row(sum, 'stats.bidsMade').overall === '2 of 3 (67%)', '400 bids made');
+  ok(row(sum, 'stats.bidsMade').label === 'Your bids made', 'English label unchanged');
+  ok(sum.rows.map(r => r.label).join('|') === 'Games finished|Win rate|Your score per hand|Your team\'s score per hand|Your bids made|Coach: mistakes per hand|Coach: points given up per hand|Coach: game chance given up in bidding per hand|Perfect play: points given up per hand|Hands finished after undo or replay', 'English labels in order');
+  I18n.setLang('ar');
+  const sumAr = Stats.summarize(s, 'normal', '400', tr);
+  ok(row(sumAr, 'stats.bidsMade').overall === '\u20662\u2069 من \u20663\u2069 (\u206667%\u2069)', 'Arabic value with isolated numbers');
+  ok(row(sumAr, 'stats.bidsMade').label === 'طلباتك الناجحة', 'Arabic label');
+  I18n.setLang('en');
+  ok(row(sum, 'stats.scorePerHand').overall === (5 / 3).toFixed(1), '400 score per hand');
+  ok(row(sum, 'stats.teamScorePerHand').overall === (8 / 3).toFixed(1), '400 team score per hand');
+  ok(row(sum, 'stats.bidLost').overall === '4.0%', '400 bid value per hand');
+  ok(row(sum, 'stats.perfectPts').overall === '-', '400 no perfect figure yet');
+  ok(row(Stats.summarize(Stats.emptyStats(), 'easy', '400', tr), 'stats.bidsMade').overall === '-', '400 no bids yet');
 }
 
 // loadFallback: corrupt, wrong version, and round trip
@@ -129,7 +141,7 @@ const row = (sum, label) => sum.rows.find(r => r.label === label);
   bad2.groups.normal.games.push({ id: 'c', diff: 'normal', rules: {}, result: null, hands: [{ n: 1 }] });
   const s2 = Stats.load(JSON.stringify(bad2));
   let threw = false;
-  try { Stats.recordHand(s2, game('c'), lk(2, 1)); Stats.summarize(s2, 'normal', 'leekha'); } catch (e) { threw = true; }
+  try { Stats.recordHand(s2, game('c'), lk(2, 1)); Stats.summarize(s2, 'normal', 'leekha', tr); } catch (e) { threw = true; }
   ok(!threw, 'a hand with no coach record does not break recording or summaries');
 }
 

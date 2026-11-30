@@ -95,44 +95,44 @@
   const pct = x => (x === null ? '-' : Math.round(x * 100) + '%');
   const count = (t, k) => (t.sums[k] ? t.sums[k][0] : 0);
   const TOP = [
-    { label: 'Games finished', fmt: t => String(t.finished) },
-    { label: 'Win rate', fmt: t => pct(t.finished ? t.wins / t.finished : null) },
+    { key: 'stats.gamesFinished', fmt: t => String(t.finished) },
+    { key: 'stats.winRate', fmt: t => pct(t.finished ? t.wins / t.finished : null) },
   ];
   const COACH = [
-    { label: 'Coach: mistakes per hand', fmt: t => num(perHand(t, 'mistakes'), 2) },
-    { label: 'Coach: points given up per hand', fmt: t => num(perHand(t, 'coachLost')) },
+    { key: 'stats.coachMistakes', fmt: t => num(perHand(t, 'mistakes'), 2) },
+    { key: 'stats.coachLost', fmt: t => num(perHand(t, 'coachLost')) },
   ];
-  const UNDO = { label: 'Hands finished after undo or replay', fmt: t => String(count(t, 'undo')) };
+  const UNDO = { key: 'stats.undo', fmt: t => String(count(t, 'undo')) };
   const ROWS = {
     leekha: [...TOP,
-      { label: 'Your points per hand (lower is better)', fmt: t => num(avg(t, 'pts')) },
-      { label: "Your team's points per hand", when: t => !!t.sums.team, fmt: t => num(avg(t, 'team')) },
+      { key: 'stats.ptsPerHand', fmt: t => num(avg(t, 'pts')) },
+      { key: 'stats.teamPtsPerHand', when: t => !!t.sums.team, fmt: t => num(avg(t, 'team')) },
       ...COACH,
-      { label: 'Perfect play: points given up per hand', fmt: t => num(avg(t, 'perfect')) },
+      { key: 'stats.perfectPts', fmt: t => num(avg(t, 'perfect')) },
       UNDO],
     tarneeb: [...TOP,
-      { label: "Your team's score per hand", fmt: t => num(avg(t, 'score')) },
-      { label: 'Your contracts made', fmt: t => { const b = count(t, 'myBids'), m = count(t, 'myMade'); return b ? `${m} of ${b} (${pct(m / b)})` : '-'; } },
+      { key: 'stats.teamScorePerHand', fmt: t => num(avg(t, 'score')) },
+      { key: 'stats.contractsMade', fmt: (t, tr) => { const b = count(t, 'myBids'), m = count(t, 'myMade'); return b ? tr('stats.nOfM', { m, b, pct: pct(m / b) }) : '-'; } },
       ...COACH,
-      { label: 'Coach: game chance given up in bidding per hand', fmt: t => { const x = perHand(t, 'bidLost'); return x === null ? '-' : (x * 100).toFixed(1) + '%'; } },
-      { label: 'Perfect play: tricks given up per hand', fmt: t => num(avg(t, 'perfect')) },
+      { key: 'stats.bidLost', fmt: t => { const x = perHand(t, 'bidLost'); return x === null ? '-' : (x * 100).toFixed(1) + '%'; } },
+      { key: 'stats.perfectTricks', fmt: t => num(avg(t, 'perfect')) },
       UNDO],
     400: [...TOP,
-      { label: 'Your score per hand', fmt: t => num(avg(t, 'score')) },
-      { label: "Your team's score per hand", fmt: t => num(avg(t, 'team')) },
-      { label: 'Your bids made', fmt: t => { const b = count(t, 'myBids'), m = count(t, 'myMade'); return b ? `${m} of ${b} (${pct(m / b)})` : '-'; } },
+      { key: 'stats.scorePerHand', fmt: t => num(avg(t, 'score')) },
+      { key: 'stats.teamScorePerHand', fmt: t => num(avg(t, 'team')) },
+      { key: 'stats.bidsMade', fmt: (t, tr) => { const b = count(t, 'myBids'), m = count(t, 'myMade'); return b ? tr('stats.nOfM', { m, b, pct: pct(m / b) }) : '-'; } },
       ...COACH,
-      { label: 'Coach: game chance given up in bidding per hand', fmt: t => { const x = perHand(t, 'bidLost'); return x === null ? '-' : (x * 100).toFixed(1) + '%'; } },
-      { label: 'Perfect play: points given up per hand', fmt: t => num(avg(t, 'perfect')) },
+      { key: 'stats.bidLost', fmt: t => { const x = perHand(t, 'bidLost'); return x === null ? '-' : (x * 100).toFixed(1) + '%'; } },
+      { key: 'stats.perfectPts', fmt: t => num(avg(t, 'perfect')) },
       UNDO],
   };
-  function summarize(stats, diff, game) {
+  function summarize(stats, diff, game, tr = k => k) {
     const grp = stats.groups[diff];
     const recent = emptyTotals();
     grp.games.slice(-RECENT).forEach(g => addGame(recent, g));
     const overall = JSON.parse(JSON.stringify(grp.totals));
     grp.games.forEach(g => addGame(overall, g));
-    const rows = ROWS[game].filter(r => !r.when || r.when(overall)).map(r => ({ label: r.label, recent: r.fmt(recent), overall: r.fmt(overall) }));
+    const rows = ROWS[game].filter(r => !r.when || r.when(overall)).map(r => ({ key: r.key, label: tr(r.key), recent: r.fmt(recent, tr), overall: r.fmt(overall, tr) }));
     return { oneColumn: grp.totals.games === 0 && grp.games.length <= RECENT, games: overall.games, rows };
   }
 

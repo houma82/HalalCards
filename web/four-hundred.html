@@ -487,8 +487,11 @@ button, .card { touch-action: manipulation; }
 </dialog>
 
 <script src="400-handtext.js"></script>
+<script src="i18n.js"></script>
+<script src="text-common.js"></script>
 <script src="stats.js"></script>
 <script>
+I18n.init();
 
 const COLORS = ['green', 'yellow', 'blue', 'red']; // clubs, diamonds, spades, hearts
 const RANKS = ['2','3','4','5','6','7','8','9','10','11','12','13','1']; // 1 is the ace, the highest card
@@ -1399,7 +1402,7 @@ function openStats() {
   $('dlgStats').showModal();
 }
 function renderStats() {
-  const sum = Stats.summarize(ST, statsDiff, '400');
+  const sum = Stats.summarize(ST, statsDiff, '400', I18n.t);
   document.querySelectorAll('#statsDiff [data-diff]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.diff === statsDiff)));
   const head = sum.oneColumn ? '<tr><td></td><td>All games</td></tr>' : '<tr><td></td><td>Last 20 games</td><td>All games</td></tr>';
   $('statsTable').innerHTML = head + sum.rows.map(r => `<tr><td>${r.label}</td>${sum.oneColumn ? '' : `<td>${r.recent}</td>`}<td>${r.overall}</td></tr>`).join('');
