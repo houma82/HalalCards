@@ -26,8 +26,11 @@
   };
   // The same cleaning as server/protocol.js cleanName.
   const STRIP = /[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁠-⁯﻿<>&"'`]/g;
+  // isWellFormed is missing before iOS 16.4 and Chrome 111; the pattern finds a lone surrogate instead.
+  const LONE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+  const wellFormed = s => (typeof s.isWellFormed === 'function' ? s.isWellFormed() : !LONE.test(s));
   function cleanName(s) {
-    if (typeof s !== 'string' || s.length > 200 || !s.isWellFormed()) return null;
+    if (typeof s !== 'string' || s.length > 200 || !wellFormed(s)) return null;
     const t = s.normalize('NFC').replace(/\s+/g, ' ').replace(STRIP, '').replace(/ {2,}/g, ' ').trim();
     return Array.from(t).slice(0, 16).join('').trim() || null;
   }
@@ -168,16 +171,20 @@
       if (this.stopped) return;
       this.clear('retry');
       this.state(this.fails ? 'reconnecting' : 'connecting');
+      this.drop(); // never two sockets: a late event on an old one would be taken for this one
       let ws;
       try { ws = new this.WebSocket(this.server.replace(/^http/, 'ws') + '/room/' + this.code); } catch (e) { return this.lost(); }
       this.ws = ws;
+      this.heard(); // a connect that stalls (a new network that drops it) is given up like a silent socket
       ws.onopen = () => {
+        if (this.ws !== ws) return;
         const token = loadToken(this.storage, this.code);
         this.raw({ t: 'hello', v: VERSION, name: this.name, ...(token ? { token } : {}) });
         this.heard();
         this.timer.ping = this.timers.set(PING_MS, () => this.ping());
       };
       ws.onmessage = e => {
+        if (this.ws !== ws) return;
         this.heard();
         const m = read(e.data, this.game);
         if (!m || m.t === 'pong') return;
@@ -190,12 +197,12 @@
     }
     ping() { this.raw({ t: 'ping' }); this.timer.ping = this.timers.set(PING_MS, () => this.ping()); }
     heard() { this.clear('silent'); this.timer.silent = this.timers.set(SILENT_MS, () => this.abandon()); }
-    abandon() {
+    drop() {
       const ws = this.ws;
       this.ws = null;
       if (ws) { ws.onopen = ws.onmessage = ws.onclose = null; try { ws.close(); } catch (e) {} }
-      this.lost();
     }
+    abandon() { this.drop(); this.lost(); }
     async lost() {
       this.ws = null;
       this.clear('ping'); this.clear('silent');
@@ -206,7 +213,7 @@
         const r = await lookup(this.code, { fetch: this.fetch, server: this.server });
         if (r.err === 'mp.noRoom') return this.stop('mp.gone');
       }
-      if (this.stopped) return;
+      if (this.stopped || this.ws) return; // stopped, or woken while the room check was out
       this.timer.retry = this.timers.set(BACKOFF[Math.min(this.fails - 1, BACKOFF.length - 1)], () => this.open());
     }
     // Try at once, for example when the page becomes visible again.

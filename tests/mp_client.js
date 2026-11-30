@@ -148,6 +148,40 @@ test('a room that is gone stops the retries', async () => {
   assert.strictEqual(f.sockets.length, n);
 });
 
+test('waking the page during the room check opens one socket, and an old socket is ignored', async () => {
+  const f = fakes({ gate: true });
+  const conn = f.conn();
+  conn.start();
+  for (let i = 0; i < 3; i++) { f.last().fail(); await f.tick(16000); } // the third failure waits on the room check
+  const n = f.sockets.length;
+  conn.wake(); // the phone comes back while the check is out
+  assert.strictEqual(f.sockets.length, n + 1);
+  f.release();
+  await f.tick(20000);
+  assert.strictEqual(f.sockets.length, n + 1, 'no second socket after the check returns');
+  f.last().open();
+  f.sockets[n - 1].recv({ t: 'notice', k: 'mp.otherDevice', p: {} }); // a late word on an older socket
+  assert.notDeepStrictEqual(f.states[f.states.length - 1], ['stopped', 'mp.otherDevice']);
+});
+
+test('a connect that never opens is given up within a minute', async () => {
+  const f = fakes();
+  f.conn().start();
+  await f.tick(61000);
+  assert.ok(f.sockets.length >= 2, 'a new try after the stalled one');
+  assert.strictEqual(f.sockets[0].closedByClient, true);
+});
+
+test('names are checked on browsers without isWellFormed', () => {
+  const had = String.prototype.isWellFormed;
+  delete String.prototype.isWellFormed;
+  try {
+    assert.strictEqual(MP.cleanName('Ali'), 'Ali');
+    assert.strictEqual(MP.cleanName('a\uD800b'), null);
+    assert.strictEqual(MP.cleanName('😀 x'), '😀 x');
+  } finally { String.prototype.isWellFormed = had; }
+});
+
 test('fatal answers stop the connection; leave says so and stops', async () => {
   for (const [m, key] of [[{ t: 'error', k: 'mp.update', p: {} }, 'mp.update'], [{ t: 'error', k: 'mp.refused', p: {} }, 'mp.refused'],
     [{ t: 'notice', k: 'mp.otherDevice', p: {} }, 'mp.otherDevice'], [{ t: 'error', k: 'mp.roomFull', p: {} }, 'mp.roomFull']]) {
@@ -175,8 +209,11 @@ function fakeStorage(init = {}, broken = false) {
   return { m, getItem: k => { if (broken) throw new Error('blocked'); return k in m ? m[k] : null; },
     setItem: (k, v) => { if (broken) throw new Error('blocked'); m[k] = String(v); } };
 }
-function fakes({ lookup = 200 } = {}) {
+function fakes({ lookup = 200, gate = false } = {}) {
   const f = { sockets: [], msgs: [], states: [], storage: fakeStorage(), t: 0, due: new Map(), n: 0 };
+  let open = null;
+  const held = gate ? new Promise(r => { open = r; }) : null;
+  f.release = () => open && open();
   f.timers = { now: () => f.t, set: (ms, fn) => { const id = ++f.n; f.due.set(id, { at: f.t + ms, fn }); return id; }, clear: id => f.due.delete(id) };
   const flush = () => new Promise(r => setImmediate(r));
   f.tick = async ms => {
@@ -204,7 +241,7 @@ function fakes({ lookup = 200 } = {}) {
   FakeWS.OPEN = 1;
   f.last = () => f.sockets[f.sockets.length - 1];
   f.conn = () => new MP.Connection({ code: 'KTBRM', game: 'tarneeb', name: 'Ali', server: 'https://s', WebSocket: FakeWS, storage: f.storage,
-    timers: f.timers, fetch: async () => ({ status: lookup, ok: lookup === 200, json: async () => ({ game: 'tarneeb' }) }),
+    timers: f.timers, fetch: async () => (held && await held, { status: lookup, ok: lookup === 200, json: async () => ({ game: 'tarneeb' }) }),
     onMessage: m => f.msgs.push(m), onState: (s, k) => f.states.push(k === undefined ? [s] : [s, k]) });
   return f;
 }

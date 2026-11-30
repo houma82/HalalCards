@@ -302,6 +302,7 @@ button, .card { touch-action: manipulation; }
 .online .solo-only, .online #coachPanel, .online #btnUndo, .online #btnReplay, .online #btnHandUndo, .online #btnHandReplay, .online #btnHintM, .online .coach-msg { display: none !important; }
 .mp-timer { grid-area: tr; align-self: start; justify-self: end; z-index: 3; font-weight: 600; font-size: 14px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 2px 8px; white-space: nowrap; }
 .mp-timer[hidden] { display: none; }
+body:not(.online) .online-only { display: none !important; }
 .mp-timer.low { color: var(--glow); }
 .mp-dlg { max-width: min(440px, 92vw); }
 .mp-dlg .hint { color: var(--muted); font-size: 12.5px; }
@@ -500,6 +501,7 @@ button, .card { touch-action: manipulation; }
   <div class="dlg-actions wrap">
     <button class="btn" id="btnHandUndo" data-t="c.undoLast">Undo last card</button>
     <button class="btn" id="btnHandReplay" data-t="c.replayHand">Replay hand</button>
+    <button class="btn online-only" id="btnHandRoom" data-t="mp.room">Room</button>
     <button class="btn" id="btnReview" data-t="c.reviewHand">Review hand</button>
     <button class="btn primary" id="btnNext"></button>
   </div>
@@ -990,6 +992,7 @@ function onlineLobby(m) {
   if (!m.scores) S.lastDelta = [0, 0];
   if (m.phase === 'lobby') S.phase = 'lobby';
   MPUI.lobby(m);
+  if ($('dlgHand').open) fillHandDialog(); // a player who just became host gets the Rematch button
   if (V) render(); else drawTexts();
 }
 
@@ -1863,6 +1866,7 @@ function wire() {
   $('btnNew').onclick = () => { if (!S.busy) newGame(); };
   $('btnGames').onclick = () => location.replace('./');
   $('dlgHand').addEventListener('cancel', e => e.preventDefault());
+  $('btnHandRoom').onclick = () => MPUI.show();
   $('btnNext').onclick = () => {
     $('dlgHand').close();
     if (M.on) { M.conn.send(S.gameOver ? { t: 'rematch' } : { t: 'next' }); return; }
