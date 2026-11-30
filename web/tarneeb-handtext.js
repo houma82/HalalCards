@@ -6,13 +6,15 @@
   const SUITS = 'gybr';
   const cc = c => SUITS[Math.floor(c / 13)] + RANKS[c % 13];
   const card = t => SUITS.indexOf(t[0]) * 13 + RANKS.indexOf(t.slice(1));
+  // One level per bot (seats 1 to 3); older text has a single level for all three.
+  const levelsOf = v => { const l = (v || 'normal').split(','); return l.length === 3 ? l : [l[0], l[0], l[0]]; };
 
   function handText(r) {
     const tricks = [];
     for (let i = 0; i < r.hist.length; i += 4) tricks.push(r.hist.slice(i, i + 4).map(cc).join(','));
     return [
       `tarneeb1 rules=${r.rules.scoring}${r.rules.kaboot ? 1 : 0}${r.rules.suitLimit ? 1 : 0}${r.rules.endMade ? 1 : 0} target=${r.rules.target}` +
-        ` shuffle=${r.rules.shuffle} level=${r.level} scores=${r.scores.join(',')} dealer=${r.dealer}` +
+        ` shuffle=${r.rules.shuffle} level=${r.levels.join(',')} scores=${r.scores.join(',')} dealer=${r.dealer}` +
         (r.styles ? ` styles=${r.styles.join(',')}` : ''),
       `bids ${r.bids.map(([s, b, su]) => `${s}:${b}${b && su >= 0 ? SUITS[su] : ''}`).join(' ')} trump=${SUITS[r.trump]}`,
       `hand ${r.dealt.map(h => h.slice().sort((a, b) => a - b).map(cc).join(',')).join(' ')}`,
@@ -34,7 +36,7 @@
     });
     return {
       rules: { scoring: Number(kv.rules[0]), kaboot: kv.rules[1] === '1', suitLimit: kv.rules[2] === '1', endMade: kv.rules[3] === '1', target: Number(kv.target), shuffle: Number(kv.shuffle) },
-      level: kv.level,
+      levels: levelsOf(kv.level),
       styles: kv.styles ? kv.styles.split(',') : ['steady', 'steady', 'steady'],
       scores: kv.scores.split(',').map(Number),
       dealer: Number(kv.dealer),

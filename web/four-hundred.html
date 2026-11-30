@@ -316,6 +316,10 @@ body:not(.online) .online-only { display: none !important; }
 #dlgConfirm .btns { display: flex; gap: 8px; justify-content: flex-end; }
 .style-pop { position: absolute; z-index: 20; max-width: min(340px, 86vw); background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; box-shadow: 0 6px 24px rgba(0, 0, 0, .25); font-size: 13px; }
 .style-pop b { display: block; margin-top: 6px; }
+.icon-btn.info-btn { width: 28px; height: 28px; border-radius: 50%; vertical-align: middle; }
+.icon-btn.info-btn svg { width: 18px; height: 18px; }
+.bot-row > span { min-width: 110px; }
+.bot-row select { flex: 1 1 0; min-width: 0; }
 .style-pop b:first-child { margin-top: 0; }
 </style>
 <style>
@@ -440,16 +444,10 @@ body:not(.online) .online-only { display: none !important; }
         <small data-t="fh.win13Desc">Off: a made 13 scores 39 like any other bid of 9 or more.</small></label>
     </fieldset>
     <fieldset class="solo-only">
-      <legend data-t="c.computerPlayers">Computer players</legend>
-      <div class="row"><span data-t="c.strength">Strength</span>
-        <select name="difficulty"><option value="easy" data-t="c.easy">Easy</option><option value="normal" data-t="c.normal">Normal</option><option value="hard" data-t="c.hard">Hard</option></select>
-      </div>
-      <div class="row"><span style="min-width:110px" data-t="c.seatRight">Rami (right)</span><select name="style1"></select></div>
-      <small class="hint" id="styleDesc1"></small>
-      <div class="row"><span style="min-width:110px" data-t="c.seatPartner">Nada (partner)</span><select name="style2"></select></div>
-      <small class="hint" id="styleDesc2"></small>
-      <div class="row"><span style="min-width:110px" data-t="c.seatLeft">Ziad (left)</span><select name="style3"></select></div>
-      <small class="hint" id="styleDesc3"></small>
+      <legend><span data-t="c.computerPlayers">Computer players</span> <button type="button" class="icon-btn info-btn" id="btnStylesInfo" data-t-title="c.stylesInfo" data-t-aria="c.stylesInfo"></button></legend>
+      <div class="row bot-row"><span data-t="c.seatRight">Rami (right)</span><select name="level1" data-t-aria="c.strength"><option value="easy" data-t="c.easy">Easy</option><option value="normal" data-t="c.normal">Normal</option><option value="hard" data-t="c.hard">Hard</option></select><select name="style1"></select></div>
+      <div class="row bot-row"><span data-t="c.seatPartner">Nada (partner)</span><select name="level2" data-t-aria="c.strength"><option value="easy" data-t="c.easy">Easy</option><option value="normal" data-t="c.normal">Normal</option><option value="hard" data-t="c.hard">Hard</option></select><select name="style2"></select></div>
+      <div class="row bot-row"><span data-t="c.seatLeft">Ziad (left)</span><select name="level3" data-t-aria="c.strength"><option value="easy" data-t="c.easy">Easy</option><option value="normal" data-t="c.normal">Normal</option><option value="hard" data-t="c.hard">Hard</option></select><select name="style3"></select></div>
     </fieldset>
     <fieldset>
       <legend data-t="c.display">Display</legend>
@@ -604,7 +602,7 @@ const call = async (fn, ...args) => (await eng(fn, ...args)).r;
 const list = async (fn, ...args) => (await eng(fn, ...args)).list;
 
 const S = {
-  settings: { difficulty: 'normal', target: 41, win13: false, speed: 'normal', autoForced: false, claimEnd: false, flag: true, styles: NO_STYLES.slice() },
+  settings: { levels: [null, 'normal', 'normal', 'normal'], target: 41, win13: false, speed: 'normal', autoForced: false, claimEnd: false, flag: true, styles: NO_STYLES.slice() },
   totals: [0, 0, 0, 0], lastDelta: [0, 0, 0, 0], dealer: 0, handNo: 0,
   rules: null, restartPending: false, // rules: the settings in force for the current game
   phase: 'idle', busy: false, raised: null, hintCard: null, bidHint: null, undo: [], log: [], shownTrick: null, gameOver: null,
@@ -624,8 +622,17 @@ const FH_RULES = [
   { rule: 'win13', label: 'fh.win13', options: [[false, 'mp.no'], [true, 'mp.yes']] },
 ];
 
+// One level per bot. Settings saved before that hold a single difficulty, which becomes all three.
+const LEVEL_NAMES = ['easy', 'normal', 'hard'];
+function fixLevels(st) {
+  const d = LEVEL_NAMES.includes(st.difficulty) ? st.difficulty : 'normal';
+  const ok = !('difficulty' in st) && Array.isArray(st.levels) && st.levels.length === 4 && st.levels.slice(1).every(l => LEVEL_NAMES.includes(l));
+  st.levels = ok ? st.levels : [null, d, d, d];
+  delete st.difficulty;
+}
 function loadSettings() {
   try { const raw = localStorage.getItem('400-settings'); if (raw) Object.assign(S.settings, JSON.parse(raw)); } catch (e) {}
+  fixLevels(S.settings);
   const st = S.settings.styles;
   S.settings.styles = NO_STYLES.map((d, i) => (i && Array.isArray(st) && Object.hasOwn(STYLES, st[i]) ? st[i] : d));
 }
@@ -637,10 +644,13 @@ function saveSettings() {
 }
 
 async function pushEngineSettings() {
-  const st = S.rules, L = LEVELS[st.difficulty] || LEVELS.normal;
+  const st = S.rules;
   await call('set_options', st.win13 ? 1 : 0);
-  for (let s = 1; s < 4; s++) await call('set_persona', s, L.sims, L.noise);
-  for (let s = 1; s < 4; s++) await call('set_bidding', s, L.bid);
+  for (let s = 1; s < 4; s++) {
+    const L = LEVELS[st.levels[s]] || LEVELS.normal;
+    await call('set_persona', s, L.sims, L.noise);
+    await call('set_bidding', s, L.bid);
+  }
   for (let s = 1; s < 4; s++) await call('set_style', s, (STYLES[st.styles[s]] || STYLES.steady).id);
   await call('set_style', 0, 0); // the coach's seat is always Steady
   await call('set_target', st.target);
@@ -651,15 +661,15 @@ async function pushEngineSettings() {
 async function newGame() {
   S.busy = true;
   S.restartPending = false;
-  const { difficulty, target, win13 } = S.settings;
-  S.rules = { difficulty, target, win13: !!win13, styles: S.settings.styles.slice() };
+  const { levels, target, win13 } = S.settings;
+  S.rules = { levels: levels.slice(), target, win13: !!win13, styles: S.settings.styles.slice() };
   await pushEngineSettings();
   S.totals = [0, 0, 0, 0];
   S.lastDelta = [0, 0, 0, 0];
   S.handNo = 0;
   S.gameOver = null;
   S.gameId = Stats.newId();
-  S.gameInfo = { id: S.gameId, levels: [S.rules.difficulty, S.rules.difficulty, S.rules.difficulty], rules: { target: S.rules.target, win13: S.rules.win13 } };
+  S.gameInfo = { id: S.gameId, levels: S.rules.levels.slice(1), rules: { target: S.rules.target, win13: S.rules.win13 } };
   S.dealer = Math.floor(Math.random() * 4);
   await startHand();
 }
@@ -898,7 +908,7 @@ function fillHandDialog() {
 
 async function startOnline(code) {
   V = null; // the engine's own table means nothing online
-  S.rules = { difficulty: 'normal', target: 41, win13: false, styles: NO_STYLES.slice() };
+  S.rules = { levels: [null, 'normal', 'normal', 'normal'], target: 41, win13: false, styles: NO_STYLES.slice() };
   S.phase = 'lobby';
   await MPPage.start({ M, code, game: GAME, file: 'four-hundred.html', rules: FH_RULES, roomButton: $('btnNew'), setMsg, // i18n-ok
     lobby: onlineLobby, view: onlineView, handOver: onlineHandOver, error: onlineError,
@@ -1360,7 +1370,7 @@ function handTextNow() {
   const start = S.undo[0];
   return FourText.handText({
     rules: { win13: !!S.rules.win13, target: S.rules.target },
-    styles: (S.rules.styles || NO_STYLES).slice(1), level: M.on ? 'normal' : S.rules.difficulty,
+    styles: (S.rules.styles || NO_STYLES).slice(1), levels: M.on ? ['normal', 'normal', 'normal'] : S.rules.levels.slice(1),
     scores: M.on ? S.totals.map((x, i) => x - S.lastDelta[i]) : start ? start.totals : S.totals, dealer: R.dealer,
     bids: R.bids, dealt: R.dealt, hist: R.hist,
   });
@@ -1634,10 +1644,9 @@ function openSettings() {
   f.win13.checked = !!st.win13;
   f.autoForced.checked = !!st.autoForced;
   f.claimEnd.checked = !!st.claimEnd;
-  f.difficulty.value = st.difficulty;
+  for (let s = 1; s < 4; s++) f['level' + s].value = st.levels[s];
   f.speed.value = SPEEDS[st.speed] ? st.speed : 'normal';
   for (let s = 1; s < 4; s++) f['style' + s].value = STYLES[st.styles[s]] ? st.styles[s] : 'steady';
-  drawStyleDescs();
   $('dlgSettings').showModal();
 }
 // Option names and style descriptions, filled again when the language changes; selections are kept.
@@ -1651,13 +1660,11 @@ function fillSettingsText() {
     const sel = f['style' + s], v = sel.value;
     sel.innerHTML = Object.keys(STYLES).map(k => `<option value="${k}">${styleName(k)}</option>`).join('');
     if (v) sel.value = v;
-    sel.onchange = drawStyleDescs;
   }
 }
-function drawStyleDescs() {
-  const f = $('formSettings');
-  for (let s = 1; s < 4; s++) $('styleDesc' + s).textContent = styleDesc(f['style' + s].value || 'steady');
-}
+// The styles' descriptions, in a popover by the Computer players heading.
+let stylesPop = null;
+const styleItems = () => Object.keys(STYLES).map(k => ({ name: styleName(k), desc: styleDesc(k) }));
 
 // Redraws every text written by code after a language switch; the game itself is untouched.
 function relang() {
@@ -1668,7 +1675,7 @@ function relang() {
   if (bannerArgs) showBanner(...bannerArgs);
   if ($('fatal').firstChild) $('fatal').innerHTML = `<p class="fatal">${t('c.engineFail', { err: S.fatal })}</p>`;
   fillSettingsText();
-  drawStyleDescs();
+  if (stylesPop) stylesPop.update(styleItems());
   if (!V || !S.rules) return;
   render();
   renderAlts();
@@ -1757,7 +1764,7 @@ function wire() {
     if ($('dlgSettings').returnValue !== 'apply' || M.on) return;
     const f = $('formSettings');
     Object.assign(S.settings, {
-      target: Number(f.target.value), win13: f.win13.checked, difficulty: f.difficulty.value,
+      target: Number(f.target.value), win13: f.win13.checked, levels: [null, f.level1.value, f.level2.value, f.level3.value],
       styles: [null, f.style1.value, f.style2.value, f.style3.value],
     });
     saveSettings();
@@ -1855,7 +1862,8 @@ function setupPwa() {
 }
 
 async function boot() {
-  for (const [id, ic] of [['btnGames', 'home'], ['btnStats', 'stats'], ['btnSettings', 'gear'], ['btnNew', 'restart'], ['btnHint', 'bulb'], ['btnHintM', 'bulb']]) $(id).innerHTML = UI.icon(ic);
+  for (const [id, ic] of [['btnGames', 'home'], ['btnStats', 'stats'], ['btnSettings', 'gear'], ['btnNew', 'restart'], ['btnHint', 'bulb'], ['btnHintM', 'bulb'], ['btnStylesInfo', 'info']]) $(id).innerHTML = UI.icon(ic);
+  stylesPop = UI.stylePopover($('btnStylesInfo'), styleItems());
   setupPwa();
   try {
     worker = new Worker('400-worker.js');

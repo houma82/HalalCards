@@ -27,6 +27,25 @@ const ticks = async n => { for (let i = 0; i < n; i++) await 0; };
   for (const n of ['home', 'gear', 'restart', 'stats', 'bulb', 'info', 'room'])
     ok(/^<svg[^>]*viewBox="0 0 24 24"[^>]*aria-hidden="true"/.test(UI.icon(n)) && UI.icon(n).includes('currentColor'), 'icon ' + n);
   ok(UI.icon('nope') === '', 'unknown icon is empty');
+  { // Escape closes an open style popover only, so a dialog around it stays open.
+    const el = () => ({ attrs: {}, kids: [], on: {}, setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return this.attrs[k]; },
+      append(...k) { this.kids.push(...k); }, after(p) { this.next = p; }, contains: x => false,
+      addEventListener(t, f) { this.on[t] = f; }, set textContent(v) { this.kids = []; } });
+    const docOn = [];
+    globalThis.document = { createElement: el, addEventListener: (t, f, capture) => docOn.push({ t, f, capture }) };
+    const btn = el();
+    UI.stylePopover(btn, [{ name: 'Steady', desc: 'x' }]);
+    const pop = btn.next;
+    btn.on.click({ preventDefault() {} });
+    ok(!pop.hidden, 'a tap opens the popover');
+    const key = docOn.find(h => h.t === 'keydown');
+    ok(key && key.capture === true, 'Escape is caught before the dialog sees it');
+    let prevented = 0, stopped = 0;
+    key.f({ key: 'Escape', preventDefault: () => prevented++, stopPropagation: () => stopped++ });
+    ok(pop.hidden && prevented === 1 && stopped === 1, 'Escape closes the popover and goes no further');
+    key.f({ key: 'Escape', preventDefault: () => prevented++, stopPropagation: () => stopped++ });
+    ok(prevented === 1 && stopped === 1, 'with the popover closed, Escape reaches the dialog');
+    delete globalThis.document; }
   if (fails) { console.log(`ui: ${fails} failed`); process.exit(1); }
   console.log('ui: all passed');
 })();

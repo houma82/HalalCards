@@ -166,7 +166,7 @@ function bruteForce(hands, trick, leader, turn, trump) {
     playOut(W);
     const nBids = W.bid_log(), log = out(3 * nBids), suits = out(W.bid_suits());
     const rec = {
-      rules: { scoring: 0, kaboot: true, suitLimit: !!suitLimit, endMade: !!suitLimit, target: 41, shuffle: 2 }, level: 'normal', scores: [12, -3],
+      rules: { scoring: 0, kaboot: true, suitLimit: !!suitLimit, endMade: !!suitLimit, target: 41, shuffle: 2 }, levels: ['hard', 'easy', 'normal'], scores: [12, -3],
       styles: ['steady', 'bold', 'spoiler'],
       dealer: (6000 + suitLimit) % 4,
       bids: Array.from({ length: nBids }, (_, i) => [log[3 * i], log[3 * i + 1], suits[i]]),
@@ -180,6 +180,8 @@ function bruteForce(hands, trick, leader, turn, trump) {
     const p = parseHandText(text);
     assert.deepStrictEqual(p, rec);
     assert.ok(text.split('\n')[0].includes(' styles=steady,bold,spoiler'));
+    assert.ok(text.includes(' level=hard,easy,normal '), 'one level per bot');
+    assert.deepStrictEqual(parseHandText(text.replace(' level=hard,easy,normal ', ' level=normal ')).levels, ['normal', 'normal', 'normal'], 'a single level reads as all three');
     const old = parseHandText(text.replace(' styles=steady,bold,spoiler', ''));
     assert.deepStrictEqual(old.styles, ['steady', 'steady', 'steady'], 'older text reads as all Steady');
     assert.ok(text.includes(` rules=01${suitLimit}${suitLimit} `), 'four rules digits');

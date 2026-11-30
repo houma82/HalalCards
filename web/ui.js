@@ -95,7 +95,12 @@
     button.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') show(true); });
     button.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && !sticky) show(false); });
     button.addEventListener('click', e => { e.preventDefault(); sticky = pop.hidden || !sticky; show(sticky); });
-    doc.addEventListener('keydown', e => { if (e.key === 'Escape' && !pop.hidden) { sticky = false; show(false); } });
+    // Caught first and stopped, so Escape inside a dialog closes the popover and leaves the dialog open.
+    doc.addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || pop.hidden) return;
+      e.preventDefault(); e.stopPropagation();
+      sticky = false; show(false);
+    }, true);
     doc.addEventListener('click', e => { if (!pop.hidden && e.target !== button && !button.contains(e.target) && !pop.contains(e.target)) { sticky = false; show(false); } });
     return { update: fill, close: () => { sticky = false; show(false); } };
   };

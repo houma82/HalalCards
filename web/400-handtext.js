@@ -5,11 +5,13 @@
   const SUITS = 'gybr';
   const cc = c => SUITS[Math.floor(c / 13)] + RANKS[c % 13];
   const card = t => SUITS.indexOf(t[0]) * 13 + RANKS.indexOf(t.slice(1));
+  // One level per bot (seats 1 to 3); older text has a single level for all three.
+  const levelsOf = v => { const l = (v || 'normal').split(','); return l.length === 3 ? l : [l[0], l[0], l[0]]; };
   function handText(r) {
     const tricks = [];
     for (let i = 0; i < r.hist.length; i += 4) tricks.push(r.hist.slice(i, i + 4).map(cc).join(','));
     return [
-      `four1 rules=${r.rules.win13 ? 1 : 0} target=${r.rules.target} level=${r.level} scores=${r.scores.join(',')} dealer=${r.dealer}` +
+      `four1 rules=${r.rules.win13 ? 1 : 0} target=${r.rules.target} level=${r.levels.join(',')} scores=${r.scores.join(',')} dealer=${r.dealer}` +
         (r.styles ? ` styles=${r.styles.join(',')}` : ''),
       `bids ${r.bids.map(([s, b]) => `${s}:${b}`).join(' ')}`,
       `hand ${r.dealt.map(h => h.slice().sort((a, b) => a - b).map(cc).join(',')).join(' ')}`,
@@ -23,7 +25,7 @@
     for (const x of lines.four1.split(' ')) { const [k, v] = x.split('='); kv[k] = v; }
     return {
       rules: { win13: kv.rules === '1', target: Number(kv.target) },
-      level: kv.level,
+      levels: levelsOf(kv.level),
       styles: kv.styles ? kv.styles.split(',') : ['steady', 'steady', 'steady'],
       scores: kv.scores.split(',').map(Number),
       dealer: Number(kv.dealer),

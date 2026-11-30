@@ -42,6 +42,7 @@
     'c.scores': { en: 'Scores', ar: 'النتائج' },
     'c.thisHand': { en: 'This hand', ar: 'الفت الحالي' },
     'c.computerPlayers': { en: 'Computer players', ar: 'لاعبو الكمبيوتر' },
+    'c.stylesInfo': { en: 'About the styles', ar: 'عن الأساليب' },
     'c.strength': { en: 'Strength', ar: 'المستوى' },
     'c.seatRight': { en: 'Rami (right)', ar: 'رامي (يمين)' },
     'c.seatAcross': { en: 'Nada (across)', ar: 'ندى (مقابل)' },
