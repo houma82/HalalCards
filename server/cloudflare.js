@@ -8,7 +8,8 @@ const { newCode, randomBytes, CODE_RE } = require('./ids.js');
 
 const HOURLY = { create: 10, wrong: 20 };
 const HOUR = 3600000;
-const GC_MS = 35 * 60000; // past the room's 30-minute idle limit, so it only clears rooms nobody came back to
+const GC_MS = 35 * 60000;
+const GRACE_MS = 3 * 60000; // past the room's 30-minute idle limit, so it only clears rooms nobody came back to
 const LOCAL = ['localhost', '127.0.0.1'];
 
 // One IPv6 user usually holds a whole /64, so a /64 counts as one address.
@@ -43,16 +44,15 @@ function makeServer({ games, wasm, platform }) {
 
   class LimitObject {
     constructor(ctx) { this.ctx = ctx; }
-    // take: count one and say whether it was allowed; check: say whether one more is allowed; add: count one.
+    // take: count one and say whether it was allowed; refund: give one back.
     async fetch(request) {
       const [, op, kind] = new URL(request.url).pathname.split('/');
-      if (!Object.hasOwn(HOURLY, kind) || !['take', 'check', 'add'].includes(op)) return new Response(null, { status: 404 });
+      if (!Object.hasOwn(HOURLY, kind) || !['take', 'refund'].includes(op)) return new Response(null, { status: 404 });
       const hour = Math.floor(clock.now() / HOUR);
       let c = await this.ctx.storage.get('c');
       if (!c || c.hour !== hour) c = { hour, create: 0, wrong: 0 };
-      if (op === 'check') return Response.json({ ok: c[kind] < HOURLY[kind] });
       if (op === 'take' && c[kind] >= HOURLY[kind]) return Response.json({ ok: false });
-      c[kind]++;
+      c[kind] += op === 'take' ? 1 : c[kind] > 0 ? -1 : 0;
       await this.ctx.storage.put('c', c);
       await this.ctx.storage.setAlarm((hour + 1) * HOUR);
       return Response.json({ ok: true });
@@ -89,13 +89,19 @@ function makeServer({ games, wasm, platform }) {
       const room = this.newRoom();
       if (!await room.restore()) return null;
       this.room = room;
+      await this.ctx.storage.delete('gc');
       await this.ctx.storage.setAlarm(clock.now() + GC_MS);
       return room;
     }
     // A safety net for storage the Room could not delete itself, for example after an eviction during the hold.
+    // An object without the room in memory may have restarted seconds ago (every deploy restarts them all), so
+    // the first such alarm marks the room and leaves time to come back, and only a second one deletes it.
     async alarm() {
-      if (this.room && !this.room.dead) return this.ctx.storage.setAlarm(clock.now() + GC_MS);
-      await this.ctx.storage.deleteAlarm();
+      const s = this.ctx.storage;
+      if (this.loading) await this.loading;
+      if (this.room && !this.room.dead) { await s.delete('gc'); return s.setAlarm(clock.now() + GC_MS); }
+      if (!await s.get('gc')) { await s.put('gc', 1); return s.setAlarm(clock.now() + GRACE_MS); }
+      await s.deleteAlarm();
       await this.ctx.storage.deleteAll();
     }
     async fetch(request) {
@@ -160,9 +166,12 @@ function makeServer({ games, wasm, platform }) {
       return reply(origin, 503);
     }
     if (kind === 'room' && request.method === 'GET') {
-      if (!await limit(env, request, 'check', 'wrong')) return reply(origin, 429);
+      // Every lookup is counted before it runs and given back when the code is real, so guesses sent all at once
+      // cannot all slip under the limit.
+      if (!await limit(env, request, 'take', 'wrong')) return reply(origin, 429);
       const res = CODE_RE.test(arg) ? await roomStub(env, arg).fetch(upgrade ? request : new Request('https://room/info')) : null;
-      if (!res || res.status === 404) { await limit(env, request, 'add', 'wrong'); return reply(origin, 404); }
+      if (!res || res.status === 404) return reply(origin, 404);
+      await limit(env, request, 'refund', 'wrong');
       if (upgrade) return res;
       return reply(origin, res.status, res.status === 200 ? await res.json() : undefined);
     }

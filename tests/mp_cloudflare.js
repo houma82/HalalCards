@@ -13,6 +13,7 @@ class FakeStorage {
   constructor() { this.m = new Map(); this.alarm = null; this.gets = 0; }
   async get(k) { this.gets++; return this.m.has(k) ? structuredClone(this.m.get(k)) : undefined; }
   async put(k, v) { this.m.set(k, structuredClone(v)); }
+  async delete(k) { return this.m.delete(k); }
   async deleteAll() { this.m.clear(); }
   async setAlarm(t) { this.alarm = t; }
   async getAlarm() { return this.alarm; }
@@ -27,13 +28,21 @@ class FakeSocket {
   emit(type, e) { for (const fn of this.on[type] || []) fn(e); }
 }
 class FakePair { constructor() { const c = new FakeSocket(), s = new FakeSocket(); c.peer = s; s.peer = c; this[0] = c; this[1] = s; } }
+// serial: run one request at a time per object, as Cloudflare's input gates do for an object that awaits only
+// its own storage (the limit object). Room objects await wasm loading too, so their requests interleave.
 class FakeNamespace {
-  constructor(make) { this.make = make; this.objects = new Map(); }
+  constructor(make, serial = false) { this.make = make; this.serial = serial; this.objects = new Map(); this.queues = new Map(); }
   idFromName(name) { return { name }; }
   get(id) {
     if (!this.objects.has(id.name)) this.objects.set(id.name, this.make());
     const o = this.objects.get(id.name);
-    return { fetch: (input, init) => o.fetch(input instanceof Request ? input : new Request(input, init)) };
+    const call = (input, init) => o.fetch(input instanceof Request ? input : new Request(input, init));
+    if (!this.serial) return { fetch: call };
+    return { fetch: (input, init) => {
+      const p = (this.queues.get(id.name) || Promise.resolve()).then(() => call(input, init));
+      this.queues.set(id.name, p.catch(() => {}));
+      return p;
+    } };
   }
   // A restart or an eviction: a new object over the same storage.
   restart(name) { this.objects.set(name, this.make(this.objects.get(name).ctx.storage)); }
@@ -48,7 +57,7 @@ function setup() {
     WebSocketPair: FakePair, upgrade: client => ({ status: 101, webSocket: client }), clock, random: H.seededRandom(7) } });
   const env = {};
   env.ROOMS = new FakeNamespace((storage = new FakeStorage()) => new server.RoomObject({ storage }, env));
-  env.LIMITS = new FakeNamespace((storage = new FakeStorage()) => new server.LimitObject({ storage }, env));
+  env.LIMITS = new FakeNamespace((storage = new FakeStorage()) => new server.LimitObject({ storage }, env), true);
   const req = (method, p, { ip = '203.0.113.7', origin = ORIGIN, ws = false, base = 'https://rooms.example.workers.dev' } = {}) =>
     server.fetch(new Request(base + p, { method, headers: {
       ...(origin ? { Origin: origin } : {}), 'CF-Connecting-IP': ip, ...(ws ? { Upgrade: 'websocket' } : {}) } }), env);
@@ -166,6 +175,15 @@ test('wrong codes are limited per address, and the limit also blocks real codes'
   assert.strictEqual(t.env.ROOMS.objects.has('abc'), false, 'a malformed code never reaches a room object');
 });
 
+test('wrong codes sent all at once are limited too, and real codes cost nothing', async () => {
+  const t = setup();
+  const code = await newRoom(t, 'tarneeb');
+  for (let i = 0; i < HOURLY.wrong + 5; i++) assert.strictEqual((await t.req('GET', '/room/' + code)).status, 200);
+  const res = await Promise.all(Array.from({ length: 50 }, () => t.req('GET', '/room/BBBBB')));
+  const count = st => res.filter(r => r.status === st).length;
+  assert.deepStrictEqual([count(404), count(429)], [HOURLY.wrong, 50 - HOURLY.wrong]);
+});
+
 test('a socket reaches its room, and bad frames are refused by the room', async () => {
   const t = setup();
   const code = await newRoom(t, 'tarneeb');
@@ -235,10 +253,37 @@ test('the clean-up alarm keeps live rooms and deletes rooms nobody came back to'
   assert.strictEqual(storage.alarm, t.clock.now() + GC_MS);
   assert.ok(storage.m.has('room'));
   t.env.ROOMS.restart(code);
+  await t.obj(code).alarm(); // the first alarm after a restart leaves time to come back
+  assert.ok(storage.m.has('room'));
+  assert.ok(storage.alarm > t.clock.now() && storage.alarm < t.clock.now() + GC_MS);
+  t.clock.t = storage.alarm;
   await t.obj(code).alarm();
   assert.strictEqual(storage.m.size, 0);
   assert.strictEqual(storage.alarm, null);
   assert.strictEqual((await t.req('GET', '/room/' + code)).status, 404);
+});
+
+test('a room restarted just before its alarm is kept for players coming back', async () => {
+  const t = setup();
+  const code = await newRoom(t, 'tarneeb');
+  const a = await open(t, code);
+  await hello(a, 'Ali');
+  const token = a.last('welcome').token;
+  await a.send({ t: 'sit', seat: 0 });
+  await t.tick(code, 2000);
+  const storage = t.obj(code).ctx.storage;
+  t.clock.t += GC_MS - 2000;
+  t.env.ROOMS.restart(code); // a deploy restarts every room
+  await t.obj(code).alarm();
+  t.clock.t += 10000;
+  const a2 = await open(t, code);
+  await hello(a2, 'Ali', token);
+  assert.strictEqual(a2.obj.room.st.seats[0], a2.obj.room.staying()[0].id);
+  assert.strictEqual(storage.alarm, t.clock.now() + GC_MS);
+  t.clock.t = storage.alarm;
+  t.env.ROOMS.restart(code);
+  await t.obj(code).alarm();
+  assert.ok(storage.m.has('room'), 'the mark from the first restart was cleared when the room came back');
 });
 
 test('a deleted room leaves no storage, no alarm and no open sockets', async () => {
