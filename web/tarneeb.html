@@ -298,6 +298,20 @@ button, .card { touch-action: manipulation; }
 .lang-row .btn[aria-pressed="true"] { border-color: var(--accent); font-weight: 600; }
 .dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: var(--suit); vertical-align: middle; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } } /* i18n-ok */
+/* Online play */
+.online .solo-only, .online #coachPanel, .online #btnUndo, .online #btnReplay, .online #btnHandUndo, .online #btnHandReplay, .online #btnHintM, .online .coach-msg { display: none !important; }
+.mp-timer { font-weight: 600; }
+.mp-timer.low { color: var(--glow); }
+.mp-dlg { max-width: min(440px, 92vw); }
+.mp-dlg .hint { color: var(--muted); font-size: 12.5px; }
+.mp-dlg input { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
+.mp-seats { display: grid; gap: 6px; margin: 10px 0; }
+.mp-seat { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mp-pos { min-width: 64px; color: var(--muted); }
+.mp-who { flex: 1; unicode-bidi: plaintext; }
+.mp-share input { flex: 1; min-width: 0; }
+.mp-wait { font-weight: 600; }
+.chip.away { opacity: .7; }
 </style>
 <style>
 .bid-panel .suits, .bid-panel .nums { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 8px 0; }
@@ -351,6 +365,7 @@ button, .card { touch-action: manipulation; }
           <div class="slot bottom" id="slot0"></div><div class="slot right" id="slot1"></div>
           <div class="slot top" id="slot2"></div><div class="slot left" id="slot3"></div>
           <div class="status" id="status"></div>
+          <div class="mp-timer" id="mpTimer" hidden></div>
           <div class="recv-panel bid-panel" id="bidPanel" hidden>
             <div class="recv-title" id="bidTitle"></div>
             <div class="bid-others" id="bidOthers"></div>
@@ -382,7 +397,7 @@ button, .card { touch-action: manipulation; }
       </div>
     </section>
     <aside>
-      <div class="panel">
+      <div class="panel" id="coachPanel">
         <h2 data-t="c.coach">Coach</h2>
         <div class="coach-row">
           <button class="btn" id="btnHint" data-t="c.showBest">Show best play</button>
@@ -410,7 +425,7 @@ button, .card { touch-action: manipulation; }
 <dialog id="dlgSettings">
   <form method="dialog" id="formSettings">
     <h3 data-t="tb.settingsTitle">Tarneeb settings</h3>
-    <fieldset>
+    <fieldset class="solo-only">
       <legend data-t="c.rules">Rules</legend>
       <div class="row"><span data-t="tb.scoring">Scoring when the contract is made</span>
         <select name="scoring"><option value="0" data-t="tb.scoreBid">Bid only</option><option value="1" data-t="tb.scoreTricks">Tricks taken</option></select>
@@ -425,7 +440,7 @@ button, .card { touch-action: manipulation; }
       </div>
       <small class="hint" data-t="tb.dealingNote">Table dealing gathers the last hand's tricks, shuffles them overhand and cuts, then deals 13 cards in a row to each player, so long suits and voids are more common. The first hand of each game is fully shuffled.</small>
     </fieldset>
-    <fieldset>
+    <fieldset class="solo-only">
       <legend data-t="c.computerPlayers">Computer players</legend>
       <div class="row"><span data-t="c.strength">Strength</span>
         <select name="difficulty"><option value="easy" data-t="c.easy">Easy</option><option value="normal" data-t="c.normal">Normal</option><option value="hard" data-t="c.hard">Hard</option></select>
@@ -437,21 +452,26 @@ button, .card { touch-action: manipulation; }
       <div class="row"><span style="min-width:110px" data-t="c.seatLeft">Ziad (left)</span><select name="style3"></select></div>
       <small class="hint" id="styleDesc3"></small>
     </fieldset>
+    <fieldset class="solo-only">
+      <legend data-t="mp.playFriends">Play with friends</legend>
+      <small class="hint" data-t="mp.playFriendsDesc">Creates a room online. Friends join with its code or link.</small>
+      <div class="row"><button type="button" class="btn" id="btnFriends" data-t="mp.playFriends">Play with friends</button></div>
+    </fieldset>
     <fieldset>
       <legend data-t="c.display">Display</legend>
       <div class="row"><span data-t="c.animSpeed">Animation speed</span> <select name="speed" id="selSpeed"></select></div>
       <label class="opt"><input type="checkbox" name="autoForced" id="chkAutoForced"><span data-t="c.autoForced">Play forced cards automatically</span>
         <small data-t="c.autoForcedDesc">When only one of your cards can be played, it plays itself.</small></label>
-      <label class="opt"><input type="checkbox" name="claimEnd" id="chkClaimEnd"><span data-t="c.claimEnd">End the hand when one player holds all winners</span>
+      <label class="opt solo-only"><input type="checkbox" name="claimEnd" id="chkClaimEnd"><span data-t="c.claimEnd">End the hand when one player holds all winners</span>
         <small data-t="c.claimEndDesc">When the player on lead is sure to win every remaining trick, play stops, all hands are shown, and the rest plays out at once.</small></label>
-      <small class="hint" data-t="c.speedNote">Speed and this option change right away; the other settings start a new game.</small>
+      <small class="hint solo-only" data-t="c.speedNote">Speed and this option change right away; the other settings start a new game.</small>
       <div class="row lang-row"><span data-t="c.lang">Language</span> <button type="button" class="btn" data-lang="en">English</button> <button type="button" class="btn" data-lang="ar">عربي</button></div><!-- i18n-ok: language names stay in their own language -->
       <div class="row"><button type="button" class="btn" id="btnStats" data-t="c.statistics">Statistics</button></div>
       <div class="row"><button type="button" class="btn" id="btnInstall" hidden data-t="c.installApp">Install app</button></div>
     </fieldset>
     <div class="dlg-actions">
       <button class="btn" value="cancel" data-t="c.cancel">Cancel</button>
-      <button class="btn primary" value="apply" data-t="c.startNewGame">Start new game</button>
+      <button class="btn primary solo-only" value="apply" data-t="c.startNewGame">Start new game</button>
     </div>
   </form>
 </dialog>
@@ -515,12 +535,14 @@ button, .card { touch-action: manipulation; }
 <script src="text-common.js"></script>
 <script src="text-tarneeb.js"></script>
 <script src="stats.js"></script>
+<script src="mp.js"></script>
+<script src="mp-ui.js"></script>
 <script>
 I18n.init();
 const t = I18n.t, tn = I18n.tn, tSeat = I18n.tSeat;
 
 const RANKS = ['2','3','4','5','6','7','8','9','10','11','12','13','1']; // 1 is the ace, the highest card
-const name = s => t('c.seat' + s);
+const name = s => I18n.seatName(s); // online, other players' names (cleaned and isolated)
 // i18n-keys: c.colorLc0 c.colorLc1 c.colorLc2 c.colorLc3
 const color = s => t('c.colorLc' + s);
 const POS = ['bottom', 'right', 'top', 'left'];
@@ -564,11 +586,13 @@ const chip = (c, extra = '') => `<span class="cc s${suitOf(c)}${extra}">${RANKS[
 // The engine runs in a Web Worker. eng() calls one export; V is the latest table snapshot.
 let worker = null, V = null, seq = 0;
 const pending = new Map();
-function eng(fn, ...args) {
+function eng(fn, ...args) { return engOut(null, fn, ...args); }
+// out: values the worker writes to OUT before the call (load_deal reads its deal from there).
+function engOut(out, fn, ...args) {
   return new Promise((resolve, reject) => {
     const id = ++seq;
     pending.set(id, { resolve, reject });
-    worker.postMessage({ id, fn, args });
+    worker.postMessage(out ? { id, fn, args, out } : { id, fn, args });
   });
 }
 function onEngineMessage(e) {
@@ -577,7 +601,7 @@ function onEngineMessage(e) {
   pending.delete(id);
   if (!p) return;
   if (error) { p.reject(new Error(error)); return; }
-  V = view;
+  if (!M.on) V = view; // online, V comes from the server and the engine only replays finished hands
   p.resolve({ r, list });
 }
 const call = async (fn, ...args) => (await eng(fn, ...args)).r;
@@ -590,6 +614,20 @@ const S = {
   phase: 'idle', busy: false, raised: null, hintCard: null, bidHint: null, undo: [], log: [], shownTrick: null, gameOver: null, bidSuit: null,
   gameId: null, gameInfo: null, dealNo: 0, handDealer: 0, claimAt: null, coachRun: { checked: 0, mistakes: 0, lost: 0, bidLost: 0 }, undoUsed: false,
 };
+
+// ---------- Online play ----------
+// M.on: this page plays a room on the server. V then comes from the server's view (already turned so you
+// are seat 0), moves are sent instead of played, and the engine only replays finished hands for the review.
+const M = { on: false, code: null, conn: null, lobby: null, host: false, events: [], queue: Promise.resolve(), record: null, recordKey: '', tricks: null, turnKey: '' };
+const STYLE_KEYS = Object.keys(STYLES); // in engine id order, 0 to 4
+// The rules the host can set, with the settings dialog's labels; the first option is the server's default.
+const TB_RULES = [
+  { rule: 'scoring', label: 'tb.scoring', options: [[0, 'tb.scoreBid'], [1, 'tb.scoreTricks']] },
+  { rule: 'kaboot', label: 'tb.kaboot', options: [[true, 'mp.yes'], [false, 'mp.no']] },
+  { rule: 'suitLimit', label: 'tb.suitLimit', options: [[true, 'mp.yes'], [false, 'mp.no']] },
+  { rule: 'target', label: 'c.gameTo', options: [[41, 'mp.n41'], [31, 'mp.n31']] },
+  { rule: 'shuffle', label: 'tb.dealing', options: [[0, 'tb.shuffleFull'], [6, 'tb.shuffle6'], [2, 'tb.shuffle2']] },
+];
 
 function loadSettings() {
   try { const raw = localStorage.getItem('tarneeb-settings'); if (raw) Object.assign(S.settings, JSON.parse(raw)); } catch (e) {}
@@ -698,6 +736,11 @@ async function humanBid(b) {
   if (S.phase !== 'bid' || S.busy || V.bidTurn !== 0) return;
   const s = S.rules.suitLimit ? S.bidSuit : 0;
   if (b && s === null) return;
+  if (M.on) {
+    if (!M.conn.send({ t: 'move', m: b && S.rules.suitLimit ? { bid: b, suit: s } : { bid: b } })) { setMsg(E('mp.reconnecting'), true); return; }
+    S.busy = true; S.bidSuit = null; render();
+    return;
+  }
   S.busy = true;
   const before = { ...S.coachRun };
   await flagBid(b ? b * 4 + (S.rules.suitLimit ? s : 0) : 0);
@@ -710,6 +753,10 @@ async function humanBid(b) {
 
 async function chooseTrump(s) {
   if (S.phase !== 'trump' || S.busy) return;
+  if (M.on) {
+    if (M.conn.send({ t: 'move', m: { trump: s } })) { S.busy = true; render(); } else setMsg(E('mp.reconnecting'), true);
+    return;
+  }
   S.busy = true;
   await call('set_trump', s);
   afterContract();
@@ -820,6 +867,10 @@ async function doPlay(card) {
 async function humanPlay(card) {
   if (S.phase !== 'play' || S.busy || V.turn !== 0 || !V.legal.includes(card)) return;
   S.raised = null;
+  if (M.on) {
+    if (M.conn.send({ t: 'move', m: { play: card } })) { S.busy = true; setMsg(''); render(); } else setMsg(E('mp.reconnecting'), true);
+    return;
+  }
   S.busy = true;
   const slot = 2 + V.tricksDone; // slot 1 is the deal before bidding, 2 to 14 your plays
   await call('save_state', slot);
@@ -860,7 +911,168 @@ function fillHandDialog() {
   $('handTitle').textContent = S.gameOver ? t(S.gameOver.winner === 0 ? 'c.youWinGame' : 'c.theyWinGame') : t('c.handDone', { n: S.handNo });
   $('handResult').textContent = logLine(S.handResult);
   renderHandTable();
-  $('btnNext').textContent = t(S.gameOver ? 'c.newGame' : 'c.nextHand');
+  const b = $('btnNext');
+  if (M.on && S.gameOver) { b.textContent = t(M.host ? 'mp.rematch' : 'mp.waitRematch'); b.disabled = !M.host; }
+  else { b.textContent = t(S.gameOver ? 'c.newGame' : 'c.nextHand'); b.disabled = false; }
+}
+
+// ---------- Online play ----------
+const backSolo = () => location.replace('tarneeb.html');
+const serverOpts = () => ({ fetch: (...a) => fetch(...a), server: MP.serverFor(location.hostname) });
+async function startOnline(code) {
+  M.on = true;
+  M.code = code;
+  V = null; // the engine's own table means nothing online
+  document.body.classList.add('online');
+  S.rules = { difficulty: 'normal', scoring: 0, kaboot: true, suitLimit: true, target: 41, shuffle: 0, styles: NO_STYLES.slice() };
+  S.phase = 'lobby';
+  $('btnNew').dataset.t = 'mp.room';
+  $('btnNew').textContent = t('mp.room');
+  $('btnNew').onclick = () => MPUI.show();
+  const nm = await MPUI.askName(MP.loadName(localStorage));
+  if (!nm) return backSolo();
+  MP.saveName(localStorage, nm);
+  M.conn = new MP.Connection({
+    code, game: GAME, name: nm, ...serverOpts(), WebSocket, storage: localStorage,
+    timers: { set: (ms, fn) => setTimeout(fn, ms), clear: id => clearTimeout(id), now: () => Date.now() },
+    onMessage: m => { M.queue = M.queue.then(() => onlineMessage(m)).catch(e => console.error('online', e)); },
+    onState: (st, k) => {
+      if (st === 'reconnecting') setMsg(E('mp.reconnecting'));
+      if (st === 'open') setMsg('');
+      if (st === 'stopped' && k !== null) { MPUI.timer(0); MPUI.ended(k, backSolo); }
+    },
+  });
+  MPUI.init({ conn: M.conn, code, game: GAME, rules: TB_RULES, link: location.origin + location.pathname + '?room=' + code });
+  MPUI.onLeave = backSolo;
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) M.conn.wake(); });
+  M.conn.start();
+}
+
+async function createOnline() {
+  $('dlgSettings').close('cancel');
+  const nm = await MPUI.askName(MP.loadName(localStorage));
+  if (!nm) return;
+  MP.saveName(localStorage, nm);
+  setMsg(E('mp.creating'));
+  const r = await MP.createRoom(GAME, serverOpts());
+  if (r.err) { setMsg(E(r.err), true); return; }
+  location.replace('tarneeb.html?room=' + r.code); // i18n-ok
+}
+
+// Server messages are handled one at a time, so animations finish before the next view is drawn.
+async function onlineMessage(m) {
+  if (m.t === 'lobby') return onlineLobby(m);
+  if (m.t === 'event') { M.events.push(m); return; }
+  if (m.t === 'view') return onlineView(m.V);
+  if (m.t === 'handOver') return onlineHandOver(m);
+  if (m.t === 'asks') return MPUI.asks(m.list);
+  if (m.t === 'notice') { setMsg(E(m.k, m.p.name !== undefined ? { name: I18n.isolate(m.p.name) } : {})); return; }
+  if (m.t === 'error') { S.busy = false; setMsg(E(m.k), true); if (V) render(); }
+}
+
+function onlineLobby(m) {
+  M.lobby = m;
+  M.host = m.host;
+  // Seat 0 is you only when you hold a seat; until then it is the seat you would take.
+  I18n.setNames(m.seats.map((s, i) => (i === 0 && m.seated ? null : s.name)));
+  S.rules = { ...S.rules, ...m.rules, styles: m.seats.map((s, i) => (i && s.name === null && s.bot ? STYLE_KEYS[s.bot.style] : 'steady')) };
+  S.totals = m.scores ? m.scores.slice() : [0, 0];
+  if (!m.scores) S.lastDelta = [0, 0];
+  if (m.phase === 'lobby') S.phase = 'lobby';
+  MPUI.lobby(m);
+  if (V) render(); else drawTexts();
+}
+
+// Your turn, as the server's view shows it (a watcher holds no cards).
+const myTurnOnline = () => !!V && V.hand.length > 0 &&
+  ((V.phase === 0 && V.bidTurn === 0) || (V.phase === 1 && V.contract.bidder === 0) || (V.phase === 2 && V.turn === 0));
+function onlinePhase() {
+  S.phase = V.phase === 0 ? 'bid' : V.phase === 1 ? (V.contract.bidder === 0 && V.hand.length ? 'trump' : 'waitTrump')
+    : V.phase === 2 ? 'play' : V.phase === 3 ? 'handEnd' : 'thrown';
+}
+function onlineTimer() {
+  const key = myTurnOnline() ? `${S.handNo}:${V.phase}:${V.bids.join(',')}:${V.tricksDone * 4 + V.trick.length}` : '';
+  if (key === M.turnKey) return;
+  M.turnKey = key;
+  MPUI.timer(key && M.lobby ? M.lobby.timer : 0);
+}
+
+async function onlineView(nv) {
+  const old = V, events = M.events;
+  M.events = [];
+  const fresh = nv.phase === 0 && nv.bids.every(b => b === 0);
+  if (fresh && (!old || old.phase !== 0 || old.bids.some(b => b !== 0))) { // a new deal
+    S.log = []; S.shownTrick = null; S.raised = null; S.bidSuit = null; S.gameOver = null; M.record = null; M.tricks = null;
+    if ($('dlgHand').open) $('dlgHand').close();
+    S.handNo++;
+  }
+  const plays = events.filter(e => e.move.play !== undefined), play = plays[plays.length - 1];
+  const from = play ? sourceRect(play.seat, play.move.play) : null;
+  for (const { seat, move } of events) {
+    if (move.bid === undefined) continue;
+    S.log.push(move.bid === 0 ? E('tb.passes', {}, { s: seat })
+      : seat === 0 && move.suit !== undefined ? E('tb.bidsSuit.you', { b: move.bid, color: move.suit }) : E('tb.bids', { b: move.bid }, { s: seat }));
+  }
+  V = nv;
+  S.dealer = V.dealer;
+  S.busy = false;
+  onlinePhase();
+  if (old && old.phase < 2 && V.phase >= 2) S.log.push(E('tb.wonBid', { b: V.contract.bid, color: V.contract.trump }, { s: V.contract.bidder }));
+  if (play && old && V.tricksDone > old.tricksDone) {
+    const cards = V.lastTrick.slice(), leader = V.lastLeader, r = trickWinner(cards, leader, V.contract.trump);
+    S.shownTrick = { cards, leader, winner: r };
+    S.log.push({ parts: [E('c.led', { n: V.tricksDone, card: cards[0] }, { s: leader }), E('c.took', {}, { s: r })] });
+    render(E('c.takes', {}, { s: r }));
+    await flyIn(play.seat, from);
+    await sleep(1000 * pace());
+    await sweepTo(r);
+    S.shownTrick = null;
+    render(myTurnOnline() ? E('c.yourTurn') : '');
+  } else {
+    render(myTurnOnline() ? E(V.phase === 0 ? 'tb.yourBid' : V.phase === 1 ? 'tb.chooseTrumps' : 'c.yourTurn') : '');
+    if (play) await flyIn(play.seat, from);
+  }
+  onlineTimer();
+  maybeAutoPlay();
+}
+
+// The finished hand goes into this page's own engine, so the hand dialog, Best play, the review and Copy hand
+// work as in solo play.
+async function loadRecord(rec) {
+  await call('set_options', S.rules.scoring, S.rules.kaboot ? 1 : 0, S.rules.suitLimit ? 1 : 0);
+  const owner = new Array(52).fill(0);
+  rec.dealt.forEach((h, s) => h.forEach(c => { owner[c] = s; }));
+  if (!(await engOut(owner, 'load_deal', rec.dealer)).r) return false;
+  for (let i = 0; i < rec.bids.length; i++) if (!(await call('make_bid', rec.bids[i][0], rec.bids[i][1], rec.suits[i] >= 0 ? rec.suits[i] : 0))) return false;
+  if ((await call('get_phase')) === 1 && !(await call('set_trump', rec.contract.trump))) return false;
+  for (const c of rec.play) if ((await call('play', c)) === -2) return false;
+  return true;
+}
+
+async function onlineHandOver(m) {
+  const key = JSON.stringify(m.record);
+  if (key === M.recordKey) return; // sent again after a reconnect
+  M.recordKey = key;
+  M.record = m.record;
+  M.tricks = V ? V.teamTricks.slice() : [0, 0];
+  M.turnKey = '';
+  MPUI.timer(0);
+  const rec = m.record, c = rec.contract, bt = c.bidder % 2;
+  S.phase = 'handEnd';
+  S.lastDelta = rec.delta.slice();
+  S.totals = m.scores.slice();
+  // i18n-keys: tb.kaboot0 tb.kaboot1 tb.reached0 tb.reached1
+  S.gameOver = m.over ? { winner: m.over.winner, how: rec.kaboot >= 0 ? E('tb.kaboot' + rec.kaboot) : E('tb.reached' + m.over.winner, { n: S.rules.target }) } : null;
+  S.handResult = { parts: [E(M.tricks[bt] >= c.bid ? 'tb.resultMade' : 'tb.resultDown', { b: c.bid, color: c.trump }, { s: c.bidder }),
+    E(bt === 0 ? 'tb.weTook' : 'tb.theyTook', {}, { n: M.tricks[bt] }), ...(S.gameOver ? [S.gameOver.how] : [])] };
+  S.bestLine = null;
+  await stopBestLine();
+  const loaded = await loadRecord(rec).catch(() => false);
+  fillHandDialog();
+  $('btnReview').disabled = !loaded;
+  render('');
+  if (!$('dlgHand').open && !$('dlgReview').open) $('dlgHand').showModal();
+  if (loaded) computeBestLine();
 }
 
 // ---------- Coach ----------
@@ -883,6 +1095,7 @@ async function cardAlts() {
 let check = null;
 const checkKey = () => `${S.dealNo}:${S.phase}:${V.bids.join(',')}:${V.tricksDone * 4 + V.trick.length}`;
 function wantsCheck() {
+  if (M.on) return false;
   if (S.phase === 'bid') return V.phase === 0 && V.bidTurn === 0;
   return S.phase === 'play' && V.phase === 2 && V.turn === 0 && V.legal.length > 1;
 }
@@ -953,6 +1166,7 @@ function renderAlts() {
   $('alts').innerHTML = rows.map((r, i) => `<li><span class="lbl">${r.label}</span><span>${r.text}</span><span class="tag">${i === 0 ? t('c.bestTag') : ''}</span></li>`).join('');
 }
 async function showHint() {
+  if (M.on) return;
   if (S.busy) { setCoach(E('c.waitTurn')); return; }
   if (S.phase === 'trump') { setCoach(E('tb.noTrumpCoach')); return; }
   if (S.phase === 'bid' && V.phase === 0 && V.bidTurn === 0) {
@@ -1010,9 +1224,9 @@ async function flagBid(pack) {
 // Computed one card at a time, so a new hand, undo or replay can stop it.
 let lineToken = 0;
 function renderHandTable() {
-  const b = S.bestLine;
+  const b = S.bestLine, tt = M.on && M.tricks ? M.tricks : V.teamTricks; // online, the next deal may have begun
   $('handTable').innerHTML = `<tr><td></td><td>${t('tb.tricksCol')}</td><td title="${t('tb.bestTitle')}">${t('c.bestPlay')}</td><td>${t('c.handCol')}</td><td>${t('c.total')}</td></tr>` +
-    [0, 1].map(x => `<tr><td>${t(x === 0 ? 'tb.usFull' : 'tb.themFull')}</td><td>${V.teamTricks[x]}</td>` +
+    [0, 1].map(x => `<tr><td>${t(x === 0 ? 'tb.usFull' : 'tb.themFull')}</td><td>${tt[x]}</td>` +
       `<td class="best">${b ? (b.approx ? '≈' : '') + b.tricks[x] : '…'}</td>` +
       `<td>${S.lastDelta[x] > 0 ? '+' : ''}${S.lastDelta[x]}</td><td>${S.totals[x]}</td></tr>`).join('');
   $('handNote').textContent = [b ? '' : t('c.workingOut'), t('tb.bestNote'), b && b.approx ? t('c.approxNote') : ''].filter(Boolean).join(' ');
@@ -1048,7 +1262,8 @@ async function openReview() {
   R.bids = [];
   for (let i = 0; i < log.length; i += 3) R.bids.push([log[i], log[i + 1]]);
   R.suits = await list('bid_suits');
-  R.bidder = V.contract.bidder; R.bid = V.contract.bid; R.trump = V.contract.trump; R.leader = R.bidder;
+  const c = M.on && M.record ? M.record.contract : V.contract;
+  R.bidder = c.bidder; R.bid = c.bid; R.trump = c.trump; R.leader = R.bidder;
   R.cache = new Map();
   R.scanning = false;
   R.found = null;
@@ -1211,7 +1426,9 @@ function handTextNow() {
   const start = S.undo[0];
   return TarneebText.handText({
     rules: { scoring: S.rules.scoring, kaboot: !!S.rules.kaboot, suitLimit: !!S.rules.suitLimit, target: S.rules.target, shuffle: S.rules.shuffle || 0 },
-    styles: (S.rules.styles || NO_STYLES).slice(1), level: S.rules.difficulty, scores: start ? start.totals : S.totals, dealer: (S.dealer + 3) % 4, // S.dealer already names the next dealer
+    styles: (S.rules.styles || NO_STYLES).slice(1), level: S.rules.difficulty,
+    // S.dealer already names the next dealer in solo play; online the record names the hand's dealer
+    scores: M.on ? S.totals.map((x, i) => x - S.lastDelta[i]) : start ? start.totals : S.totals, dealer: M.on && M.record ? M.record.dealer : (S.dealer + 3) % 4,
     bids: R.bids.map(([s, b], i) => [s, b, R.suits[i]]), trump: R.trump, dealt: R.dealt, hist: R.hist,
   });
 }
@@ -1236,6 +1453,7 @@ function closeReview() {
   R.token++;
   $('dlgReview').close();
   call('dd_done');
+  if (M.on && S.phase !== 'handEnd') return; // online, the next deal has begun
   renderHandTable();
   $('dlgHand').showModal();
 }
@@ -1419,7 +1637,7 @@ function render(status) {
   }
 
   // Bidding panel: with the suit limit, pick a suit, then a number.
-  const myBid = S.phase === 'bid' && V.phase === 0 && V.bidTurn === 0 && !S.busy;
+  const myBid = S.phase === 'bid' && V.phase === 0 && V.bidTurn === 0 && !S.busy && (!M.on || V.legalBids.length > 0); // a watcher has no bids
   $('bidPanel').hidden = !myBid;
   if (myBid) {
     const legal = new Set(V.legalBids), lim = S.rules.suitLimit;
@@ -1570,6 +1788,7 @@ function relang() {
   if ($('fatal').firstChild) $('fatal').innerHTML = `<p class="fatal">${t('c.engineFail', { err: S.fatal })}</p>`;
   fillSettingsText();
   drawStyleDescs();
+  if (M.on) MPUI.relang();
   if (!V || !S.rules) return;
   render();
   renderAlts();
@@ -1625,15 +1844,17 @@ function wire() {
     renderStats();
   };
   $('btnSettings').onclick = openSettings;
+  $('btnFriends').onclick = createOnline;
   $('btnNew').onclick = () => { if (!S.busy) newGame(); };
   $('btnGames').onclick = () => location.replace('./');
   $('dlgHand').addEventListener('cancel', e => e.preventDefault());
   $('btnNext').onclick = () => {
     $('dlgHand').close();
+    if (M.on) { M.conn.send(S.gameOver ? { t: 'rematch' } : { t: 'next' }); return; }
     if (S.gameOver) newGame(); else startHand();
   };
   $('dlgSettings').addEventListener('close', () => {
-    if ($('dlgSettings').returnValue !== 'apply') return;
+    if ($('dlgSettings').returnValue !== 'apply' || M.on) return;
     const f = $('formSettings');
     Object.assign(S.settings, {
       scoring: Number(f.scoring.value), kaboot: f.kaboot.checked, suitLimit: f.suitLimit.checked,
@@ -1755,6 +1976,12 @@ async function boot() {
   loadStats();
   wire();
   relang();
+  const room = new URLSearchParams(location.search).get('room');
+  if (room !== null) {
+    const code = MP.normCode(room);
+    if (code) { startOnline(code); return; }
+    setMsg(E('mp.badCode'), true);
+  }
   newGame();
 }
 boot();

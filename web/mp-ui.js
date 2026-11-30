@@ -1,7 +1,7 @@
 // Online play: the dialogs every game page shares. Built with createElement and textContent only, so no
 // text from other players can ever become markup.
 (function (root) {
-  'use strict';
+  'use strict'; // i18n-ok
   const t = (k, p) => root.I18n.t(k, p);
   const STYLE_KEYS = ['steady', 'bold', 'cautious', 'backer', 'spoiler']; // engine style ids 0 to 4
   // i18n-keys: c.style.steady.name c.style.bold.name c.style.cautious.name c.style.backer.name c.style.spoiler.name c.easy c.normal c.hard mp.pos0 mp.pos1 mp.pos2 mp.pos3
@@ -82,10 +82,10 @@
     // Rules and the timer: the host changes them, everyone else reads them.
     const rules = el('fieldset', {}, el('legend', { text: t('c.rules') }));
     for (const f of U.rules) {
-      const v = Object.hasOwn(m.rules, f.key) ? m.rules[f.key] : f.options[0][0];
+      const v = Object.hasOwn(m.rules, f.rule) ? m.rules[f.rule] : f.options[0][0];
       const opt = f.options.find(o => o[0] === v) || f.options[0];
       rules.append(el('div', { className: 'row' }, el('span', { text: t(f.label) }),
-        host ? select(f.options.map(([val, k]) => [val, t(k)]), v, k => setup({ rule: [f.key, f.options[k][0]] })) : el('b', { text: t(opt[1]) })));
+        host ? select(f.options.map(([val, k]) => [val, t(k)]), v, k => setup({ rule: [f.rule, f.options[k][0]] })) : el('b', { text: t(opt[1]) })));
     }
     const timers = root.MP.TIMERS.map(s => [s, s ? t('mp.seconds', { n: s }) : t('mp.timerOff')]);
     rules.append(el('div', { className: 'row' }, el('span', { text: t('mp.timer') }),
