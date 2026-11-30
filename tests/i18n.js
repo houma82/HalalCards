@@ -66,7 +66,7 @@ function freshI18n(storage) {
 
 // Tables and page sources
 {
-  const PENDING = new Set(['index.html', 'leekha.html', 'tarneeb.html', 'four-hundred.html']);
+  const PENDING = new Set(['leekha.html', 'tarneeb.html', 'four-hundred.html']);
   const I = freshI18n(fakeStorage());
   const tableFiles = fs.readdirSync(WEB).filter(f => /^text-.*\.js$/.test(f));
   ok(tableFiles.includes('text-common.js'), 'common table exists');
@@ -114,7 +114,8 @@ function freshI18n(storage) {
       if (/<style>/.test(line)) inStyle = true;
       if (/<\/style>/.test(line)) { inStyle = false; return; }
       if (inStyle || /i18n-ok|console\.|^\s*\/\//.test(line)) return;
-      const code = line.replace(/\/\/.*$/, '');
+      // Text inside an element with a data-t key is the English fallback that applyStatic replaces.
+      const code = line.replace(/\/\/.*$/, '').replace(/(<[^>]*\sdata-t(?:-html)?="[^"]+"[^>]*>)[^<]*/g, '$1');
       const strings = [...code.matchAll(/'([^'\\]*(?:\\.[^'\\]*)*)'|"([^"\\]*)"|`([^`]*)`|>([^<>{}]+)</g)].map(m => m[1] || m[2] || m[3] || m[4] || '');
       for (const s of strings) {
         const plain = s.replace(/\$\{[^}]*\}/g, ' ').replace(/<[^>]*>/g, ' ');
