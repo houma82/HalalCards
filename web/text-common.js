@@ -37,7 +37,6 @@
     'c.undo': { en: 'Undo', ar: 'تراجع' },
     'c.replayHand': { en: 'Replay hand', ar: 'إعادة الفت' },
     'c.hint': { en: 'Hint', ar: 'تلميح' },
-    'c.coach': { en: 'Coach', ar: 'المدرّب' },
     'c.showBest': { en: 'Show best play', ar: 'أظهر أفضل لعبة' },
     'c.flagMistakes': { en: 'Flag my mistakes', ar: 'نبّهني لأخطائي' },
     'c.scores': { en: 'Scores', ar: 'النتائج' },

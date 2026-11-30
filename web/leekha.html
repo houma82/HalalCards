@@ -122,9 +122,6 @@ h1 small { font-size: 14px; font-weight: 500; color: var(--muted); margin-inline
   font-family: "Rubik", sans-serif;
 }
 .card.red { color: var(--card-red); }
-.card .r { position: absolute; top: 4px; left: 6px; font-weight: 600; font-size: calc(var(--w) * .27); line-height: 1; }
-.card .s1 { position: absolute; top: calc(var(--w) * .32); left: 6px; font-size: calc(var(--w) * .22); line-height: 1; }
-.card .s { position: absolute; right: 6px; bottom: 4px; font-size: calc(var(--w) * .5); line-height: 1; }
 .card.leekha::after { content: ""; position: absolute; inset: 3px; border-radius: 5px; border: 1.5px dashed var(--card-red); pointer-events: none; opacity: .7; }
 @media (max-width: 560px) { .card { --w: 48px; } }
 
@@ -157,6 +154,7 @@ aside { display: grid; gap: 14px; }
 .toggle { display: flex; gap: 6px; align-items: center; font-size: 13.5px; }
 .coach-msg { font-size: 13.5px; margin-top: 8px; min-height: 1.4em; }
 .coach-msg.warn { color: var(--warn); }
+.coach .coach-msg, .coach .alts { font-size: 13px; }
 .alts { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 4px; }
 .alts li { display: grid; grid-template-columns: minmax(44px, auto) 1fr 54px; align-items: center; gap: 8px; font-size: 13px; }
 .alts .bar { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
@@ -196,7 +194,10 @@ select { font: inherit; padding: 4px 6px; border-radius: 6px; border: 1px solid 
 .hand-note { font-size: 12.5px; color: var(--muted); margin: 8px 0 0; max-width: 46ch; }
 .result { font-size: 16px; margin: 4px 0 10px; }
 .fatal { padding: 24px; text-align: center; color: var(--warn); }
-#dlgReview { max-width: min(820px, 96vw); width: 820px; }
+#dlgReview { max-width: none; width: min(760px, 96vw); height: min(640px, 92vh); }
+#dlgReview[open] { display: flex; flex-direction: column; }
+#dlgReview > * { flex: none; }
+#dlgReview > .rv-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; }
 .rv-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
 .rv-top h3 { margin: 0; margin-inline-end: auto; }
 .rv-step { font-size: 14px; color: var(--muted); min-width: 130px; text-align: center; }
@@ -281,11 +282,8 @@ button, .card { touch-action: manipulation; }
 .s2 { --suit: #2563c9; --suit-ink: #ffffff; }
 .s3 { --suit: #d13b3b; --suit-ink: #ffffff; }
 .card { background: var(--suit); color: var(--suit-ink); border: 2px solid rgba(255,255,255,.9); box-shadow: 0 0 0 1px rgba(0,0,0,.35), 0 1px 3px rgba(0,0,0,.35); }
-.card .r { top: 4px; left: 6px; font-weight: 700; font-size: calc(var(--w) * .25); }
-.card .lks { position: absolute; top: calc(var(--w) * .31); left: 5px; font-size: calc(var(--w) * .2); line-height: 1; }
-.card .big { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center; font-weight: 800; font-size: calc(var(--w) * .6); line-height: 1; letter-spacing: -0.04em; text-shadow: 0 2px 0 rgba(0,0,0,.15); }
-.card .r2 { position: absolute; right: 6px; bottom: 4px; font-weight: 700; font-size: calc(var(--w) * .25); line-height: 1; }
-.card .big.two { font-size: calc(var(--w) * .44); letter-spacing: -0.06em; }
+.card .big { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: calc(var(--w) * .62); line-height: 1; text-shadow: 0 2px 0 rgba(0,0,0,.15); }
+.card .big.two { font-size: calc(var(--w) * .5); letter-spacing: -.04em; }
 .card .lkb { position: absolute; left: 50%; bottom: 7%; transform: translateX(-50%); background: #1b1b1b; color: #ffd54a; font-size: calc(var(--w) * .15); font-weight: 700; padding: 1px 6px; border-radius: 99px; white-space: nowrap; }
 .card.leekha::after { border: 2px dashed var(--suit-ink); opacity: .85; }
 .cc { display: inline-block; min-width: 1.75em; text-align: center; padding: 0 4px; border-radius: 4px; background: var(--suit); color: var(--suit-ink); font-weight: 700; font-size: .92em; line-height: 1.45; margin: 1px 0; margin-inline-end: 2px; }
@@ -363,24 +361,23 @@ body:not(.online) .online-only { display: none !important; }
           <span class="msg" id="msg" role="status" aria-live="polite"></span>
           <button class="btn" id="btnUndo" hidden data-t="c.undo">Undo</button>
           <button class="btn" id="btnReplay" hidden data-t="c.replayHand">Replay hand</button>
-          <button class="btn m-only" id="btnHintM" data-t="c.hint">Hint</button>
+          <button class="btn m-only" id="btnHintM" data-t-title="c.hint" data-t-aria="c.hint"></button>
           <div class="coach-msg m-only" id="coachMsgM"></div>
         </div>
       </div>
     </section>
     <aside>
-      <div class="panel" id="coachPanel">
-        <h2 data-t="c.coach">Coach</h2>
+      <div class="panel">
+        <h2 data-t="c.scores">Scores</h2>
+        <table class="scores" id="scores"></table>
+      </div>
+      <div class="panel coach" id="coachPanel">
         <div class="coach-row">
-          <button class="btn" id="btnHint" data-t="c.showBest">Show best play</button>
+          <button class="icon-btn" id="btnHint" data-t-title="c.showBest" data-t-aria="c.showBest"></button>
           <label class="toggle"><input type="checkbox" id="chkFlag" checked> <span data-t="c.flagMistakes">Flag my mistakes</span></label>
         </div>
         <div class="coach-msg" id="coachMsg"></div>
         <ul class="alts" id="alts"></ul>
-      </div>
-      <div class="panel">
-        <h2 data-t="c.scores">Scores</h2>
-        <table class="scores" id="scores"></table>
       </div>
       <div class="panel">
         <h2 data-t="lk.cardsPlayed">Cards played</h2>
@@ -484,9 +481,11 @@ body:not(.online) .online-only { display: none !important; }
     <div class="rv-seat" id="rvSeat1" style="grid-area: right"></div>
     <div class="rv-seat" id="rvSeat0" style="grid-area: bottom"></div>
   </div>
-  <div class="rv-info" id="rvInfo"></div>
-  <ul class="rv-alts" id="rvAlts"></ul>
-  <div class="rv-mistakes" id="rvMistakes"></div>
+  <div class="rv-scroll">
+    <div class="rv-info" id="rvInfo"></div>
+    <ul class="rv-alts" id="rvAlts"></ul>
+    <div class="rv-mistakes" id="rvMistakes"></div>
+  </div>
   <div class="dlg-actions">
     <button class="btn" id="rvScan" data-t="c.findCostly">Find my costly plays</button>
     <button class="btn" id="rvCopy" data-t="c.copyHand">Copy hand</button>
@@ -1508,7 +1507,7 @@ function cardEl(c, tag = 'div') {
   const el = document.createElement(tag);
   const n = RANKS[rankOf(c)];
   el.className = `card s${suitOf(c)}` + (isLeekha(c) ? ' leekha' : '');
-  el.innerHTML = `<span class="r">${n}</span>${isLeekha(c) ? '<span class="lks">★</span>' : ''}<span class="big${n.length > 1 ? ' two' : ''}">${n}</span><span class="r2">${n}</span>` +
+  el.innerHTML = `<span class="big${n.length > 1 ? ' two' : ''}">${n}</span>` +
     (isLeekha(c) ? `<span class="lkb">★ ${c === QS ? 13 : 10}</span>` : '');
   el.setAttribute('aria-label', longName(c));
   return el;
@@ -1861,7 +1860,7 @@ function setupPwa() {
 }
 
 async function boot() {
-  for (const [id, ic] of [['btnGames', 'home'], ['btnStats', 'stats'], ['btnSettings', 'gear'], ['btnNew', 'restart']]) $(id).innerHTML = UI.icon(ic);
+  for (const [id, ic] of [['btnGames', 'home'], ['btnStats', 'stats'], ['btnSettings', 'gear'], ['btnNew', 'restart'], ['btnHint', 'bulb'], ['btnHintM', 'bulb']]) $(id).innerHTML = UI.icon(ic);
   setupPwa();
   try {
     worker = new Worker('engine-worker.js');
