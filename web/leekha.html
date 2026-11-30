@@ -232,6 +232,7 @@ button, .card { touch-action: manipulation; }
   h1 { font-size: 22px; }
   h1 small { display: none; }
   header .btn { padding: 6px 10px; font-size: 13px; white-space: nowrap; }
+  header .icon-btn { width: 36px; height: 36px; }
   .table { padding: 6px; border-radius: 14px; }
   .felt {
     grid-template-columns: 66px 1fr 66px; padding: 6px;
@@ -327,10 +328,12 @@ body:not(.online) .online-only { display: none !important; }
 <body>
 <div class="app">
   <header>
+    <button type="button" class="icon-btn" id="btnGames" data-t-title="c.home" data-t-aria="c.home"></button>
     <h1><span data-t="pk.leekha">Leekha</span> <small data-t="lk.prototype">prototype</small></h1>
-    <button class="btn" id="btnGames" data-t="c.games">Games</button>
-    <button class="btn" id="btnSettings" data-t="lk.rulesPlayers">Rules and players</button>
-    <button class="btn" id="btnNew" data-t="c.newGame">New game</button>
+    <button type="button" class="icon-btn solo-only" id="btnStats" data-t-title="c.statistics" data-t-aria="c.statistics"></button>
+    <button type="button" class="icon-btn" id="btnLang" data-t-title="c.langSwitch" data-t-aria="c.langSwitch"></button>
+    <button type="button" class="icon-btn" id="btnSettings" data-t-title="lk.rulesPlayers" data-t-aria="lk.rulesPlayers"></button>
+    <button type="button" class="icon-btn" id="btnNew" data-t-title="c.newGame" data-t-aria="c.newGame"></button>
   </header>
   <div class="banner" id="banner" role="status" hidden></div>
   <div id="fatal"></div>
@@ -423,21 +426,14 @@ body:not(.online) .online-only { display: none !important; }
       <div class="row"><span style="min-width:110px" data-t="c.seatLeft">Ziad (left)</span><select name="style3"></select></div>
       <small class="hint" id="styleDesc3"></small>
     </fieldset>
-    <fieldset class="solo-only">
-      <legend data-t="mp.playFriends">Play with friends</legend>
-      <small class="hint" data-t="mp.playFriendsDesc">Creates a room online. Friends join with its code or link.</small>
-      <div class="row"><button type="button" class="btn" id="btnFriends" data-t="mp.playFriends">Play with friends</button></div>
-    </fieldset>
     <fieldset>
       <legend data-t="lk.playDisplay">Play and display</legend>
-      <div class="row lang-row"><span data-t="c.lang">Language</span> <button type="button" class="btn" data-lang="en">English</button> <button type="button" class="btn" data-lang="ar">عربي</button></div><!-- i18n-ok: language names stay in their own language -->
       <div class="row"><span data-t="c.animSpeed">Animation speed</span> <select name="speed" id="selSpeed"></select></div>
       <label class="opt"><input type="checkbox" name="autoForced" id="chkAutoForced"><span data-t="c.autoForced">Play forced cards automatically</span>
         <small data-t="c.autoForcedDesc">When only one of your cards can be played, it plays itself.</small></label>
       <label class="opt solo-only"><input type="checkbox" name="stopAtPoints" id="chkStopAtPoints"><span data-t="lk.stopAtPoints">End the hand when all points are taken</span>
         <small data-t="lk.stopAtPointsDesc">Once all 36 points are taken, the rest of the hand can't change the score.</small></label>
       <small class="hint" data-t="lk.changeNow">These change right away, without starting a new game.</small>
-      <div class="row"><button type="button" class="btn" id="btnStats" data-t="c.statistics">Statistics</button></div>
       <div class="row"><button type="button" class="btn" id="btnInstall" hidden data-t="c.installApp">Install app</button></div>
     </fieldset>
     <div class="dlg-actions">
@@ -467,6 +463,7 @@ body:not(.online) .online-only { display: none !important; }
     <button class="btn" id="btnHandReplay" data-t="c.replayHand">Replay hand</button>
     <button class="btn" id="btnReview" data-t="c.reviewHand">Review hand</button>
     <button class="btn online-only" id="btnHandRoom" data-t="mp.room">Room</button>
+    <button class="btn" id="btnHandHome" data-t="c.home" hidden>Main menu</button>
     <button class="btn primary" id="btnNext" data-t="c.nextHand">Next hand</button>
   </div>
 </dialog>
@@ -1100,6 +1097,7 @@ function fillHandDialog() {
   $('handResult').textContent = S.gameOver ? logLine(S.gameOver.text) : tSeat('lk.qsDeals', S.dealer);
   renderHandTable();
   const b = $('btnNext');
+  $('btnHandHome').hidden = !S.gameOver;
   if (M.on && S.gameOver) { b.textContent = t(M.host ? 'mp.rematch' : 'mp.waitRematch'); b.disabled = !M.host; }
   else { b.textContent = t(S.gameOver ? 'c.newGame' : 'c.nextHand'); b.disabled = false; }
 }
@@ -1113,10 +1111,14 @@ async function startOnline(code) {
     styleNames: STYLE_KEYS.map(k => 'lk.style.' + k + '.name'),
     lobby: onlineLobby, view: onlineView, handOver: onlineHandOver, error: onlineError });
 }
+// The picker's With friends opens this page with ?friends=1: create a room, or go back to the picker.
 function createOnline() {
-  $('dlgSettings').close('cancel');
-  return MPPage.create({ game: GAME, file: 'leekha.html', setMsg }); // i18n-ok
+  return MPPage.create({ game: GAME, file: 'leekha.html', setMsg, cancel: goHome, fail: k => location.replace('./?err=' + k) }); // i18n-ok
 }
+// A game counts as in progress once a hand has started and until it is over; leaving or restarting it asks first.
+const inProgress = () => S.handNo > 0 && !S.gameOver;
+const leaveText = () => t(M.on ? 'c.confirmLeaveRoom' : 'c.confirmLeave');
+const goHome = () => location.replace('./');
 function onlineError(m) { S.busy = false; setMsg(E(m.k), true); if (V) render(); }
 
 function onlineLobby(m) {
@@ -1683,7 +1685,7 @@ function drawStyleDescs() {
 // Redraws every text written by code after a language switch; the game itself is untouched.
 function relang() {
   if (M.on) MPUI.relang();
-  for (const b of document.querySelectorAll('[data-lang]')) b.setAttribute('aria-pressed', String(b.dataset.lang === I18n.lang()));
+  $('btnLang').textContent = I18n.lang() === 'ar' ? 'EN' : 'ع'; // i18n-ok: the other language's own name
   const ar = I18n.lang() === 'ar';
   [['rvFirst', '⏮', '⏭'], ['rvPrev', '◀', '▶'], ['rvNext', '▶', '◀'], ['rvLast', '⏭', '⏮']].forEach(([id, en, rtl]) => { $(id).textContent = ar ? rtl : en; });
   if (bannerArgs) showBanner(...bannerArgs);
@@ -1706,7 +1708,7 @@ function wire() {
   $('selSpeed').onchange = e => { S.settings.speed = e.target.value; saveSettings(); };
   $('chkAutoForced').onchange = e => { S.settings.autoForced = e.target.checked; saveSettings(); maybeAutoPlay(); };
   $('chkStopAtPoints').onchange = e => { S.settings.stopAtPoints = e.target.checked; saveSettings(); };
-  for (const b of document.querySelectorAll('[data-lang]')) b.addEventListener('click', () => I18n.setLang(b.dataset.lang));
+  $('btnLang').onclick = () => I18n.setLang(I18n.lang() === 'ar' ? 'en' : 'ar');
   I18n.onChange = relang;
   $('btnStartPlay').onclick = startPlay;
   $('btnPass').onclick = confirmPass;
@@ -1726,8 +1728,14 @@ function wire() {
   $('btnHandUndo').onclick = undo;
   $('btnHandReplay').onclick = replayHand;
   $('btnSettings').onclick = openSettings;
-  $('btnGames').onclick = () => location.replace('./');
-  $('btnNew').onclick = () => { if (!S.busy) newGame(); };
+  $('btnGames').onclick = async () => { if (!(M.on || inProgress()) || await UI.confirm({ text: leaveText(), ok: t('c.leave') })) goHome(); };
+  $('btnHandHome').onclick = goHome;
+  UI.backGuard({ win: window, inProgress: () => M.on || inProgress(), ask: () => UI.confirm({ text: leaveText(), ok: t('c.leave') }), leave: goHome });
+  $('btnNew').onclick = async () => { // solo only; online MPPage.start makes it the room button
+    if (S.busy) return;
+    if (inProgress() && !(await UI.confirm({ text: t('c.confirmNew'), ok: t('c.startNewGame') }))) return;
+    if (!S.busy) newGame();
+  };
   $('btnReview').onclick = openReview;
   $('rvClose').onclick = closeReview;
   $('rvCopy').onclick = copyHand;
@@ -1744,7 +1752,6 @@ function wire() {
     if (e.key === back) reviewGo(R.k - 1);
     if (e.key === fwd) reviewGo(R.k + 1);
   });
-  $('btnFriends').onclick = createOnline;
   $('btnHandRoom').onclick = () => MPUI.show();
   $('btnNext').onclick = () => {
     $('dlgHand').close();
@@ -1854,6 +1861,7 @@ function setupPwa() {
 }
 
 async function boot() {
+  for (const [id, ic] of [['btnGames', 'home'], ['btnStats', 'stats'], ['btnSettings', 'gear'], ['btnNew', 'restart']]) $(id).innerHTML = UI.icon(ic);
   setupPwa();
   try {
     worker = new Worker('engine-worker.js');
@@ -1874,6 +1882,7 @@ async function boot() {
   loadStats();
   wire();
   relang();
+  if (new URLSearchParams(location.search).get('friends') === '1') { createOnline(); return; }
   const room = new URLSearchParams(location.search).get('room');
   if (room !== null) { const code = MP.normCode(room); if (code) { startOnline(code); return; } setMsg(E('mp.badCode'), true); }
   newGame();

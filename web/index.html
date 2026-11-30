@@ -82,8 +82,8 @@ h1 { font-family: "Reem Kufi", "Rubik", sans-serif; font-weight: 700; font-size:
 .game p { margin: 0; font-size: 14.5px; opacity: .92; flex: 1; }
 .game .play { align-self: flex-start; background: var(--accent); color: var(--accent-ink); border-radius: 8px; padding: 8px 18px; font-weight: 600; }
 .minis { display: flex; gap: 6px; }
-.lang-row { display: flex; gap: 8px; align-items: center; margin: -8px 0 16px; color: var(--muted); }
-.lang-row .btn[aria-pressed="true"] { border-color: var(--accent); font-weight: 600; }
+.pk-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#dlgMode .btns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 .mini { width: 40px; height: 56px; border-radius: 6px; background: var(--card); color: var(--card-ink); font-weight: 700; font-size: 18px; display: flex; align-items: flex-start; justify-content: flex-start; padding: 3px 6px; box-shadow: 0 2px 4px rgba(0,0,0,.35); }
 .mini { background: var(--suit); color: var(--suit-ink); border: 2px solid var(--card); }
 .s0 { --suit: #2f8f4e; --suit-ink: #ffffff; }
@@ -117,9 +117,9 @@ dialog h3 { margin: 0 0 10px; font-size: 22px; }
 <body>
 <div class="app">
   <div class="banner" id="banner" role="status" hidden></div>
-  <h1 data-t="pk.title">HalalCards</h1>
+  <div class="pk-head"><h1 data-t="pk.title">HalalCards</h1>
+    <button type="button" class="icon-btn" id="btnLang" data-t-title="c.langSwitch" data-t-aria="c.langSwitch">ع</button></div><!-- i18n-ok: the other language's own name -->
   <p class="lead" data-t="pk.lead">Lebanese card games against computer players. Pick a game.</p>
-  <div class="lang-row"><span data-t="c.lang">Language</span> <button type="button" class="btn" data-lang="en">English</button> <button type="button" class="btn" data-lang="ar">عربي</button></div><!-- i18n-ok: language names stay in their own language -->
   <div class="games">
     <a class="game" href="leekha.html" id="playLeekha">
       <div class="minis" aria-hidden="true"><span class="mini s2">12</span><span class="mini s1">10</span><span class="mini s3">5</span></div>
@@ -149,6 +149,17 @@ dialog h3 { margin: 0 0 10px; font-size: 22px; }
     <p class="join-msg" id="joinMsg" role="status"></p>
   </form>
 </div>
+<dialog id="dlgMode">
+  <form method="dialog">
+    <h3 id="modeTitle"></h3>
+    <p data-t="pk.howPlay">How do you want to play?</p>
+    <div class="btns">
+      <button value="cancel" class="btn" data-t="c.cancel">Cancel</button>
+      <button value="friends" class="btn" data-t="pk.friends">With friends</button>
+      <button value="solo" class="btn primary" data-t="pk.solo">Solo</button>
+    </div>
+  </form>
+</dialog>
 <script src="i18n.js"></script>
 <script src="ui.js"></script>
 <script src="text-common.js"></script>
@@ -156,9 +167,21 @@ dialog h3 { margin: 0 0 10px; font-size: 22px; }
 <script>
 const t = I18n.t;
 const $ = id => document.getElementById(id);
-// Open games in place, so Back from a game does not return here and then bounce again.
+// A game asks solo or with friends, then opens in place, so Back from a game does not return here and bounce again.
+let modeHref = '';
 for (const a of document.querySelectorAll('a.game'))
-  a.addEventListener('click', e => { e.preventDefault(); location.replace(a.getAttribute('href')); });
+  a.addEventListener('click', e => {
+    e.preventDefault();
+    modeHref = a.getAttribute('href');
+    $('modeTitle').textContent = a.querySelector('h2').textContent;
+    $('dlgMode').returnValue = '';
+    $('dlgMode').showModal();
+  });
+$('dlgMode').addEventListener('close', () => {
+  const v = $('dlgMode').returnValue;
+  if (v === 'solo') location.replace(modeHref);
+  else if (v === 'friends') location.replace(modeHref + '?friends=1'); // i18n-ok
+});
 function bannerSpace() {}
 // The banner keeps its keys so a language switch can redraw it.
 let bannerArgs = null;
@@ -248,6 +271,14 @@ function setupPwa() {
 // Join a room: the server says which game a code belongs to, and that game's page opens in online mode.
 let joinKey = '';
 const joinSay = k => { joinKey = k; $('joinMsg').textContent = k ? t(k) : ''; };
+// A game page that could not create a room sends you back here with the reason.
+{
+  const err = new URLSearchParams(location.search).get('err');
+  if (err) {
+    if (['mp.offline', 'mp.tooMany', 'mp.update'].includes(err)) joinKey = err;
+    history.replaceState(null, '', location.pathname);
+  }
+}
 $('joinForm').addEventListener('submit', async e => {
   e.preventDefault();
   const code = MP.normCode($('joinCode').value);
@@ -263,10 +294,10 @@ $('joinForm').addEventListener('submit', async e => {
 
 function relang() {
   if (joinKey) joinSay(joinKey);
-  for (const b of document.querySelectorAll('[data-lang]')) b.setAttribute('aria-pressed', String(b.dataset.lang === I18n.lang()));
+  $('btnLang').textContent = I18n.lang() === 'ar' ? 'EN' : 'ع'; // i18n-ok: the other language's own name
   if (bannerArgs) showBanner(...bannerArgs);
 }
-for (const b of document.querySelectorAll('[data-lang]')) b.addEventListener('click', () => I18n.setLang(b.dataset.lang));
+$('btnLang').addEventListener('click', () => I18n.setLang(I18n.lang() === 'ar' ? 'en' : 'ar'));
 I18n.onChange = relang;
 I18n.init();
 relang();

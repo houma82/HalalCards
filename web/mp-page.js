@@ -28,14 +28,14 @@
   // Seat 0 is you only when you hold a seat; until then it is the seat you would take.
   P.names = m => root.I18n.setNames(m.seats.map((s, i) => (i === 0 && m.seated ? null : s.name)));
 
-  // Settings, Play with friends.
+  // The picker's With friends: the page opens with ?friends=1 and creates the room. cancel and fail lead back to the picker.
   P.create = async o => {
     const nm = await root.MPUI.askName(root.MP.loadName(store()));
-    if (!nm) return;
+    if (!nm) { if (o.cancel) o.cancel(); return; }
     root.MP.saveName(store(), nm);
     o.setMsg({ k: 'mp.creating' });
     const r = await root.MP.createRoom(o.game, P.serverOpts());
-    if (r.err) { o.setMsg({ k: r.err }, true); return; }
+    if (r.err) { if (o.fail) o.fail(r.err); else o.setMsg({ k: r.err }, true); return; }
     try { root.sessionStorage.setItem('mp-made', r.code); } catch (e) {} // i18n-ok
     root.location.replace(o.file + '?room=' + r.code); // i18n-ok
   };
@@ -45,8 +45,9 @@
     M.on = true;
     M.code = code;
     root.document.body.classList.add('online');
-    o.roomButton.dataset.t = 'mp.room';
-    o.roomButton.textContent = root.I18n.t('mp.room');
+    o.roomButton.innerHTML = root.UI ? root.UI.icon('room') : '';
+    o.roomButton.dataset.tTitle = 'mp.room'; o.roomButton.dataset.tAria = 'mp.room';
+    o.roomButton.title = root.I18n.t('mp.room'); o.roomButton.setAttribute('aria-label', root.I18n.t('mp.room'));
     o.roomButton.onclick = () => MPUI.show();
     // Ask for the name only on a first visit to this room: not after creating it here, nor when this device holds a seat.
     const saved = MP.loadName(store());

@@ -57,12 +57,13 @@
     let asking = false;
     win.history.pushState({ guard: 1 }, '');
     win.addEventListener('popstate', async () => {
-      if (asking) return;
       if (!inProgress()) { leave(); return; }
+      win.history.pushState({ guard: 1 }, ''); // at once, so a second quick Back lands here again
+      if (asking) return;
       asking = true;
       const yes = await ask();
       asking = false;
-      if (yes) leave(); else win.history.pushState({ guard: 1 }, '');
+      if (yes) leave();
     });
   };
 

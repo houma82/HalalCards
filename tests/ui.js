@@ -15,8 +15,9 @@ const ticks = async n => { for (let i = 0; i < n; i++) await 0; };
     UI.backGuard({ win: w, inProgress: () => true, ask: () => { asked++; return new Promise(r => { answer = r; }); }, leave: () => left++ });
     w.pop(); w.pop(); await ticks(2);
     ok(asked === 1, 'a second Back while asking is ignored');
+    ok(w.pushes === 3, 'every Back puts the entry back at once, so a quick second Back stays on the page');
     answer(false); await ticks(4);
-    ok(left === 0 && w.pushes === 2, 'cancel stays and pushes the entry again');
+    ok(left === 0 && w.pushes === 3, 'cancel stays');
     w.pop(); await ticks(2); answer(true); await ticks(4);
     ok(left === 1, 'confirm leaves'); }
   ok(UI.chip(36, 'blue 12') === '<span class="cc s2" role="img" aria-label="blue 12" dir="ltr">12</span>', 'chip markup');

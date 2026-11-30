@@ -20,7 +20,7 @@ const P = require('../web/mp-page.js');
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const button = () => ({ dataset: {}, textContent: '', onclick: null });
+const button = () => ({ dataset: {}, textContent: '', innerHTML: '', title: '', onclick: null, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } });
 function opts(M, log) {
   return {
     M, code: 'BCDFG', game: 'leekha', file: 'leekha.html', rules: [], roomButton: button(), setMsg: e => log.push(['msg', e]),
@@ -37,7 +37,8 @@ test('right after creating a room the name is not asked; the room button opens t
   assert.deepStrictEqual(asked, []);
   assert.ok(M.on && M.code === 'BCDFG' && conn.started);
   assert.strictEqual(sessionStorage.getItem('mp-made'), null, 'the flag is used once');
-  assert.strictEqual(o.roomButton.dataset.t, 'mp.room');
+  assert.strictEqual(o.roomButton.dataset.tTitle, 'mp.room', 'the room button keeps its label across language changes');
+  assert.strictEqual(o.roomButton.attrs['aria-label'], I18n.t('mp.room'));
   assert.strictEqual(conn.o.game, 'leekha');
 });
 
@@ -120,6 +121,19 @@ test('creating a room asks the name and opens the page for the room', async () =
   MP.createRoom = async () => ({ err: 'mp.tooFast' });
   await P.create({ game: 'leekha', file: 'leekha.html', setMsg: e => log.push(e) });
   assert.deepStrictEqual(log[log.length - 1], { k: 'mp.tooFast' });
+});
+
+test('from the picker: cancelling the name or a failed creation calls back instead of writing a message', async () => {
+  const askName = MPUI.askName, calls = [];
+  MPUI.askName = async () => null;
+  await P.create({ game: 'tarneeb', file: 'tarneeb.html', setMsg: e => calls.push(['msg', e]), cancel: () => calls.push(['cancel']), fail: k => calls.push(['fail', k]) });
+  assert.deepStrictEqual(calls, [['cancel']]);
+  MPUI.askName = async () => 'Ali';
+  MP.createRoom = async () => ({ err: 'mp.tooMany' });
+  calls.length = 0;
+  await P.create({ game: 'tarneeb', file: 'tarneeb.html', setMsg: e => calls.push(['msg', e]), cancel: () => calls.push(['cancel']), fail: k => calls.push(['fail', k]) });
+  assert.deepStrictEqual(calls, [['msg', { k: 'mp.creating' }], ['fail', 'mp.tooMany']]);
+  MPUI.askName = askName;
 });
 
 test('cancelling the name goes back to solo play', async () => {
