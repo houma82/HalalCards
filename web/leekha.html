@@ -716,6 +716,7 @@ function startPlay() {
   if (S.phase !== 'received') return;
   S.phase = 'play';
   setMsg('');
+  if (M.on) { render(myTurnOnline() ? E('c.yourTurn') : ''); maybeAutoPlay(); return; } // the server runs the bots
   render();
   runBots();
 }
@@ -1138,9 +1139,23 @@ function onlineTimer() {
   M.turnKey = key;
   MPUI.timer(key && M.lobby ? M.lobby.timer : 0);
 }
-function onlinePhase() {
-  if (V.phase === 'pass') S.phase = V.hand.length === 13 && !V.passDone[0] ? 'pass' : 'passWait';
-  else S.phase = V.phase === 'handOver' ? 'handEnd' : 'play';
+function onlinePhase(old) {
+  if (V.phase === 'pass') { S.phase = V.hand.length === 13 && !V.passDone[0] ? 'pass' : 'passWait'; return; }
+  if (V.phase === 'handOver') { S.phase = 'handEnd'; return; }
+  // Before any card of the hand, a player who received cards sees them on the panel, as in solo play.
+  const before = V.tricksDone === 0 && V.trick.length === 0;
+  if (before && V.received.length === 3 && (S.phase === 'received' || !old || old.phase === 'pass')) {
+    if (S.phase !== 'received') {
+      S.received = new Set(V.received);
+      S.log.push(E('lk.passedYou', { seat: 3, cards: V.received }));
+      setMsg(E('lk.passedYouMsg', { seat: 3, cards: V.received }));
+    }
+    S.phase = 'received';
+    return;
+  }
+  if (S.phase === 'received') setMsg('');
+  if (!S.received.size && before && V.received.length === 3) S.received = new Set(V.received);
+  S.phase = 'play';
 }
 
 async function onlineView(nv) {
@@ -1155,12 +1170,13 @@ async function onlineView(nv) {
   const plays = events.filter(e => e.move.play !== undefined), play = plays[plays.length - 1];
   const from = play ? sourceRect(play.seat, play.move.play) : null;
   for (const e of plays) S.played.add(e.move.play);
+  // Your own pass comes back with its cards, also when the timer passed for you; others' passes show only as done.
+  for (const { seat, move } of events) if (seat === 0 && Array.isArray(move.pass)) S.log.push(E('lk.youPassed', { cards: move.pass, seat: 1 }));
   V = fromServer(nv);
   S.dealer = V.dealer;
   S.busy = false;
-  onlinePhase();
+  onlinePhase(old);
   if (S.phase === 'passWait') { S.selected.clear(); if (old && old.phase === 'pass' && old.hand.length === 13 && V.hand.length === 10) setMsg(''); }
-  if (old && old.phase === 'pass' && V.phase !== 'pass') setMsg('');
   const animate = M.behind <= 1 && !document.hidden;
   const ended = old && V.phase !== 'pass' && V.tricksDone > old.tricksDone;
   let shown = false;
@@ -1178,6 +1194,7 @@ async function onlineView(nv) {
     }
   }
   render(myTurnOnline() ? E('c.yourTurn') : S.phase === 'passWait' && V.hand.length ? E('lk.passWait') : '');
+  if (S.phase === 'received' && (!old || old.phase === 'pass')) $('btnStartPlay').focus();
   if (play && animate && !shown) await MPPage.capped(flyIn(play.seat, from));
   onlineTimer();
   maybeAutoPlay();
@@ -1496,6 +1513,7 @@ function render(status) {
       <div class="name">${name(s)}${S.dealer === s ? ` <span class="chip" title="${t('c.dealer')}">${t('c.dealerChip')}</span>` : ''}${partner ? ` <span class="chip partner">${t('c.partnerChip')}</span>` : ''}</div>
       ${s === 0 ? '' : `<div class="meta">${style}</div>`}
       <div class="score">${t('c.totalHtml', { n: S.totals[s] })}</div>
+      ${M.on && V.phase === 'pass' && V.passDone[s] ? `<div class="meta">${t('lk.passDoneTag')}</div>` : ''}
       ${S.phase === 'play' || S.phase === 'handEnd' ? `<div class="meta">${t('c.thisHandPts', { pts: signed(V.pts[s]) })}</div>` : ''}
       ${s === 0 ? '' : `<div class="backs">${'<i></i>'.repeat(count)}</div>`}`;
   }
