@@ -94,6 +94,11 @@ h1 { font-family: "Reem Kufi", "Rubik", sans-serif; font-weight: 700; font-size:
   .games { grid-template-columns: 1fr; }
   .game { min-height: 0; }
 }
+.join { margin-top: 22px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+.join h2 { font-size: 18px; margin: 0 0 8px; }
+.join-row { display: flex; gap: 8px; }
+.join-row input { flex: 1; min-width: 0; font: inherit; font-size: 18px; letter-spacing: 3px; text-transform: uppercase; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
+.join-msg { margin: 8px 0 0; min-height: 1.4em; color: var(--warn); }
 </style>
 </head>
 <body>
@@ -122,9 +127,18 @@ h1 { font-family: "Reem Kufi", "Rubik", sans-serif; font-weight: 700; font-size:
       <span class="play" data-t="pk.play">Play</span>
     </a>
   </div>
+  <form class="join" id="joinForm" autocomplete="off">
+    <h2 data-t="mp.joinTitle">Join a room</h2>
+    <div class="join-row">
+      <input id="joinCode" maxlength="9" autocapitalize="characters" spellcheck="false" dir="ltr" aria-label="Room code" data-t-aria="mp.codeLabel" placeholder="KTBRM">
+      <button class="btn primary" id="joinBtn" data-t="mp.join">Join</button>
+    </div>
+    <p class="join-msg" id="joinMsg" role="status"></p>
+  </form>
 </div>
 <script src="i18n.js"></script>
 <script src="text-common.js"></script>
+<script src="mp.js"></script>
 <script>
 const t = I18n.t;
 const $ = id => document.getElementById(id);
@@ -217,7 +231,24 @@ function setupPwa() {
     });
 }
 
+// Join a room: the server says which game a code belongs to, and that game's page opens in online mode.
+let joinKey = '';
+const joinSay = k => { joinKey = k; $('joinMsg').textContent = k ? t(k) : ''; };
+$('joinForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const code = MP.normCode($('joinCode').value);
+  if (!code) return joinSay('mp.badCode');
+  joinSay('');
+  $('joinBtn').disabled = true;
+  const r = await MP.lookup(code, { fetch: (...a) => fetch(...a), server: MP.serverFor(location.hostname) });
+  $('joinBtn').disabled = false;
+  if (r.err) return joinSay(r.err);
+  if (!MP.ONLINE.includes(r.game)) return joinSay('mp.soon');
+  location.replace(MP.GAMES[r.game] + '?room=' + code);
+});
+
 function relang() {
+  if (joinKey) joinSay(joinKey);
   for (const b of document.querySelectorAll('[data-lang]')) b.setAttribute('aria-pressed', String(b.dataset.lang === I18n.lang()));
   if (bannerArgs) showBanner(...bannerArgs);
 }
