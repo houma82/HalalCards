@@ -7,11 +7,7 @@
   const RECENT = 20;
 
   const emptyTotals = () => ({ games: 0, finished: 0, wins: 0, sums: {} });
-  function emptyStats() {
-    const groups = {};
-    for (const d of DIFFS) groups[d] = { totals: emptyTotals(), games: [] };
-    return { v: 1, seq: 0, groups };
-  }
+  const emptyStats = () => ({ v: 2, seq: 0, totals: emptyTotals(), games: [] });
   // Anything that does not have the shape recording and summaries rely on loads as empty.
   const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
   const validHand = h => isObj(h) && typeof h.n === 'number' && isObj(h.coach) &&
@@ -19,12 +15,28 @@
   const validGame = g => isObj(g) && typeof g.id === 'string' && Array.isArray(g.hands) && g.hands.every(validHand);
   const validTotals = t => isObj(t) && ['games', 'finished', 'wins'].every(k => typeof t[k] === 'number') && isObj(t.sums) &&
     Object.values(t.sums).every(v => Array.isArray(v) && v.length === 2 && v.every(x => typeof x === 'number'));
+  function addTotals(a, b) {
+    a.games += b.games; a.finished += b.finished; a.wins += b.wins;
+    for (const [k, [x, n]] of Object.entries(b.sums)) { const s = a.sums[k] || (a.sums[k] = [0, 0]); s[0] += x; s[1] += n; }
+  }
+  // Version 1 kept a group per difficulty; version 2 keeps one, so the old groups merge in time order
+  // (game ids start with the time).
+  function fromV1(s) {
+    if (!(isObj(s.groups) && DIFFS.every(d => isObj(s.groups[d]) && validTotals(s.groups[d].totals) &&
+        Array.isArray(s.groups[d].games) && s.groups[d].games.every(validGame)))) return null;
+    const out = { v: 2, seq: s.seq, totals: emptyTotals(), games: [] };
+    for (const d of DIFFS) { addTotals(out.totals, s.groups[d].totals); out.games.push(...s.groups[d].games); }
+    out.games.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    while (out.games.length > KEEP) addGame(out.totals, out.games.shift());
+    return out;
+  }
   function load(text) {
     try {
       const s = JSON.parse(text);
-      if (isObj(s) && s.v === 1 && typeof s.seq === 'number' && isObj(s.groups) &&
-          DIFFS.every(d => isObj(s.groups[d]) && validTotals(s.groups[d].totals) &&
-            Array.isArray(s.groups[d].games) && s.groups[d].games.every(validGame))) return s;
+      if (isObj(s) && typeof s.seq === 'number') {
+        if (s.v === 1) return fromV1(s) || emptyStats();
+        if (s.v === 2 && validTotals(s.totals) && Array.isArray(s.games) && s.games.every(validGame)) return s;
+      }
     } catch (e) {}
     return emptyStats();
   }
@@ -56,19 +68,15 @@
       s[0] += v; s[1]++;
     }
   }
-  function findGame(stats, id) {
-    for (const d of DIFFS) { const g = stats.groups[d].games.find(x => x.id === id); if (g) return g; }
-    return null;
-  }
+  const findGame = (stats, id) => stats.games.find(x => x.id === id) || null;
 
   // Games are created by their first hand, so opening the page never makes an empty game.
   function recordHand(stats, game, hand) {
     let g = findGame(stats, game.id);
     if (!g) {
-      const grp = stats.groups[DIFFS.includes(game.diff) ? game.diff : 'normal'];
-      g = { id: game.id, diff: game.diff, rules: game.rules, result: null, hands: [] };
-      grp.games.push(g);
-      while (grp.games.length > KEEP) addGame(grp.totals, grp.games.shift());
+      g = { id: game.id, levels: game.levels, rules: game.rules, result: null, hands: [] };
+      stats.games.push(g);
+      while (stats.games.length > KEEP) addGame(stats.totals, stats.games.shift());
     }
     const existed = g.hands.some(h => h.n === hand.n);
     g.hands = g.hands.filter(h => h.n < hand.n);
@@ -126,8 +134,8 @@
       { key: 'stats.perfectPts', fmt: t => num(avg(t, 'perfect')) },
       UNDO],
   };
-  function summarize(stats, diff, game, tr = k => k) {
-    const grp = stats.groups[diff];
+  function summarize(stats, game, tr = k => k) {
+    const grp = stats;
     const recent = emptyTotals();
     grp.games.slice(-RECENT).forEach(g => addGame(recent, g));
     const overall = JSON.parse(JSON.stringify(grp.totals));

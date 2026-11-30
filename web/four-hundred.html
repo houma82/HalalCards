@@ -319,8 +319,6 @@ body:not(.online) .online-only { display: none !important; }
 .stats td { padding: 5px 4px; border-bottom: 1px solid var(--line); }
 .stats td + td { text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; unicode-bidi: plaintext; }
 .stats tr:first-child td { color: var(--muted); font-size: 12.5px; }
-.stats-diff { gap: 6px; margin-bottom: 8px; }
-.stats-diff .btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .scores tr.grp td { color: var(--muted); font-size: 12.5px; padding-top: 8px; text-align: left; }
 .seat .bidtag { font-size: 12.5px; color: var(--muted); }
 .seat .bidtag b { color: var(--ink); }
@@ -462,11 +460,6 @@ body:not(.online) .online-only { display: none !important; }
 
 <dialog id="dlgStats">
   <h3 data-t="c.statistics">Statistics</h3>
-  <div class="row stats-diff" id="statsDiff" role="group" aria-label="Difficulty" data-t-aria="c.difficulty">
-    <button type="button" class="btn" data-diff="easy" data-t="c.easy">Easy</button>
-    <button type="button" class="btn" data-diff="normal" data-t="c.normal">Normal</button>
-    <button type="button" class="btn" data-diff="hard" data-t="c.hard">Hard</button>
-  </div>
   <table class="stats" id="statsTable"></table>
   <p class="hand-note" id="statsNote"></p>
   <div class="dlg-actions">
@@ -652,7 +645,7 @@ async function newGame() {
   S.handNo = 0;
   S.gameOver = null;
   S.gameId = Stats.newId();
-  S.gameInfo = { id: S.gameId, diff: S.rules.difficulty, rules: { target: S.rules.target, win13: S.rules.win13 } };
+  S.gameInfo = { id: S.gameId, levels: [S.rules.difficulty, S.rules.difficulty, S.rules.difficulty], rules: { target: S.rules.target, win13: S.rules.win13 } };
   S.dealer = Math.floor(Math.random() * 4);
   await startHand();
 }
@@ -1657,17 +1650,15 @@ function relang() {
 }
 
 // ---------- Statistics dialog ----------
-let statsDiff = 'normal', clearArmed = false;
+let clearArmed = false;
 function openStats() {
   $('dlgSettings').close('cancel');
-  statsDiff = (S.rules || S.settings).difficulty || 'normal';
   clearArmed = false;
   renderStats();
   $('dlgStats').showModal();
 }
 function renderStats() {
-  const sum = Stats.summarize(ST, statsDiff, GAME, I18n.t);
-  document.querySelectorAll('#statsDiff [data-diff]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.diff === statsDiff)));
+  const sum = Stats.summarize(ST, GAME, I18n.t);
   $('statsClear').textContent = t(clearArmed ? 'c.tapClear' : 'c.clearStats');
   const head = sum.oneColumn ? `<tr><td></td><td>${t('c.allGames')}</td></tr>` : `<tr><td></td><td>${t('c.last20')}</td><td>${t('c.allGames')}</td></tr>`;
   $('statsTable').innerHTML = head + sum.rows.map(r => `<tr><td>${r.label}</td>${sum.oneColumn ? '' : `<td>${r.recent}</td>`}<td>${r.overall}</td></tr>`).join('');
@@ -1711,7 +1702,6 @@ function wire() {
   $('btnInstall').onclick = () => { $('dlgSettings').close('cancel'); installApp(); };
   $('btnStats').onclick = openStats;
   $('statsClose').onclick = () => $('dlgStats').close();
-  document.querySelectorAll('#statsDiff [data-diff]').forEach(b => { b.onclick = () => { statsDiff = b.dataset.diff; renderStats(); }; });
   $('statsClear').onclick = () => {
     if (!clearArmed) { clearArmed = true; $('statsClear').textContent = t('c.tapClear'); return; }
     ST = Stats.emptyStats(); saveStats();

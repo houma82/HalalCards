@@ -3,7 +3,7 @@ const Stats = require('../web/stats.js');
 let fails = 0;
 const ok = (cond, name) => { if (!cond) { fails++; console.log('FAIL', name); } };
 const coach = (checked = 3, mistakes = 1, lost = 2) => ({ checked, mistakes, lost });
-const game = (id, diff = 'normal') => ({ id, diff, rules: { mode: 'team' } });
+const game = id => ({ id, levels: ['normal', 'normal', 'normal'], rules: { mode: 'team' } });
 const lk = (n, pts, extra = {}) => ({ n, undo: 0, coach: coach(), pts, team: pts + 1, ...extra });
 global.localStorage = { getItem: () => null, setItem: () => {} };
 const I18n = require('../web/i18n.js');
@@ -19,7 +19,7 @@ const row = (sum, key) => sum.rows.find(r => r.key === key);
   Stats.recordHand(s, game('a'), lk(2, 4));
   Stats.recordHand(s, game('a'), lk(3, 7));
   Stats.finishGame(s, 'a', 'win');
-  const g = s.groups.normal.games[0];
+  const g = s.games[0];
   ok(g.result === 'win', 'finish sets result');
   Stats.recordHand(s, game('a'), lk(2, 0));
   ok(g.hands.length === 2 && g.hands[1].pts === 0, 'replace drops later hands');
@@ -30,9 +30,34 @@ const row = (sum, key) => sum.rows.find(r => r.key === key);
 // noEmptyGames: games exist only once a hand is recorded
 {
   const s = Stats.emptyStats();
-  ok(s.groups.normal.games.length === 0, 'no game before a hand');
-  Stats.recordHand(s, game('x', 'hard'), lk(1, 5));
-  ok(s.groups.hard.games.length === 1 && s.groups.normal.games.length === 0, 'game filed under its difficulty');
+  ok(s.games.length === 0, 'no game before a hand');
+  Stats.recordHand(s, game('x'), lk(1, 5));
+  ok(s.games.length === 1, 'game recorded by its first hand');
+}
+
+// v1 data merges into one bucket: totals added, games in id order, the last 21 keep their hands
+{
+  const v1 = { v: 1, seq: 5, groups: {} };
+  const tot = (games, finished, wins) => ({ games, finished, wins, sums: { hands: [games * 2, games * 2] } });
+  const g = (id, diff) => ({ id, diff, rules: {}, result: 'win', hands: [{ n: 1, undo: 0, coach: coach(), pts: 4 }] });
+  v1.groups.easy = { totals: tot(2, 2, 1), games: [g('a1', 'easy'), g('a3', 'easy')] };
+  v1.groups.normal = { totals: tot(1, 1, 1), games: [g('a2', 'normal')] };
+  v1.groups.hard = { totals: tot(0, 0, 0), games: Array.from({ length: 20 }, (_, i) => g('b' + String(i).padStart(2, '0'), 'hard')) };
+  const s = Stats.load(JSON.stringify(v1));
+  ok(s.v === 2 && s.seq === 5, 'v1 loads as v2');
+  ok(s.games.length === 21 && s.games[0].id === 'a3' && s.games[20].id === 'b19', 'games in id order, last 21 kept');
+  ok(s.totals.games === 3 + 2, 'totals added, oldest games folded in');
+  ok(s.totals.finished === 5 && s.totals.wins === 4, 'folded results counted');
+  ok(Stats.load('{"v":1,"seq":0,"groups":{}}').games.length === 0, 'broken v1 loads empty');
+}
+// new games record levels; one summary for all
+{
+  const s = Stats.emptyStats();
+  Stats.recordHand(s, { id: 'x', levels: ['hard', 'easy', 'normal'], rules: {} }, lk(1, 5));
+  ok(s.games[0].levels.join() === 'hard,easy,normal' && !('diff' in s.games[0]), 'levels recorded');
+  const sum = Stats.summarize(s, 'leekha', tr);
+  ok(sum.games === 1, 'one summary over all games');
+  ok(Stats.load(Stats.dump(s)).games.length === 1, 'v2 round trip');
 }
 
 // stalePerfect: a late result for an earlier finish is dropped
@@ -41,9 +66,9 @@ const row = (sum, key) => sum.rows.find(r => r.key === key);
   const f1 = Stats.recordHand(s, game('a'), lk(1, 10));
   const f2 = Stats.recordHand(s, game('a'), lk(1, 8));
   ok(!Stats.setPerfect(s, 'a', 1, f1, 3), 'stale perfect refused');
-  ok(s.groups.normal.games[0].hands[0].perfect === null, 'stale perfect not stored');
+  ok(s.games[0].hands[0].perfect === null, 'stale perfect not stored');
   ok(Stats.setPerfect(s, 'a', 1, f2, 2.5), 'current perfect accepted');
-  ok(s.groups.normal.games[0].hands[0].perfect.lost === 2.5, 'perfect stored');
+  ok(s.games[0].hands[0].perfect.lost === 2.5, 'perfect stored');
 }
 
 // folding keeps overall equal to the sum over every game; recent is the last 20
@@ -58,8 +83,8 @@ const row = (sum, key) => sum.rows.find(r => r.key === key);
     Stats.finishGame(s, id, i % 3 === 0 ? 'win' : 'loss');
     if (i % 3 === 0) wins++;
   }
-  ok(s.groups.normal.games.length === 21, 'keeps 21 games');
-  const sum = Stats.summarize(s, 'normal', 'leekha', tr);
+  ok(s.games.length === 21, 'keeps 21 games');
+  const sum = Stats.summarize(s, 'leekha', tr);
   ok(!sum.oneColumn, 'two columns past 20 games');
   ok(row(sum, 'stats.gamesFinished').overall === '30', 'overall games finished');
   ok(row(sum, 'stats.gamesFinished').recent === '20', 'recent games finished');
@@ -74,14 +99,14 @@ const row = (sum, key) => sum.rows.find(r => r.key === key);
 // summaries with no data, draws count half, unfinished games left out of the win rate
 {
   const s = Stats.emptyStats();
-  const empty = Stats.summarize(s, 'easy', 'tarneeb', tr);
+  const empty = Stats.summarize(s, 'tarneeb', tr);
   ok(empty.oneColumn && empty.games === 0, 'empty summary');
   ok(row(empty, 'stats.winRate').overall === '-', 'no win rate without games');
   ok(row(empty, 'stats.contractsMade').overall === '-', 'no contracts');
   Stats.recordHand(s, game('d'), lk(1, 3));
   Stats.finishGame(s, 'd', 'draw');
   Stats.recordHand(s, game('u'), lk(1, 3));
-  ok(row(Stats.summarize(s, 'normal', 'leekha', tr), 'stats.winRate').overall === '50%', 'draw counts half, unfinished left out');
+  ok(row(Stats.summarize(s, 'leekha', tr), 'stats.winRate').overall === '50%', 'draw counts half, unfinished left out');
 }
 
 // Tarneeb figures
@@ -91,7 +116,7 @@ const row = (sum, key) => sum.rows.find(r => r.key === key);
   Stats.recordHand(s, game('t'), tb(1, 1, true, 8));
   Stats.recordHand(s, game('t'), tb(2, 1, false, -8));
   Stats.recordHand(s, game('t'), tb(3, 0, false, 4));
-  const sum = Stats.summarize(s, 'normal', 'tarneeb', tr);
+  const sum = Stats.summarize(s, 'tarneeb', tr);
   ok(row(sum, 'stats.contractsMade').overall === '1 of 2 (50%)', 'contracts made');
   ok(row(sum, 'stats.teamScorePerHand').overall === (4 / 3).toFixed(1), 'score per hand');
   ok(row(sum, 'stats.bidLost').overall === '2.0%', 'bid value per hand');
@@ -105,12 +130,12 @@ const row = (sum, key) => sum.rows.find(r => r.key === key);
   Stats.recordHand(s, game('f'), fh(1, true, 3, 7));
   Stats.recordHand(s, game('f'), fh(2, false, -4, -1));
   Stats.recordHand(s, game('f'), fh(3, true, 6, 2));
-  const sum = Stats.summarize(s, 'normal', '400', tr);
+  const sum = Stats.summarize(s, '400', tr);
   ok(row(sum, 'stats.bidsMade').overall === '2 of 3 (67%)', '400 bids made');
   ok(row(sum, 'stats.bidsMade').label === 'Your bids made', 'English label unchanged');
   ok(sum.rows.map(r => r.label).join('|') === 'Games finished|Win rate|Your score per hand|Your team\'s score per hand|Your bids made|Coach: mistakes per hand|Coach: points given up per hand|Coach: game chance given up in bidding per hand|Perfect play: points given up per hand|Hands finished after undo or replay', 'English labels in order');
   I18n.setLang('ar');
-  const sumAr = Stats.summarize(s, 'normal', '400', tr);
+  const sumAr = Stats.summarize(s, '400', tr);
   ok(row(sumAr, 'stats.bidsMade').overall === '\u20662\u2069 من \u20663\u2069 (\u206667%\u2069)', 'Arabic value with isolated numbers');
   ok(row(sumAr, 'stats.bidsMade').label === 'طلباتك الناجحة', 'Arabic label');
   I18n.setLang('en');
@@ -118,14 +143,14 @@ const row = (sum, key) => sum.rows.find(r => r.key === key);
   ok(row(sum, 'stats.teamScorePerHand').overall === (8 / 3).toFixed(1), '400 team score per hand');
   ok(row(sum, 'stats.bidLost').overall === '4.0%', '400 bid value per hand');
   ok(row(sum, 'stats.perfectPts').overall === '-', '400 no perfect figure yet');
-  ok(row(Stats.summarize(Stats.emptyStats(), 'easy', '400', tr), 'stats.bidsMade').overall === '-', '400 no bids yet');
+  ok(row(Stats.summarize(Stats.emptyStats(), '400', tr), 'stats.bidsMade').overall === '-', '400 no bids yet');
 }
 
 // loadFallback: corrupt, wrong version, and round trip
 {
-  ok(Stats.load('not json').v === 1, 'corrupt text loads empty');
-  ok(Stats.load(JSON.stringify({ v: 2 })).groups.normal.games.length === 0, 'wrong version loads empty');
-  ok(Stats.load(null).v === 1, 'missing text loads empty');
+  ok(Stats.load('not json').v === 2, 'corrupt text loads empty');
+  ok(Stats.load(JSON.stringify({ v: 3 })).games.length === 0, 'wrong version loads empty');
+  ok(Stats.load(null).v === 2, 'missing text loads empty');
   const s = Stats.emptyStats();
   Stats.recordHand(s, game('r'), lk(1, 9));
   ok(Stats.dump(Stats.load(Stats.dump(s))) === Stats.dump(s), 'round trip');
@@ -134,14 +159,14 @@ const row = (sum, key) => sum.rows.find(r => r.key === key);
 // malformedFallback: valid JSON with broken games or hands loads as empty, so recording never throws
 {
   const bad = Stats.emptyStats();
-  bad.groups.normal.games.push({ id: 'b', diff: 'normal', rules: {}, result: null, hands: 'oops' });
+  bad.games.push({ id: 'b', levels: [], rules: {}, result: null, hands: 'oops' });
   const s1 = Stats.load(JSON.stringify(bad));
-  ok(s1.groups.normal.games.length === 0, 'games with non-array hands load as empty');
+  ok(s1.games.length === 0, 'games with non-array hands load as empty');
   const bad2 = Stats.emptyStats();
-  bad2.groups.normal.games.push({ id: 'c', diff: 'normal', rules: {}, result: null, hands: [{ n: 1 }] });
+  bad2.games.push({ id: 'c', levels: [], rules: {}, result: null, hands: [{ n: 1 }] });
   const s2 = Stats.load(JSON.stringify(bad2));
   let threw = false;
-  try { Stats.recordHand(s2, game('c'), lk(2, 1)); Stats.summarize(s2, 'normal', 'leekha', tr); } catch (e) { threw = true; }
+  try { Stats.recordHand(s2, game('c'), lk(2, 1)); Stats.summarize(s2, 'leekha', tr); } catch (e) { threw = true; }
   ok(!threw, 'a hand with no coach record does not break recording or summaries');
 }
 
