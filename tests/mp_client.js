@@ -8,6 +8,14 @@ const H = require('./mp_helpers.js');
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 
+test('every notice and error key the server sends is one the page accepts', async () => {
+  const fs = require('fs'), path = require('path'), dir = path.join(__dirname, '..', 'server');
+  const files = [...fs.readdirSync(dir), ...fs.readdirSync(path.join(dir, 'games')).map(f => 'games/' + f)].filter(f => f.endsWith('.js'));
+  const sent = new Set(files.flatMap(f => fs.readFileSync(path.join(dir, f), 'utf8').match(/'mp\.[A-Za-z]+'/g) || []).map(k => k.slice(1, -1)));
+  assert.ok(sent.has('mp.needTwo'));
+  for (const k of sent) assert.ok(MP.KEYS.includes(k), k + ' is not in MP.KEYS');
+});
+
 test('codes and names', () => {
   assert.strictEqual(MP.normCode(' ktb-rm '), 'KTBRM');
   assert.strictEqual(MP.normCode('KTBRA'), null, 'vowels are never in a code');

@@ -96,9 +96,10 @@
     if (lobby && m.seated) acts.append(button('mp.stand', () => U.conn.send({ t: 'stand' })));
     if (host) {
       const start = button('mp.start', () => U.conn.send({ t: 'start' }), true);
-      start.disabled = !m.seated;
+      const two = m.seats.filter(x => x.name !== null).length >= 2;
+      start.disabled = !m.seated || !two;
       acts.append(start);
-      parts.push(el('p', { className: 'hint', text: t(m.seated ? 'mp.startNote' : 'mp.sitFirst') }));
+      parts.push(el('p', { className: 'hint', text: t(!m.seated ? 'mp.sitFirst' : !two ? 'mp.needTwo' : 'mp.startNote') }));
     }
     if (!lobby) acts.append(button('c.close', () => dRoom.close(), true));
     parts.push(acts);

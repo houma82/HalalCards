@@ -5,6 +5,7 @@ const P = require('./protocol.js');
 const T = require('./turn.js');
 const { newToken, hashToken } = require('./ids.js');
 
+const ALONE_MS = 30000; // one player left at the end of a hand: wait this long for someone to join, then end the room
 const HOLD_MS = 60000, IDLE_MS = 30 * 60000, LOBBY_MS = 10 * 60000, NEXT_MS = 30000, HELLO_MS = 10000, BOT_MS = 700, DEAL_MS = 1500;
 // Pages ping every 25 seconds. A connection silent for longer is a half-open socket (a phone that slept or
 // changed networks) and is closed, which starts the usual hold.
@@ -237,6 +238,29 @@ class Room {
   // ---- people and messages ----
   person(id) { return id === null || id === undefined ? null : this.st.people.find(p => p.id === id) || null; }
   eye(p) { return p.seat >= 0 ? p.seat : p.wantSeat >= 0 ? p.wantSeat : 0; } // the seat a person sees the table from
+  // People playing at the table: seated and not replaced by a bot, or admitted for the next deal. A room is
+  // for playing with friends, so it needs two; one player can play against bots offline.
+  players() { return this.st.people.filter(p => (p.seat >= 0 && !p.away) || (p.waiting && p.wantSeat >= 0)).length; }
+  // Between deals with fewer than two players, the room waits ALONE_MS for someone to join, then ends.
+  watchAlone() {
+    if (this.dead) return;
+    const between = ['handOver', 'gameOver'].includes(this.st.phase) || (this.st.phase === 'hand' && this.game && this.game.phase() === 'thrown');
+    if (!between || this.players() >= 2) return this.stop('alone');
+    if (this.timers.alone) return;
+    this.noticeAll('mp.alone', null);
+    this.later('alone', ALONE_MS, () => this.aloneOver());
+  }
+  async aloneOver() {
+    if (this.players() < 2) { this.noticeAll('mp.endedAlone', null); return this.destroy(); }
+    if (this.st.phase === 'hand' && this.game.phase() === 'thrown') return this.startHand();
+    await this.nextHand();
+  }
+  // The next deal, unless one player is left.
+  async dealNext() {
+    if (this.players() >= 2) return this.startHand();
+    this.watchAlone();
+    await this.save();
+  }
   live() { return this.st.people.filter(p => !p.waiting && this.connOf.has(p.id)); }
   staying() { return this.st.people.filter(p => (!p.waiting || p.wantSeat >= 0) && this.connOf.has(p.id)); }
   bound() { return [...this.conns].map(([cid, c]) => [cid, this.person(c.pid)]).filter(([, p]) => p); }
@@ -298,6 +322,7 @@ class Room {
     for (const [cid, p] of this.bound()) this.sendLobby(cid, p);
     this.sendAsks();
     this.watchEmpty();
+    this.watchAlone();
     await this.save();
   }
   // At most one write a second, so clients cannot spend the storage quota; a crash loses at most that second.
@@ -342,6 +367,7 @@ class Room {
   async onStart(cid, me) {
     if (this.st.phase !== 'lobby') return this.err(cid, 'mp.notNow');
     if (me.seat < 0) return this.err(cid, 'mp.sitFirst');
+    if (this.players() < 2) return this.err(cid, 'mp.needTwo');
     for (const p of this.st.people) {
       if (p.seat >= 0) continue;
       p.waiting = true; // unseated people ask the host for a seat, like late joiners
@@ -353,6 +379,7 @@ class Room {
   }
   async onRematch(cid) {
     if (this.st.phase !== 'gameOver') return this.err(cid, 'mp.notNow');
+    if (this.players() < 2) return this.err(cid, 'mp.needTwo');
     this.touch();
     await this.newGame();
   }
@@ -405,6 +432,7 @@ class Room {
   async startHand() {
     this.stop('next');
     this.stop('deal');
+    this.stop('alone');
     for (const p of this.st.people) {
       if (!p.waiting || p.wantSeat < 0) continue;
       this.st.seats[p.wantSeat] = p.id;
@@ -458,7 +486,7 @@ class Room {
     this.sendViews();
     if (r.thrown) {
       this.noticeAll('mp.thrown', null);
-      this.later('deal', DEAL_MS, () => this.startHand());
+      this.later('deal', DEAL_MS, () => this.dealNext());
       return this.save();
     }
     this.st.last = { record: r.record, over: r.over };
@@ -475,12 +503,12 @@ class Room {
     if (this.live().every(p => p.seat < 0 || this.st.ready.includes(p.id))) return this.nextHand();
     await this.save();
   }
-  async nextHand() { if (this.st.phase === 'handOver') await this.startHand(); }
+  async nextHand() { if (this.st.phase === 'handOver') await this.dealNext(); }
 
   // Bots move one at a time on the room's own timer, so clients cannot make the server compute more.
   schedule() {
     if (this.dead || this.st.phase !== 'hand') { this.stop('bot'); this.stop('turn'); this.turnKey = null; return; }
-    if (this.game.phase() === 'thrown') { if (!this.timers.deal) this.later('deal', DEAL_MS, () => this.startHand()); return; }
+    if (this.game.phase() === 'thrown') { if (!this.timers.deal && !this.timers.alone) this.later('deal', DEAL_MS, () => this.dealNext()); return; }
     const who = this.game.toAct();
     if (!who.some(s => this.isBot(s))) this.stop('bot');
     else if (!this.timers.bot) this.later('bot', BOT_MS, () => this.botMove());
@@ -511,4 +539,4 @@ class Room {
   }
 }
 
-module.exports = { Room, HOLD_MS, IDLE_MS, LOBBY_MS, NEXT_MS, HELLO_MS, ALIVE_MS };
+module.exports = { Room, ALONE_MS, HOLD_MS, IDLE_MS, LOBBY_MS, NEXT_MS, HELLO_MS, ALIVE_MS };

@@ -254,6 +254,7 @@ test('the host role passes on when the host drops or leaves', async () => {
   const b2 = await env.join('Badr', b.token); // a token whose person left is a stranger's
   assert.strictEqual(b2.last('notice').k, 'mp.waitHost');
   assert.notStrictEqual(b2.token, b.token);
+  await a2.send({ t: 'admit', id: c.last('welcome').you, seat: 1 }); // one player alone would end the room at the hand's end
   assert.ok(await H.drive(env, [a2], () => env.room.st.handNo >= 2), 'play goes on with a bot in the seat');
   assert.ok(c.last('view'));
   assert.deepStrictEqual(env.errors, []);
@@ -550,17 +551,110 @@ test('review: a room that cannot be restored ends cleanly', async () => {
 
 test('review: an admitted joiner keeps the room alive when the others leave', async () => {
   const { env, a, b } = await started();
-  const c = await env.join('Cara');
+  const c = await env.join('Cara'), d = await env.join('Dana');
   await a.send({ t: 'admit', id: c.last('welcome').you, seat: 3 });
+  await a.send({ t: 'admit', id: d.last('welcome').you, seat: 2 }); // two, since one player alone ends the room
   await b.send({ t: 'leave' });
   await a.send({ t: 'leave' });
   assert.ok(!env.room.dead);
   await env.tick(120000);
   assert.ok(!env.room.dead);
-  assert.ok(await H.drive(env, [c], () => env.room.st.handNo >= 2));
+  assert.ok(await H.drive(env, [c, d], () => env.room.st.handNo >= 2));
   assert.strictEqual(c.last('view').V.hand.length, 13);
-  assert.strictEqual(c.last('lobby').host, true);
+  assert.ok(c.last('lobby').host !== d.last('lobby').host, 'one of the two joiners hosts');
   assert.deepStrictEqual(env.errors, []);
+});
+
+test('two players: a room needs two seated people to start or rematch', async () => {
+  const env = H.newEnv();
+  await env.room.create('tarneeb');
+  const a = await env.join('Ali');
+  await a.send({ t: 'sit', seat: 0 });
+  await a.send({ t: 'start' });
+  assert.strictEqual(a.last('error').k, 'mp.needTwo');
+  assert.strictEqual(env.room.st.phase, 'lobby');
+  const b = await env.join('Badr');
+  await a.send({ t: 'start' });
+  assert.strictEqual(a.last('error').k, 'mp.needTwo', 'an unseated visitor does not count');
+  await b.send({ t: 'sit', seat: 2 });
+  await a.send({ t: 'setup', rules: { target: 31 }, bots: [null, EASY, null, EASY], timer: 0 });
+  await a.send({ t: 'start' });
+  assert.strictEqual(env.room.st.phase, 'hand');
+  assert.ok(await H.drive(env, [a, b], () => env.room.st.phase === 'gameOver'), 'the game did not end');
+  await b.send({ t: 'leave' });
+  await a.send({ t: 'rematch' });
+  assert.strictEqual(a.last('error').k, 'mp.needTwo');
+  assert.strictEqual(env.room.st.phase, 'gameOver');
+  assert.strictEqual(a.last('notice').k, 'mp.alone');
+  await env.tick(31000);
+  assert.ok(env.room.dead);
+  assert.ok(a.closed);
+  assert.ok(a.all('notice').some(m => m.k === 'mp.endedAlone'));
+  assert.deepStrictEqual(env.errors, []);
+});
+
+test('two players: someone left alone finishes the hand, then the room ends after 30 seconds', async () => {
+  const { env, a, b } = await started();
+  await b.send({ t: 'leave' });
+  assert.ok(await H.drive(env, [a], () => env.room.st.phase === 'handOver'), 'the hand did not end');
+  assert.ok(a.all('notice').some(m => m.k === 'mp.alone'));
+  await a.send({ t: 'next' });
+  assert.strictEqual(env.room.st.phase, 'handOver', 'no new hand for one player');
+  await env.tick(29000);
+  assert.ok(!env.room.dead);
+  await env.tick(2000);
+  assert.ok(env.room.dead);
+  assert.ok(a.closed);
+  assert.ok(a.all('notice').some(m => m.k === 'mp.endedAlone'));
+  assert.strictEqual(env.store.m.size, 0);
+  assert.deepStrictEqual(env.errors, []);
+});
+
+test('two players: a joiner admitted or a player back within 30 seconds keeps the room going', async () => {
+  {
+    const { env, a, b } = await started();
+    await b.send({ t: 'leave' });
+    const c = await env.join('Cara');
+    assert.ok(await H.drive(env, [a], () => env.room.st.phase === 'handOver'));
+    await env.tick(10000);
+    await a.send({ t: 'admit', id: c.last('welcome').you, seat: 1 });
+    await a.send({ t: 'next' });
+    assert.strictEqual(env.room.st.handNo, 2);
+    await env.tick(31000);
+    assert.ok(!env.room.dead);
+    assert.deepStrictEqual(env.errors, []);
+  }
+  {
+    const { env, a, b } = await started();
+    await env.room.disconnect(b.id);
+    await env.tick(61000); // past the hold: a bot plays Badr's seat, so Ali is alone
+    assert.ok(await H.drive(env, [a], () => env.room.st.phase === 'handOver'));
+    assert.ok(a.all('notice').some(m => m.k === 'mp.alone'));
+    const b2 = await env.join('Badr', b.token);
+    await env.tick(31000);
+    assert.ok(!env.room.dead);
+    assert.strictEqual(env.room.st.handNo, 2);
+    assert.ok(b2.last('view'));
+    assert.deepStrictEqual(env.errors, []);
+  }
+});
+
+test('two players: a thrown-in deal with one player left also waits, then ends the room', async () => {
+  for (let seed = 1; seed <= 40; seed++) {
+    const { env, a, b } = await started({ game: '400', seed });
+    await b.send({ t: 'leave' });
+    let thrown = false;
+    await H.drive(env, [a], () => (thrown = env.room.game.phase() === 'thrown') || env.room.st.phase !== 'hand');
+    if (!thrown) continue;
+    await env.tick(5000);
+    assert.strictEqual(env.room.st.handNo, 1, 'no new deal for one player');
+    assert.ok(a.all('notice').some(m => m.k === 'mp.alone'));
+    await env.tick(30000); // the wait starts when the next deal would have come
+    assert.ok(env.room.dead);
+    assert.deepStrictEqual(env.errors, []);
+    return;
+  }
+  assert.fail('no thrown-in deal in 40 seeds');
 });
 
 test('heartbeat: ping gets a pong, a silent connection is closed, and pings alone do not keep a room alive', async () => {
@@ -579,9 +673,11 @@ test('heartbeat: ping gets a pong, a silent connection is closed, and pings alon
   assert.deepStrictEqual(env.errors, []);
   const env2 = H.newEnv();
   await env2.room.create('tarneeb');
-  const c = await env2.join('Ali');
+  const c = await env2.join('Ali'), c2 = await env2.join('Badr');
   await c.send({ t: 'sit', seat: 0 });
+  await c2.send({ t: 'sit', seat: 2 });
   await c.send({ t: 'start' });
+  assert.strictEqual(env2.room.st.phase, 'hand');
   await env2.tick(31 * 60000);
   assert.strictEqual(env2.room.dead, true, 'the idle limit still ends the room');
 });
@@ -589,10 +685,11 @@ test('heartbeat: ping gets a pong, a silent connection is closed, and pings alon
 test('lobby says whether you are seated, and Tarneeb views name the dealer', async () => {
   const env = H.newEnv();
   await env.room.create('tarneeb');
-  const a = await env.join('Ali');
+  const a = await env.join('Ali'), b = await env.join('Badr');
   assert.strictEqual(a.last('lobby').seated, false);
   await a.send({ t: 'sit', seat: 2 });
   assert.strictEqual(a.last('lobby').seated, true);
+  await b.send({ t: 'sit', seat: 0 });
   await a.send({ t: 'start' });
   assert.strictEqual(a.last('view').V.dealer, (env.room.st.dealer - 2 + 4) % 4);
 });

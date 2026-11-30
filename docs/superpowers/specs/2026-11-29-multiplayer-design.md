@@ -112,7 +112,7 @@ The server checks that the sender holds the seat it acts for, that it is that se
 ## Room lifecycle
 
 - **Create**: "Play with friends" in each game page's settings asks for a name (remembered on the device) and creates a room. The page shows the code and a link such as `tarneeb.html?room=KTBRM`. The picker (`index.html`) has a "Join a room" field: the server says which game a code belongs to, and the picker opens that page.
-- **Lobby**: players pick free seats; empty seats show as bots with their level and style. The host (the creator) sets rules, bot levels and styles, and the turn timer; others see them read-only. The host, who must be seated, starts the game; bots fill empty seats, and anyone still unseated becomes a late joiner asking the host for a seat.
+- **Lobby**: players pick free seats; empty seats show as bots with their level and style. The host (the creator) sets rules, bot levels and styles, and the turn timer; others see them read-only. The host, who must be seated, starts the game once at least two people hold seats (a room is for playing with friends; one player plays against bots offline); bots fill empty seats, and anyone still unseated becomes a late joiner asking the host for a seat.
 - **Host**: if the host leaves or drops, the next connected human in seat order becomes host.
 - **Play**: bots move on the server with short pauses so humans can follow, one bot computation at a time per room. The end-of-hand dialog waits for every human's `next`, or 30 seconds.
 - **Turn timer**: when it runs out, a bot (Normal, Steady) plays that one move; the player keeps the seat. A Leekha pass counts as one move.
@@ -120,6 +120,7 @@ The server checks that the sender holds the seat it acts for, that it is that se
 - **Dropped connection**: the seat is held for 60 seconds, then a bot (Normal, Steady) plays it until the player reconnects with their token. Others see "Rami's connection dropped, a bot is playing for now."
 - **One device per seat**: a second connection with the same token takes the seat over; the first shows "Playing on another device" and is closed.
 - **End and deletion**: the game ends by the usual rules; the host can start a rematch with the same seats. The room and its storage are deleted:
+  - 30 seconds after a hand ends (a thrown-in deal included) with fewer than two people playing (seated and not replaced by a bot, or admitted for the next deal), unless someone is admitted or comes back meanwhile; the player left finishes the hand but cannot start a rematch alone;
   - at once when the last connected human taps Leave;
   - 60 seconds after the last human connection drops, if nobody reconnects;
   - after 30 minutes without any move or lobby action while someone is still connected.
