@@ -92,7 +92,7 @@ function create(W, rules, seed) {
       const trick = [];
       for (let i = 0, n = W.get_trick_len(); i < n; i++) trick.push(W.get_trick_card(i));
       return {
-        phase: ph, turn: ph === 'play' ? T.seat(turn, seat) : -1, leader: T.seat(W.get_leader(), seat), tricksDone: W.get_tricks_done(),
+        phase: ph, turn: ph === 'play' ? T.seat(turn, seat) : -1, leader: T.seat(W.get_leader(), seat), tricksDone: W.get_tricks_done(), dealer: T.seat(dealer, seat),
         trick, counts: [0, 1, 2, 3].map(i => W.hand_list((i + seat) % 4)),
         points: T.seats([0, 1, 2, 3].map(s => W.get_hand_pts(s)), seat),
         lastTrick: [0, 1, 2, 3].map(i => W.last_trick_card(i)), lastLeader: T.seat(W.last_trick_leader(), seat),

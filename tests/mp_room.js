@@ -694,6 +694,28 @@ test('lobby says whether you are seated, and Tarneeb views name the dealer', asy
   assert.strictEqual(a.last('view').V.dealer, (env.room.st.dealer - 2 + 4) % 4);
 });
 
+test('400 and Leekha views name the dealer, turned for each player', async () => {
+  for (const [game, rules] of [['400', { target: 31 }], ['leekha', {}]]) {
+    const { env, a, b } = await started({ game, rules });
+    const d = env.room.st.hand.dealer;
+    assert.strictEqual(a.last('view').V.dealer, d, game); // Ali sits at 0
+    assert.strictEqual(b.last('view').V.dealer, (d + 3) % 4, game); // Badr sits at 1
+    assert.deepStrictEqual(env.errors, [], game);
+  }
+});
+
+test('leekha: a player whose pass time runs out gets their own pass back and the cards they received', async () => {
+  const { env, a } = await started({ game: 'leekha', rules: {}, timer: 30 });
+  await env.tick(31000);
+  const mine = a.all('event').find(e => e.seat === 0 && e.move.pass !== undefined);
+  assert.ok(Array.isArray(mine.move.pass) && mine.move.pass.length === 3, 'the cards passed for them');
+  const V = a.last('view').V;
+  assert.strictEqual(V.phase, 'play');
+  assert.deepStrictEqual(V.passed, mine.move.pass);
+  assert.strictEqual(V.received.length, 3);
+  assert.deepStrictEqual(env.errors, []);
+});
+
 // ---- run ----
 (async () => {
   for (const [name, fn] of tests) { await fn(); console.log('ok:', name); }
