@@ -545,32 +545,32 @@ const NO_STYLES = [null, 'steady', 'steady', 'steady'];
 
 const suitOf = c => Math.floor(c / 13), rankOf = c => c % 13;
 const label = c => t('c.card', { color: color(suitOf(c)), rank: RANKS[rankOf(c)] });
-const cap = x => x.charAt(0).toUpperCase() + x.slice(1);
 // Messages are kept as { k, p, s, n } and turned into text when drawn, so a language switch rewrites
 // them. Params named card*, seat* and color* hold card codes, seat numbers and suits; seats* a list
 // of seats and bids* the four bids.
-function param(k, v) {
-  if (k.startsWith('card')) return k.endsWith('Cap') ? cap(label(v)) : label(v);
+function param(k, v, plain) {
+  if (k.startsWith('card')) return plain ? label(v) : chip(v);
   if (k.startsWith('seats')) return v.map(s => name(s)).join(t('c.listSep'));
   if (k.startsWith('seat')) return name(v);
-  if (k.startsWith('color')) return color(v);
+  if (k === 'dot' || k.startsWith('color')) return plain ? color(v) : dot(v);
   if (k.startsWith('bids')) return v.map((b, s) => `${name(s)} ${b}`).join(t('c.listSep'));
   return v;
 }
-function logLine(e) {
+function logLine(e, plain) {
   if (!e) return '';
   if (typeof e === 'string') return e;
-  if (e.parts) return e.parts.map(logLine).join(' ');
+  if (e.parts) return e.parts.map(x => logLine(x, plain)).join(' ');
   const p = {};
-  for (const [k, v] of Object.entries(e.p || {})) p[k] = param(k, v);
+  for (const [k, v] of Object.entries(e.p || {})) p[k] = param(k, v, plain);
   if (e.n !== undefined) p.n = e.n;
   return e.s !== undefined ? tSeat(e.k, e.s, p) : e.n !== undefined ? tn(e.k, e.n, p) : t(e.k, p);
 }
 const E = (k, p, more) => ({ k, p, ...more });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const $ = id => document.getElementById(id);
-const dot = s => `<span class="dot s${s}"></span>`;
-const chip = (c, extra = '') => `<span class="cc s${suitOf(c)}${extra}">${RANKS[rankOf(c)]}</span>`;
+const dot = s => UI.dot(s, color(s));
+const chip = (c, extra = '') => `<span class="cc s${suitOf(c)}${extra}" role="img" aria-label="${label(c)}" dir="ltr">${RANKS[rankOf(c)]}</span>`;
+const logText = e => logLine(e, true); // words instead of chips, for labels and copied text
 
 // The engine runs in a Web Worker. eng() calls one export; V is the latest table snapshot.
 let worker = null, V = null, seq = 0;
@@ -878,7 +878,7 @@ async function endHand() {
 
 function fillHandDialog() {
   $('handTitle').textContent = S.gameOver ? t(S.gameOver.winner === 0 ? 'c.youWinGame' : 'c.theyWinGame') : t('c.handDone', { n: S.handNo });
-  $('handResult').textContent = logLine(S.handResult);
+  $('handResult').innerHTML = logLine(S.handResult);
   renderHandTable();
   const b = $('btnNext');
   $('btnHandHome').hidden = !S.gameOver;
@@ -1071,7 +1071,7 @@ async function showHint() {
   try { alts = await coachCheck(); if (!alts) throw new Error('no check'); } catch (e) { setCoach(E('c.coachFailed')); return; } finally { S.busy = false; } // i18n-ok
   if (restartIfPending()) return;
   S.hintCard = alts[0].c;
-  setCoach(alts.length === 1 ? E('c.onlyLegal', { cardCap: alts[0].c }) : E('c.bestPlayIs', { card: alts[0].c }));
+  setCoach(alts.length === 1 ? E('c.onlyLegal', { card: alts[0].c }) : E('c.bestPlayIs', { card: alts[0].c }));
   S.alts = { bids: false, list: alts };
   renderAlts();
   render();
@@ -1087,7 +1087,7 @@ async function flagCard(card) {
   S.coachRun.checked++; S.coachRun.lost += Math.max(0, d);
   const mistake = best.c !== card && d >= 1.5;
   if (mistake) S.coachRun.mistakes++;
-  if (mistake && $('chkFlag').checked) setCoach(E('c.strongerCard', { cardCap: best.c, d: d.toFixed(1) }), true);
+  if (mistake && $('chkFlag').checked) setCoach(E('c.strongerCard', { card: best.c, d: d.toFixed(1) }), true);
   else setCoach('');
 }
 async function flagBid(b) {
@@ -1293,7 +1293,7 @@ function reviewGo(k) {
     let info = tSeat('c.toPlay', pos.turn, { seat: name(pos.turn) });
     if (res) info += ' ' + t('fh.rvPerfect', { side, about: res.approx ? t('c.about') : '', v: sgn(res.best) });
     if (costly(res))
-      info += ` <span class="cost">${tn('fh.rvCost', res.loss, { seat: name(pos.turn), card: label(next), side, about: res.approx ? t('c.about') : '' })}</span>`;
+      info += ` <span class="cost">${tn('fh.rvCost', res.loss, { seat: name(pos.turn), card: chip(next), side, about: res.approx ? t('c.about') : '' })}</span>`;
     if (alts.some(a => a.st === 1)) info += `<div class="note">${t('c.estNoteHabits')}</div>`;
     if (alts.some(a => a.st === 2)) info += `<div class="note">${t('c.unknownNote')}</div>`;
     $('rvInfo').innerHTML = info + bidsLine;
@@ -1335,7 +1335,7 @@ function drawScan() {
   if (!found) return;
   box.innerHTML = found.length
     ? `<div>${t('fh.scanFound', { n: found.length })}</div>` + found.map(f =>
-        `<button type="button" data-k="${f.k}">${tn('fh.scanItem', f.loss, { t: Math.floor(f.k / 4) + 1, card: label(R.hist[f.k]), about: f.approx ? t('c.about') : '' })}</button>`).join('')
+        `<button type="button" data-k="${f.k}">${tn('fh.scanItem', f.loss, { t: Math.floor(f.k / 4) + 1, card: chip(R.hist[f.k]), about: f.approx ? t('c.about') : '' })}</button>`).join('')
     : `<div>${t('fh.scanNone')}</div>`;
   box.querySelectorAll('button').forEach(b => { b.onclick = () => reviewGo(+b.dataset.k); });
 }
@@ -1493,11 +1493,11 @@ const shown = { msg: '', err: false, coach: '', warn: false, status: '' };
 function setMsg(e, err) { shown.msg = e; shown.err = !!err; drawTexts(); }
 function setCoach(e, warn) { shown.coach = e; shown.warn = !!warn; drawTexts(); }
 function drawTexts() {
-  const m = $('msg'); m.textContent = logLine(shown.msg); m.className = 'msg' + (shown.err ? ' err' : '');
+  const m = $('msg'); m.innerHTML = logLine(shown.msg); m.className = 'msg' + (shown.err ? ' err' : '');
   const c = logLine(shown.coach);
-  const cm = $('coachMsg'); cm.textContent = c; cm.className = 'coach-msg' + (shown.warn ? ' warn' : '');
-  const mm = $('coachMsgM'); mm.textContent = c; mm.className = 'coach-msg m-only' + (shown.warn ? ' warn' : '');
-  $('status').textContent = logLine(shown.status);
+  const cm = $('coachMsg'); cm.innerHTML = c; cm.className = 'coach-msg' + (shown.warn ? ' warn' : '');
+  const mm = $('coachMsgM'); mm.innerHTML = c; mm.className = 'coach-msg m-only' + (shown.warn ? ' warn' : '');
+  $('status').innerHTML = logLine(shown.status);
 }
 
 function cardEl(c, tag = 'div') {
