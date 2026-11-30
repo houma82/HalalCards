@@ -38,7 +38,9 @@ function freshI18n(storage) {
     'x.score': { en: 'Score {v}', ar: 'النقاط {v}' },
     'x.tricks': { en: { one: '{n} trick', other: '{n} tricks' }, ar: { zero: '{n} أكل', one: 'أكل واحد', two: 'أكلان', few: '{n} أكلات', many: '{n} أكلًا', other: '{n} أكل' } },
     'x.took': { en: '{who} took it', ar: '{who} أخذه' }, 'x.took.f': { en: '{who} took it', ar: '{who} أخذته' },
-    'x.took.you': { en: 'You took it', ar: 'أنت أخذته' } });
+    'x.took.you': { en: 'You took it', ar: 'أنت أخذته' },
+    'x.tookN': { en: { one: '{who} took {n} trick', other: '{who} took {n} tricks' }, ar: { two: '{who} أخذ أكلين', other: '{who} أخذ {n} أكل' } },
+    'x.tookN.f': { en: { one: '{who} took {n} trick', other: '{who} took {n} tricks' }, ar: { two: '{who} أخذت أكلين', other: '{who} أخذت {n} أكل' } } });
   ok(dups.length === 0, 'no duplicates on first add');
   ok(I.add({ 'x.hello': { en: 'a', ar: 'b' } }).includes('x.hello'), 'duplicate key reported');
   ok(I.t('x.hello', { name: 'A' }) === 'Hello A', 'duplicate does not replace the first text');
@@ -50,6 +52,7 @@ function freshI18n(storage) {
   ok(I.tn('x.tricks', 1) === '1 trick' && I.tn('x.tricks', 3) === '3 tricks', 'English plurals');
   ok(I.tSeat('x.took', 0) === 'You took it', 'seat form for you');
   ok(I.tSeat('x.took', 1) === 'Rami took it', 'seat falls back to the base key');
+  ok(I.tSeat('x.tookN', 1, { n: 1 }) === 'Rami took 1 trick' && I.tSeat('x.tookN', 3, { n: 4 }) === 'Ziad took 4 tricks', 'seat form with a plural');
   I.setLang('ar');
   ok(st.m['app-lang'] === 'ar', 'choice saved');
   ok(I.t('x.onlyEn') === 'Only English', 'missing Arabic falls back to English');
@@ -58,6 +61,7 @@ function freshI18n(storage) {
   ok(I.tn('x.tricks', 2) === 'أكلان' && I.tn('x.tricks', 5) === '\u20665\u2069 أكلات', 'Arabic plurals');
   ok(I.tSeat('x.took', 2) === 'ندى أخذته', 'feminine form for Nada');
   ok(I.tSeat('x.took', 3) === 'زياد أخذه', 'masculine base form for Ziad');
+  ok(I.tSeat('x.tookN', 2, { n: 2 }) === 'ندى أخذت أكلين', 'feminine form with an Arabic plural');
   let changed = 0;
   I.onChange = () => { changed++; };
   I.setLang('en');
@@ -66,7 +70,7 @@ function freshI18n(storage) {
 
 // Tables and page sources
 {
-  const PENDING = new Set(['tarneeb.html', 'four-hundred.html']);
+  const PENDING = new Set(['four-hundred.html']);
   const I = freshI18n(fakeStorage());
   const tableFiles = fs.readdirSync(WEB).filter(f => /^text-.*\.js$/.test(f));
   ok(tableFiles.includes('text-common.js'), 'common table exists');
@@ -86,7 +90,7 @@ function freshI18n(storage) {
     const union = [...new Set(forms(e.en).concat(forms(e.ar)).flatMap(s => params(s).split(',').filter(Boolean)))];
     for (const p of union) if (p !== 'n') ok(forms(e.en).some(s => s.includes(`{${p}}`)) && forms(e.ar).some(s => s.includes(`{${p}}`)), `${k} uses {${p}} in both languages`);
     if (!LATIN_OK.has(k)) for (const s of forms(e.ar)) ok(!/[A-Za-z]/.test(s.replace(/<[^>]*>/g, '').replace(/\{\w+\}/g, '')), `${k} Arabic has no Latin letters`);
-    if (!k.endsWith('Html')) for (const s of forms(e.en).concat(forms(e.ar))) ok(!/<[a-z]/i.test(s), `${k} has no markup (only keys ending in Html may)`);
+    if (!k.replace(/\.(you|m|f)$/, '').endsWith('Html')) for (const s of forms(e.en).concat(forms(e.ar))) ok(!/<[a-z]/i.test(s), `${k} has no markup (only keys ending in Html may)`);
   }
 
   // Keys used in the pages and stats.js

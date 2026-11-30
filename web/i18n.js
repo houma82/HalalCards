@@ -53,7 +53,8 @@
   };
   I.tSeat = function (key, seat, params) {
     const k = tables[key + '.' + FORMS[seat]] ? key + '.' + FORMS[seat] : key;
-    return I.t(k, { who: I.t('c.seat' + seat), ...params });
+    const p = { who: I.t('c.seat' + seat), ...params };
+    return params && 'n' in params ? I.tn(k, params.n, p) : I.t(k, p);
   };
   I.applyStatic = function (rootEl) {
     if (!rootEl || !rootEl.querySelectorAll) return;

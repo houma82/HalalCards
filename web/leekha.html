@@ -716,8 +716,8 @@ async function doPlay(card) {
     const pts = cards.reduce((a, c) => a + (c === QS ? 13 : c === TD ? 10 : suitOf(c) === 3 ? 1 : 0), 0);
     S.shownTrick = { cards, leader, winner: r };
     const n = V.tricksDone;
-    S.log.push({ parts: [E('lk.led', { n, card: cards[0] }, { s: leader }), pts ? E('lk.tookPts', { pts: signed(pts) }, { s: r }) : E('lk.took', {}, { s: r })] });
-    render(pts ? E('lk.takesPts', { pts: signed(pts) }, { s: r }) : E('lk.takes', {}, { s: r }));
+    S.log.push({ parts: [E('c.led', { n, card: cards[0] }, { s: leader }), pts ? E('lk.tookPts', { pts: signed(pts) }, { s: r }) : E('c.took', {}, { s: r })] });
+    render(pts ? E('lk.takesPts', { pts: signed(pts) }, { s: r }) : E('c.takes', {}, { s: r }));
     await flyIn(seat, from);
     await sleep(1150 * pace());
     await sweepTo(r);
@@ -1045,7 +1045,7 @@ function renderHandTable() {
   const best = s => (b ? `${b.approx ? '≈' : ''}+${b.pts[s]}` : '…');
   $('handTable').innerHTML = `<tr><td></td><td>${t('c.handCol')}</td><td title="${t('lk.bestTitle')}">${t('c.bestPlay')}</td><td>${t('c.total')}</td></tr>` + [0, 1, 2, 3].map(s =>
     `<tr class="${S.gameOver && S.gameOver.losers.includes(s) ? 'lose' : ''}"><td>${name(s)}${team() ? (s % 2 ? '' : ' ' + t('lk.yourTeamTag')) : ''}</td><td>+${S.lastHand[s]}</td><td class="best">${best(s)}</td><td>${S.totals[s]}</td></tr>`).join('');
-  $('handNote').textContent = [b ? '' : t('lk.workingOut'), t(team() ? 'lk.bestNoteTeam' : 'lk.bestNoteSolo'), b && b.approx ? t('lk.approxNote') : '']
+  $('handNote').textContent = [b ? '' : t('c.workingOut'), t(team() ? 'lk.bestNoteTeam' : 'lk.bestNoteSolo'), b && b.approx ? t('c.approxNote') : '']
     .filter(Boolean).join(' ');
 }
 async function computeBestLine() {
