@@ -85,14 +85,32 @@ function newEnv({ seed = 1, store = new MemStore(), clock = new FakeClock() } = 
   return env;
 }
 
-// A test player's move on its own turn, from its turned view: pass, pick clubs, play the first legal card.
-function tarneebMove(V) {
-  if (V.phase === 0 && V.bidTurn === 0) return { bid: 0 };
-  if (V.phase === 1 && V.contract.bidder === 0) return { trump: 0 };
-  if (V.phase === 2 && V.turn === 0 && V.legal.length) return { play: V.legal[0] };
+// A Leekha pass that the strictest passing rule allows: never the last of a suit unless every card passed
+// from it is a leekha or higher. A hand of 13 always holds a suit of 4 or more, so one exists.
+function leekhaPass(hand) {
+  const suit = c => Math.floor(c / 13);
+  const ok = p => [0, 1, 2, 3].every(s => {
+    const inS = hand.filter(c => suit(c) === s), pS = p.filter(c => suit(c) === s);
+    return pS.length < inS.length || pS.length === 0 || ((s === 1 || s === 2) && pS.every(c => c % 13 >= (s === 2 ? 10 : 8)));
+  });
+  for (let i = 0; i < hand.length; i++)
+    for (let j = i + 1; j < hand.length; j++)
+      for (let k = j + 1; k < hand.length; k++) if (ok([hand[i], hand[j], hand[k]])) return [hand[i], hand[j], hand[k]];
   return null;
 }
-const myTurn = c => { const v = c.last('view'); return !!v && !c.closed && tarneebMove(v.V) !== null; };
+
+// A test player's move on its own turn, from its turned view, or null when it is not their turn.
+// Tarneeb: pass, clubs as trumps, the first legal card. 400: one above the minimum bid (so throw-ins stay
+// rare) and the highest legal card, which usually makes it. Leekha: the first allowed pass, the first legal card.
+const MOVES = {
+  tarneeb: V => (V.phase === 0 && V.bidTurn === 0 ? { bid: 0 } : V.phase === 1 && V.contract.bidder === 0 ? { trump: 0 }
+    : V.phase === 2 && V.turn === 0 && V.legal.length ? { play: V.legal[0] } : null),
+  400: V => (V.phase === 0 && V.bidTurn === 0 && V.legalBids.length ? { bid: V.legalBids[Math.min(1, V.legalBids.length - 1)] }
+    : V.phase === 2 && V.turn === 0 && V.legal.length ? { play: V.legal[V.legal.length - 1] } : null),
+};
+const humanMove = (game, V) => MOVES[game](V);
+const tarneebMove = MOVES.tarneeb;
+const myTurn = c => { const v = c.last('view'); return !!v && !c.closed && humanMove(c.env.room.st.game, v.V) !== null; };
 
 // Plays the humans' moves and runs the clock for the bots until done() holds. Returns done().
 async function drive(env, humans, done, limit = 20000) {
@@ -106,7 +124,7 @@ async function drive(env, humans, done, limit = 20000) {
         h.nexts = overs;
         if (env.room.st.phase === 'handOver') { await h.send({ t: 'next' }); acted = true; }
       } else if (env.room.st.phase === 'hand' && myTurn(h)) {
-        await h.send({ t: 'move', m: tarneebMove(h.last('view').V) });
+        await h.send({ t: 'move', m: humanMove(env.room.st.game, h.last('view').V) });
         acted = true;
       }
       if (done()) return true;
@@ -116,4 +134,4 @@ async function drive(env, humans, done, limit = 20000) {
   return done();
 }
 
-module.exports = { games, instantiate, seededRandom, VERSION: P.VERSION, newEnv, MemStore, FakeClock, copyStore, snapshot, settle, tarneebMove, myTurn, drive };
+module.exports = { games, instantiate, seededRandom, VERSION: P.VERSION, newEnv, MemStore, FakeClock, copyStore, snapshot, settle, tarneebMove, humanMove, leekhaPass, myTurn, drive };

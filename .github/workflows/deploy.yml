@@ -60,6 +60,7 @@ jobs:
           node tests/i18n.js
           node tests/mp_protocol.js
           node tests/mp_contract.js
+          node tests/mp_games.js
           node tests/mp_room.js
           node tests/mp_privacy.js
           node tests/mp_fuzz.js
