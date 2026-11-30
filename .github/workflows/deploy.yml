@@ -36,6 +36,7 @@ jobs:
           node tests/rules_crosscheck.js
           node tests/solver_vs_bruteforce.js
           node tests/save_restore.js
+          node tests/leekha_prepass.js
           node tests/dd_line.js
           node tests/policy_features.js
           node tests/policy_train.js

@@ -893,19 +893,37 @@ EXPORT(set_totals) void set_totals(float a, float b, float c, float d) {
   totals[0] = a; totals[1] = b; totals[2] = c; totals[3] = d;
 }
 
-EXPORT(start_hand) void start_hand(int dealer) {
-  int deck[52];
-  for (int i = 0; i < 52; i++) deck[i] = i;
-  for (int i = 51; i > 0; i--) { int j = rndInt(i + 1); int t = deck[i]; deck[i] = deck[j]; deck[j] = t; }
-  for (int s = 0; s < 4; s++) { G.hand[s] = 0; G.excl[s] = 0; G.pts[s] = 0; passedMask[s] = 0; }
-  for (int i = 0; i < 52; i++) G.hand[i % 4] |= bit(deck[i]);
+// Starts a hand from the dealt hands h, before passing: the player to the dealer's right leads.
+static void beginHand(const u64 h[4], int dealer) {
+  for (int s = 0; s < 4; s++) { G.hand[s] = h[s]; G.excl[s] = 0; G.pts[s] = 0; passedMask[s] = 0; }
   G.played = 0;
   G.trickLen = 0;
   G.tricksDone = 0;
   G.qsTaker = -1;
   G.leader = G.turn = (dealer + 1) & 3;
+  for (int i = 0; i < 4; i++) lastTrick[i] = -1;
+  lastLeader = -1;
   rehash(G);
   histLen = 0;
+}
+
+EXPORT(start_hand) void start_hand(int dealer) {
+  int deck[52];
+  for (int i = 0; i < 52; i++) deck[i] = i;
+  for (int i = 51; i > 0; i--) { int j = rndInt(i + 1); int t = deck[i]; deck[i] = deck[j]; deck[j] = t; }
+  u64 h[4] = {0, 0, 0, 0};
+  for (int i = 0; i < 52; i++) h[i % 4] |= bit(deck[i]);
+  beginHand(h, dealer);
+}
+
+// Loads a deal before passing: OUT[c] is the seat holding card c. A restarted multiplayer room rebuilds the
+// hand with it and replays the passes and plays. Returns 0, changing nothing, unless every seat gets 13.
+EXPORT(load_prepass) int load_prepass(int dealer) {
+  u64 h[4] = {0, 0, 0, 0};
+  for (int c = 0; c < 52; c++) { if (OUT[c] < 0 || OUT[c] > 3) return 0; h[OUT[c]] |= bit(c); }
+  for (int s = 0; s < 4; s++) if (popc(h[s]) != 13) return 0;
+  beginHand(h, dealer);
+  return 1;
 }
 
 EXPORT(hand_list) int hand_list(int seat) {
