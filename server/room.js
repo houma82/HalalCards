@@ -1,0 +1,315 @@
+'use strict';
+// One game room: seats, host, lobby, timers, scores and storage. It knows no game rules: the game's module
+// in server/games/ checks and applies moves. It uses no host APIs, so the Node tests run it unchanged.
+const P = require('./protocol.js');
+const T = require('./turn.js');
+const { newToken, hashToken } = require('./ids.js');
+
+const HOLD_MS = 60000, IDLE_MS = 30 * 60000, NEXT_MS = 30000, HELLO_MS = 10000, BOT_MS = 700, DEAL_MS = 1500;
+const FILL = { level: 'normal', style: 0 }; // the default bot, and the one that plays for a dropped or slow player
+const HOST_ONLY = new Set(['setup', 'start', 'rematch', 'admit', 'refuse']);
+const HANDLERS = { sit: 'onSit', stand: 'onStand', setup: 'onSetup', start: 'onStart', move: 'onMove', next: 'onNext',
+  rematch: 'onRematch', admit: 'onAdmit', refuse: 'onRefuse', leave: 'onLeave' };
+
+class Room {
+  constructor({ games, store, clock, random, instantiate }) {
+    Object.assign(this, { games, store, clock, random, instantiate });
+    this.st = null;
+    this.mod = null;
+    this.game = null;
+    this.conns = new Map();  // clientId -> { pid, win, count }
+    this.connOf = new Map(); // person id -> clientId
+    this.timers = {};
+    this.turnKey = null;
+    this.queue = Promise.resolve();
+    this.dead = false;
+    this.onSend = () => {};
+    this.onClose = () => {};
+    this.onError = e => console.error('room error', e && e.stack);
+  }
+
+  // Every step runs alone, in arrival order, so no step sees another half done.
+  run(fn) { this.queue = this.queue.then(fn).catch(e => this.onError(e)); return this.queue; }
+  create(game) { return this.run(() => this.doCreate(game)); }
+  receive(cid, text) { return this.run(() => this.handle(cid, text)); }
+  disconnect(cid) { return this.run(() => this.gone(cid)); }
+
+  later(name, ms, fn) {
+    this.stop(name);
+    this.timers[name] = this.clock.setTimer(ms, () => { this.timers[name] = null; this.run(fn); });
+  }
+  stop(name) {
+    if (!this.timers[name]) return;
+    this.clock.clearTimer(this.timers[name]);
+    this.timers[name] = null;
+  }
+
+  async doCreate(game) {
+    if (!Object.hasOwn(this.games, game)) return false;
+    this.mod = this.games[game];
+    this.st = { v: 1, game, people: [], host: null, nextId: 1, seats: [null, null, null, null],
+      rules: P.checkRules(this.mod.rules, {}), bots: [0, 1, 2, 3].map(() => ({ ...FILL })), timer: 0,
+      phase: 'lobby', scores: null, carry: null, dealer: 0, handNo: 0, hand: null, last: null, ready: [] };
+    this.touch();
+    this.watchEmpty();
+    await this.save();
+    return true;
+  }
+
+  connect(cid) { // Task 5 adds the connection cap and the hello timer
+    if (!this.st || this.dead || this.conns.has(cid)) return false;
+    this.conns.set(cid, { pid: null, win: 0, count: 0 });
+    return true;
+  }
+
+  async handle(cid, text) { // Task 5 adds the rate limit
+    const c = this.conns.get(cid);
+    if (!c || this.dead) return;
+    const o = P.parseClient(text);
+    if (!o || (c.pid === null) !== (o.t === 'hello')) return this.err(cid, 'mp.badMessage');
+    if (o.t === 'hello') return this.hello(cid, o);
+    const me = this.person(c.pid);
+    if (!me) return this.cut(cid);
+    if (HOST_ONLY.has(o.t) && this.st.host !== me.id) return this.err(cid, 'mp.hostOnly');
+    return this[HANDLERS[o.t]](cid, me, o);
+  }
+
+  async hello(cid, o) { // Task 4 adds rejoining with a token and late joins
+    if (o.v !== P.VERSION) { this.err(cid, 'mp.update'); return this.close(cid); }
+    const name = P.cleanName(o.name);
+    if (!name) return this.err(cid, 'mp.badName');
+    if (this.st.phase !== 'lobby') return this.err(cid, 'mp.notNow');
+    const token = newToken(this.random);
+    const p = { id: this.st.nextId++, name, hash: await hashToken(token), seat: -1, waiting: false, wantSeat: -1, away: false };
+    this.st.people.push(p);
+    this.bind(cid, p);
+    if (this.st.host === null) this.st.host = p.id;
+    this.send(cid, { t: 'welcome', you: p.id, token, host: this.st.host === p.id });
+    await this.changed();
+  }
+
+  // ---- connections ----
+  bind(cid, p) { this.conns.get(cid).pid = p.id; this.connOf.set(p.id, cid); }
+  cut(cid) { // the room ends a connection without treating it as a drop
+    this.stop('hello:' + cid);
+    if (this.conns.delete(cid)) this.onClose(cid);
+  }
+  async close(cid) {
+    const c = this.conns.get(cid);
+    if (!c) return;
+    this.cut(cid);
+    await this.lost(c.pid, cid);
+  }
+  async gone(cid) {
+    const c = this.conns.get(cid);
+    if (!c) return;
+    this.stop('hello:' + cid);
+    this.conns.delete(cid);
+    await this.lost(c.pid, cid);
+  }
+  async lost(pid, cid) { // Task 4 adds the seat hold and host succession
+    if (pid === null || this.connOf.get(pid) !== cid) return;
+    this.connOf.delete(pid);
+    await this.changed();
+  }
+  removePerson(p) {
+    this.st.people = this.st.people.filter(q => q !== p);
+    if (p.seat >= 0) this.st.seats[p.seat] = null;
+    this.st.ready = this.st.ready.filter(id => id !== p.id);
+    this.stop('hold:' + p.id);
+    const cid = this.connOf.get(p.id);
+    this.connOf.delete(p.id);
+    if (cid !== undefined) this.cut(cid);
+  }
+
+  // ---- people and messages ----
+  person(id) { return id === null || id === undefined ? null : this.st.people.find(p => p.id === id) || null; }
+  eye(p) { return p.seat >= 0 ? p.seat : p.wantSeat >= 0 ? p.wantSeat : 0; } // the seat a person sees the table from
+  live() { return this.st.people.filter(p => !p.waiting && this.connOf.has(p.id)); }
+  bound() { return [...this.conns].map(([cid, c]) => [cid, this.person(c.pid)]).filter(([, p]) => p); }
+  send(cid, msg) { if (this.conns.has(cid)) this.onSend(cid, JSON.stringify(msg)); }
+  err(cid, k) { this.send(cid, { t: 'error', k, p: {} }); }
+  noticeAll(k, who) {
+    for (const [cid, q] of this.bound())
+      this.send(cid, { t: 'notice', k, p: who ? { name: who.name, seat: who.seat >= 0 ? T.seat(who.seat, this.eye(q)) : -1 } : {} });
+  }
+  sendLobby(cid, p) {
+    const e = this.eye(p);
+    const seats = [0, 1, 2, 3].map(i => {
+      const s = T.unseat(i, e), q = this.person(this.st.seats[s]);
+      return { name: q ? q.name : null, bot: !q ? this.st.bots[s] : q.away ? FILL : null,
+        connected: !!q && this.connOf.has(q.id), host: !!q && q.id === this.st.host };
+    });
+    this.send(cid, { t: 'lobby', game: this.st.game, seats, rules: this.st.rules, bots: T.seats(this.st.bots, e), timer: this.st.timer,
+      host: this.st.host === p.id, phase: this.st.phase, waiting: p.waiting,
+      scores: this.st.scores && this.mod.turnScores(this.st.scores, e) });
+  }
+  sendView(cid, p) { this.send(cid, { t: 'view', V: this.game.view(this.eye(p), p.waiting) }); }
+  sendViews() { for (const [cid, p] of this.bound()) this.sendView(cid, p); }
+  sendHandOver(cid, p) {
+    const e = this.eye(p), l = this.st.last;
+    this.send(cid, { t: 'handOver', record: this.mod.turnRecord(l.record, e), scores: this.mod.turnScores(this.st.scores, e),
+      over: this.mod.turnOver(l.over, e) });
+  }
+  sendState(cid, p) { // what a newly connected person needs besides the lobby
+    if (this.st.phase === 'lobby') return;
+    this.sendView(cid, p);
+    if (this.st.last) this.sendHandOver(cid, p);
+  }
+  sendAsks() {} // Task 4
+  touch() {} // Task 5
+  watchEmpty() {} // Task 5
+  async changed() {
+    for (const [cid, p] of this.bound()) this.sendLobby(cid, p);
+    this.sendAsks();
+    this.watchEmpty();
+    await this.save();
+  }
+  async save() { if (!this.dead) await this.store.put('room', JSON.stringify(this.st)); }
+
+  // ---- lobby ----
+  async onSit(cid, me, o) {
+    if (this.st.phase !== 'lobby') return this.err(cid, 'mp.notNow');
+    const s = T.unseat(o.seat, this.eye(me));
+    if (this.st.seats[s] !== null) return this.err(cid, 'mp.seatTaken');
+    if (me.seat >= 0) this.st.seats[me.seat] = null;
+    this.st.seats[s] = me.id;
+    me.seat = s;
+    this.touch();
+    await this.changed();
+  }
+  async onStand(cid, me) {
+    if (this.st.phase !== 'lobby') return this.err(cid, 'mp.notNow');
+    if (me.seat >= 0) this.st.seats[me.seat] = null;
+    me.seat = -1;
+    this.touch();
+    await this.changed();
+  }
+  async onSetup(cid, me, o) {
+    if (this.st.phase !== 'lobby') return this.err(cid, 'mp.notNow');
+    const rules = P.checkRules(this.mod.rules, o.rules);
+    if (!rules) return this.err(cid, 'mp.badMessage');
+    const e = this.eye(me);
+    this.st.rules = rules;
+    this.st.bots = [0, 1, 2, 3].map(s => ({ ...(o.bots[T.seat(s, e)] || FILL) }));
+    this.st.timer = o.timer;
+    this.touch();
+    await this.changed();
+  }
+  async onStart(cid, me) { // Task 4 turns unseated people into late joiners
+    if (this.st.phase !== 'lobby') return this.err(cid, 'mp.notNow');
+    if (me.seat < 0) return this.err(cid, 'mp.sitFirst');
+    this.touch();
+    await this.newGame();
+  }
+  async onRematch(cid) {
+    if (this.st.phase !== 'gameOver') return this.err(cid, 'mp.notNow');
+    this.touch();
+    await this.newGame();
+  }
+  async onAdmit(cid) { this.err(cid, 'mp.notNow'); } // Task 4
+  async onRefuse(cid) { this.err(cid, 'mp.notNow'); } // Task 4
+  async onLeave(cid, me) { // Task 4 passes the host role on, Task 5 deletes an empty room
+    this.removePerson(me);
+    if (this.st.host === me.id) this.st.host = null;
+    if (this.st.phase === 'hand') this.schedule();
+    await this.changed();
+  }
+
+  // ---- the game ----
+  async newEngine() {
+    const W = await this.instantiate(this.mod), b = this.random(4);
+    this.game = this.mod.create(W, this.st.rules, (b[0] | b[1] << 8 | b[2] << 16 | b[3] << 24) >>> 0);
+  }
+  async newGame() {
+    await this.newEngine();
+    const g = this.game.newGame();
+    this.st.scores = g.scores;
+    this.st.carry = g.carry;
+    this.st.dealer = this.random(1)[0] % 4;
+    await this.startHand();
+  }
+  async startHand() { // Task 4 seats admitted late joiners here
+    this.stop('next');
+    this.stop('deal');
+    this.game.startHand(this.st.dealer, this.st.scores, this.st.carry);
+    this.st.hand = { dealer: this.st.dealer, deal: this.game.deal(), scores: this.st.scores, carry: this.st.carry, moves: [] };
+    this.st.phase = 'hand';
+    this.st.handNo++;
+    this.st.ready = [];
+    this.st.last = null;
+    this.sendViews();
+    this.schedule();
+    await this.changed();
+  }
+  async onMove(cid, me, o) {
+    if (this.st.phase !== 'hand' || me.seat < 0) return this.err(cid, 'mp.notNow');
+    if (!this.game.toAct().includes(me.seat)) return this.err(cid, 'mp.notYourTurn');
+    if (!this.act(me.seat, o.m)) return this.err(cid, 'mp.illegal');
+    this.touch();
+    await this.afterMove();
+  }
+  act(seat, m) {
+    if (!this.game.apply(seat, m)) return false;
+    this.st.hand.moves.push([seat, m]);
+    for (const [cid, q] of this.bound()) {
+      const pm = this.mod.publicMove(q.waiting ? -1 : q.seat, seat, m);
+      if (pm) this.send(cid, { t: 'event', seat: T.seat(seat, this.eye(q)), move: pm });
+    }
+    return true;
+  }
+  async afterMove() {
+    const ph = this.game.phase();
+    if (ph === 'handOver' || ph === 'thrown') return this.endHand();
+    this.sendViews();
+    this.schedule();
+    await this.save();
+  }
+  async endHand() {
+    this.stop('turn');
+    this.stop('bot');
+    this.turnKey = null;
+    const r = this.game.handResult(this.st.scores, this.st.carry);
+    this.st.scores = r.scores;
+    this.st.carry = r.carry;
+    this.st.dealer = r.nextDealer;
+    this.sendViews();
+    if (r.thrown) {
+      this.noticeAll('mp.thrown', null);
+      this.later('deal', DEAL_MS, () => this.startHand());
+      return this.save();
+    }
+    this.st.last = { record: r.record, over: r.over };
+    this.st.phase = r.over ? 'gameOver' : 'handOver';
+    for (const [cid, p] of this.bound()) this.sendHandOver(cid, p);
+    if (!r.over) this.later('next', NEXT_MS, () => this.nextHand());
+    await this.changed();
+  }
+  async onNext(cid, me) {
+    if (this.st.phase !== 'handOver' || me.seat < 0) return this.err(cid, 'mp.notNow');
+    if (!this.st.ready.includes(me.id)) this.st.ready.push(me.id);
+    this.touch();
+    if (this.live().every(p => p.seat < 0 || this.st.ready.includes(p.id))) return this.nextHand();
+    await this.save();
+  }
+  async nextHand() { if (this.st.phase === 'handOver') await this.startHand(); }
+
+  // Bots move one at a time on the room's own timer, so clients cannot make the server compute more.
+  schedule() { // Task 4 adds the turn timer
+    if (this.dead || this.st.phase !== 'hand') { this.stop('bot'); return; }
+    if (this.game.phase() === 'thrown') { if (!this.timers.deal) this.later('deal', DEAL_MS, () => this.startHand()); return; }
+    if (!this.game.toAct().some(s => this.isBot(s))) this.stop('bot');
+    else if (!this.timers.bot) this.later('bot', BOT_MS, () => this.botMove());
+  }
+  isBot(s) { const p = this.person(this.st.seats[s]); return !p || p.away; }
+  async botMove() {
+    if (this.st.phase !== 'hand') return;
+    const s = this.game.toAct().find(x => this.isBot(x));
+    if (s === undefined) return this.schedule();
+    const b = this.person(this.st.seats[s]) ? FILL : this.st.bots[s];
+    if (!this.act(s, this.game.bot(s, b.level, b.style))) throw new Error('bot move refused');
+    await this.afterMove();
+  }
+}
+
+module.exports = { Room, HOLD_MS, IDLE_MS, NEXT_MS, HELLO_MS };
