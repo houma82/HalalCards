@@ -107,6 +107,8 @@ const MOVES = {
     : V.phase === 2 && V.turn === 0 && V.legal.length ? { play: V.legal[0] } : null),
   400: V => (V.phase === 0 && V.bidTurn === 0 && V.legalBids.length ? { bid: V.legalBids[Math.min(1, V.legalBids.length - 1)] }
     : V.phase === 2 && V.turn === 0 && V.legal.length ? { play: V.legal[V.legal.length - 1] } : null),
+  leekha: V => (V.phase === 'pass' && !V.passDone[0] && V.hand.length === 13 ? { pass: leekhaPass(V.hand) }
+    : V.phase === 'play' && V.turn === 0 && V.legal.length ? { play: V.legal[0] } : null),
 };
 const humanMove = (game, V) => MOVES[game](V);
 const tarneebMove = MOVES.tarneeb;

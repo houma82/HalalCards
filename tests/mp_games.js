@@ -98,6 +98,120 @@ test('400: a made 13 wins outright only with the win13 rule', async () => {
   assert.strictEqual(g.load(0, deal.map((s, c) => (c === 0 ? 7 : s)), [0, 0, 0, 0], null), false);
 });
 
+test('leekha: passing waits for all four and hides each pass from the others', async () => {
+  const { mod, g } = await make('leekha');
+  g.startHand(0, [0, 0, 0, 0], [0, 0, 0, 0]);
+  assert.strictEqual(g.phase(), 'pass');
+  assert.deepStrictEqual(g.toAct(), [0, 1, 2, 3]);
+  assert.strictEqual(g.view(0, false).turn, -1);
+  const m2 = g.bot(2, 'easy', 0), h2 = g.view(2, false).hand;
+  assert.strictEqual(m2.pass.length, 3);
+  assert.ok(m2.pass.every(c => h2.includes(c)));
+  assert.strictEqual(g.apply(2, { pass: [m2.pass[0], m2.pass[0], m2.pass[1]] }), false, 'a card twice');
+  assert.strictEqual(g.apply(2, { pass: [m2.pass[0], m2.pass[1], g.view(3, false).hand[0]] }), false, 'a card not held');
+  assert.strictEqual(g.apply(2, { pass: m2.pass, play: 3 }), false);
+  assert.strictEqual(g.apply(2, m2), true);
+  assert.strictEqual(g.apply(2, m2), false, 'a second pass');
+  assert.deepStrictEqual(g.toAct(), [0, 1, 3]);
+  assert.deepStrictEqual(g.view(2, false).passed, m2.pass);
+  assert.deepStrictEqual(g.view(3, false).passed, []);
+  assert.deepStrictEqual(g.view(3, false).received, []);
+  assert.deepStrictEqual(g.view(3, false).passDone, [false, false, false, true]);
+  assert.deepStrictEqual(g.view(2, true).passed, []);
+  assert.deepStrictEqual(mod.publicMove(3, 2, m2), { pass: true });
+  assert.deepStrictEqual(mod.publicMove(-1, 2, m2), { pass: true });
+  assert.deepStrictEqual(mod.publicMove(2, 2, m2), m2);
+  assert.deepStrictEqual(mod.publicMove(3, 2, { play: 5 }), { play: 5 });
+  for (const s of [0, 1, 3]) assert.strictEqual(g.apply(s, g.bot(s, 'easy', 0)), true);
+  assert.strictEqual(g.phase(), 'play');
+  assert.deepStrictEqual(g.toAct(), [1]);
+  assert.strictEqual(g.view(1, false).turn, 0);
+  assert.strictEqual(g.apply(2, { play: g.view(2, false).hand[0] }), false, 'not your turn');
+  assert.deepStrictEqual(g.view(3, false).received, m2.pass);
+  assert.ok(m2.pass.every(c => g.view(3, false).hand.includes(c)));
+  assert.ok(m2.pass.every(c => !g.view(2, false).hand.includes(c)));
+  assert.ok(g.view(1, false).legal.length > 0);
+  assert.deepStrictEqual(g.view(2, false).legal, []);
+});
+
+test('leekha: the hand record, next dealer and Tilted memory', async () => {
+  const { mod, g } = await make('leekha');
+  const sc = [10, 20, 30, 40];
+  g.startHand(2, sc, [0, 0, 0, 0]);
+  finish(g);
+  assert.strictEqual(g.phase(), 'handOver');
+  assert.deepStrictEqual(g.toAct(), []);
+  const r = g.handResult(sc, [0, 0, 0, 0]), rec = r.record, q = rec.qsTaker;
+  assert.strictEqual(r.thrown, false);
+  assert.strictEqual(r.over, null);
+  assert.strictEqual(rec.points.reduce((a, b) => a + b, 0), 36);
+  assert.deepStrictEqual(r.scores, sc.map((x, i) => x + rec.points[i]));
+  assert.ok(q >= 0 && q <= 3);
+  assert.strictEqual(r.nextDealer, q);
+  assert.deepStrictEqual(r.carry, [0, 1, 2, 3].map(s => (s === q ? 1 : 0)));
+  assert.strictEqual(rec.dealer, 2);
+  assert.strictEqual(rec.leader, 3);
+  assert.strictEqual(rec.play.length, 52);
+  assert.ok(rec.passes.every(p => p.length === 3));
+  for (let s = 0; s < 4; s++) assert.ok(rec.passes[(s + 3) % 4].every(c => rec.dealt[s].includes(c)));
+  const tr = mod.turnRecord(rec, 1);
+  assert.strictEqual(tr.dealer, 1);
+  assert.strictEqual(tr.leader, 2);
+  assert.deepStrictEqual(tr.passes[0], rec.passes[1]);
+  assert.deepStrictEqual(tr.points[0], rec.points[1]);
+  assert.strictEqual(tr.qsTaker, (q + 3) % 4);
+  assert.deepStrictEqual(mod.turnScores(r.scores, 1), [1, 2, 3, 0].map(i => r.scores[i]));
+  // The next hand in the same engine starts clean.
+  g.startHand(r.nextDealer, r.scores, r.carry);
+  const v = g.view(0, false);
+  assert.strictEqual(v.phase, 'pass');
+  assert.deepStrictEqual(v.lastTrick, [-1, -1, -1, -1]);
+  assert.deepStrictEqual([v.passed, v.received, v.trick], [[], [], []]);
+  assert.deepStrictEqual(v.points, [0, 0, 0, 0]);
+  assert.strictEqual(v.hand.length, 13);
+});
+
+test('leekha: who loses the game', async () => {
+  const { mod, g } = await make('leekha');
+  const O = mod.outcome;
+  assert.strictEqual(O([100, 0, 0, 0], true), null);
+  assert.deepStrictEqual(O([101, 0, 50, 0], true), { winner: 1, losers: [0] });
+  assert.deepStrictEqual(O([0, 105, 0, 3], true), { winner: 0, losers: [1] });
+  assert.deepStrictEqual(O([101, 0, 101, 0], true), { winner: 1, losers: [0, 2] });
+  assert.deepStrictEqual(O([101, 101, 10, 0], true), { winner: 1, losers: [0] }, 'opponents tied: the higher team total loses');
+  assert.deepStrictEqual(O([101, 101, 0, 0], true), { winner: -1, losers: [0, 1] }, 'team totals tied too: a draw');
+  assert.deepStrictEqual(O([101, 0, 0, 0], false), { losers: [0] });
+  assert.deepStrictEqual(O([101, 101, 0, 0], false), { losers: [0, 1] });
+  assert.deepStrictEqual(mod.turnOver({ winner: 1, losers: [0] }, 1), { winner: 0, losers: [3] });
+  assert.deepStrictEqual(mod.turnOver({ losers: [0, 1] }, 2), { losers: [2, 3] });
+  assert.strictEqual(mod.turnOver(null, 2), null);
+  g.startHand(0, [150, 0, 0, 0], [0, 0, 0, 0]);
+  finish(g);
+  assert.deepStrictEqual(g.handResult([150, 0, 0, 0], [0, 0, 0, 0]).over, { winner: 1, losers: [0] });
+  const solo = (await make('leekha', { partnership: false })).g;
+  solo.startHand(0, [150, 0, 0, 0], [0, 0, 0, 0]);
+  finish(solo);
+  assert.deepStrictEqual(solo.handResult([150, 0, 0, 0], [0, 0, 0, 0]).over, { losers: [0] });
+});
+
+test('leekha: a deal loads before passing and refuses bad deals', async () => {
+  const { g } = await make('leekha');
+  g.startHand(1, [0, 0, 0, 0], [0, 0, 0, 0]);
+  const deal = g.deal(), moves = [];
+  for (let i = 0; i < 10; i++) {
+    const s = g.toAct()[0], m = g.bot(s, 'easy', 0);
+    assert.strictEqual(g.apply(s, m), true);
+    moves.push([s, m]);
+  }
+  const g2 = (await make('leekha', {}, 99)).g;
+  assert.strictEqual(g2.load(1, deal, [0, 0, 0, 0], [0, 0, 0, 0]), true);
+  for (const [s, m] of moves) assert.strictEqual(g2.apply(s, m), true);
+  for (let s = 0; s < 4; s++) assert.deepStrictEqual(g2.view(s, false), g.view(s, false));
+  assert.strictEqual(g2.load(1, deal.slice(1), [0, 0, 0, 0], [0, 0, 0, 0]), false);
+  assert.strictEqual(g2.load(1, deal.map((s, c) => (c === 0 ? '1' : s)), [0, 0, 0, 0], [0, 0, 0, 0]), false);
+  assert.strictEqual(g2.load(1, deal.map((s, c) => (c === deal.indexOf(0) ? 1 : s)), [0, 0, 0, 0], [0, 0, 0, 0]), false);
+});
+
 (async () => {
   for (const [name, fn] of tests) { await fn(); console.log('ok:', name); }
   console.log('mp_games: all passed');
