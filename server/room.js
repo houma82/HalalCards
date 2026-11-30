@@ -23,13 +23,27 @@ class Room {
     this.turnKey = null;
     this.queue = Promise.resolve();
     this.dead = false;
+    this.failures = 0;
+    this.lastSave = -Infinity;
     this.onSend = () => {};
     this.onClose = () => {};
     this.onError = e => console.error('room error', e && e.stack);
   }
 
   // Every step runs alone, in arrival order, so no step sees another half done.
-  run(fn) { this.queue = this.queue.then(fn).catch(e => this.onError(e)); return this.queue; }
+  run(fn) { this.queue = this.queue.then(() => (this.dead ? null : fn())).catch(e => this.failed(e)); return this.queue; }
+  // A step that throws is a bug; try to carry on, but a room that keeps failing is ended rather than left stuck.
+  async failed(e) {
+    this.onError(e);
+    if (this.dead || !this.st) return;
+    if (++this.failures >= 3) { this.noticeAll('mp.ended', null); return this.destroy(); }
+    this.later('retry', BOT_MS, () => this.retry());
+  }
+  async retry() {
+    if (this.st.phase !== 'hand') return;
+    if (['handOver', 'thrown'].includes(this.game.phase()) && this.st.hand.moves.length) return this.endHand();
+    this.schedule();
+  }
   create(game) { return this.run(() => this.doCreate(game)); }
   restore() { return this.run(() => this.doRestore()); }
   receive(cid, text) { return this.run(() => this.handle(cid, text)); }
@@ -61,7 +75,21 @@ class Room {
   async doRestore() {
     const text = await this.store.get('room');
     if (!text) return false;
+    try { await this.rebuild(text); } catch (e) {
+      this.onError(e);
+      await this.destroy();
+      return false;
+    }
+    for (const p of this.st.people) if (p.seat >= 0) this.later('hold:' + p.id, HOLD_MS, () => this.holdOver(p.id));
+    if (this.st.phase === 'handOver') this.later('next', NEXT_MS, () => this.nextHand());
+    this.touch();
+    this.watchEmpty();
+    this.schedule();
+    return true;
+  }
+  async rebuild(text) {
     this.st = JSON.parse(text);
+    if (!Object.hasOwn(this.games, this.st.game)) throw new Error('restore: unknown game');
     this.mod = this.games[this.st.game];
     this.st.people = this.st.people.filter(p => !p.waiting || p.wantSeat >= 0); // open requests ended with their connections
     for (const p of this.st.people) p.away = false;
@@ -71,12 +99,6 @@ class Room {
       if (!this.game.load(h.dealer, h.deal, h.scores, h.carry)) throw new Error('restore: deal refused');
       for (const [s, m] of h.moves) if (!this.game.apply(s, m)) throw new Error('restore: move refused');
     }
-    for (const p of this.st.people) if (p.seat >= 0) this.later('hold:' + p.id, HOLD_MS, () => this.holdOver(p.id));
-    if (this.st.phase === 'handOver') this.later('next', NEXT_MS, () => this.nextHand());
-    this.touch();
-    this.watchEmpty();
-    this.schedule();
-    return true;
   }
 
   connect(cid) {
@@ -127,7 +149,11 @@ class Room {
     }
     this.stop('hello:' + cid);
     this.bind(cid, p);
-    if (this.st.host === null && !p.waiting) this.st.host = p.id;
+    if (!p.waiting && !this.connOf.has(this.st.host) && this.st.host !== p.id) { // after a restart the host may never return
+      const had = this.st.host !== null;
+      this.st.host = p.id;
+      if (had) this.noticeAll('mp.newHost', p);
+    }
     this.send(cid, { t: 'welcome', you: p.id, token, host: this.st.host === p.id });
     if (p.waiting && p.wantSeat < 0) this.send(cid, { t: 'notice', k: 'mp.waitHost', p: {} });
     this.touch();
@@ -160,7 +186,7 @@ class Room {
     this.connOf.delete(pid);
     const p = this.person(pid);
     if (!p) return;
-    if (p.waiting && p.wantSeat < 0) this.removePerson(p); // an open request ends with its connection
+    if ((p.waiting && p.wantSeat < 0) || (this.st.phase === 'lobby' && p.seat < 0)) this.removePerson(p); // nothing to hold for them
     else if (p.seat >= 0) {
       this.later('hold:' + pid, HOLD_MS, () => this.holdOver(pid));
       if (this.st.phase !== 'lobby') this.noticeAll('mp.dropped', p);
@@ -171,7 +197,7 @@ class Room {
   async holdOver(pid) {
     const p = this.person(pid);
     if (!p || this.connOf.has(pid) || p.seat < 0) return;
-    if (this.st.phase === 'lobby') { this.st.seats[p.seat] = null; p.seat = -1; }
+    if (this.st.phase === 'lobby') this.removePerson(p);
     else { p.away = true; this.noticeAll('mp.botFor', p); this.schedule(); }
     await this.changed();
   }
@@ -197,6 +223,7 @@ class Room {
   person(id) { return id === null || id === undefined ? null : this.st.people.find(p => p.id === id) || null; }
   eye(p) { return p.seat >= 0 ? p.seat : p.wantSeat >= 0 ? p.wantSeat : 0; } // the seat a person sees the table from
   live() { return this.st.people.filter(p => !p.waiting && this.connOf.has(p.id)); }
+  staying() { return this.st.people.filter(p => (!p.waiting || p.wantSeat >= 0) && this.connOf.has(p.id)); }
   bound() { return [...this.conns].map(([cid, c]) => [cid, this.person(c.pid)]).filter(([, p]) => p); }
   send(cid, msg) { if (this.conns.has(cid)) this.onSend(cid, JSON.stringify(msg)); }
   err(cid, k) { this.send(cid, { t: 'error', k, p: {} }); }
@@ -237,8 +264,8 @@ class Room {
   touch() { this.later('idle', IDLE_MS, () => this.destroy()); }
   watchEmpty() {
     if (this.dead) return;
-    if (this.live().length) this.stop('empty');
-    else if (!this.timers.empty) this.later('empty', HOLD_MS, () => (this.live().length ? null : this.destroy()));
+    if (this.staying().length) this.stop('empty');
+    else if (!this.timers.empty) this.later('empty', HOLD_MS, () => (this.staying().length ? null : this.destroy()));
   }
   async destroy() {
     if (this.dead) return;
@@ -254,7 +281,14 @@ class Room {
     this.watchEmpty();
     await this.save();
   }
-  async save() { if (!this.dead) await this.store.put('room', JSON.stringify(this.st)); }
+  // At most one write a second, so clients cannot spend the storage quota; a crash loses at most that second.
+  async save() {
+    if (this.dead || this.timers.save) return;
+    const wait = this.lastSave + 1000 - this.clock.now();
+    if (wait > 0) return this.later('save', wait, () => this.save());
+    this.lastSave = this.clock.now();
+    await this.store.put('room', JSON.stringify(this.st));
+  }
 
   // ---- lobby ----
   async onSit(cid, me, o) {
@@ -269,7 +303,8 @@ class Room {
   }
   async onStand(cid, me) {
     if (this.st.phase !== 'lobby') return this.err(cid, 'mp.notNow');
-    if (me.seat >= 0) this.st.seats[me.seat] = null;
+    if (me.seat < 0) return;
+    this.st.seats[me.seat] = null;
     me.seat = -1;
     this.touch();
     await this.changed();
@@ -327,7 +362,7 @@ class Room {
   async onLeave(cid, me) {
     const wasHost = this.st.host === me.id, seat = me.seat;
     this.removePerson(me);
-    if (!this.live().length) return this.destroy();
+    if (!this.staying().length) return this.destroy();
     if (wasHost) this.passHost(seat >= 0 ? seat : 0);
     if (seat >= 0 && this.st.phase !== 'lobby') { this.noticeAll('mp.left', me); this.schedule(); }
     this.touch();
@@ -358,6 +393,7 @@ class Room {
       p.waiting = false;
       if (!this.connOf.has(p.id)) this.later('hold:' + p.id, HOLD_MS, () => this.holdOver(p.id));
     }
+    if (!this.connOf.has(this.st.host)) this.passHost(0);
     this.game.startHand(this.st.dealer, this.st.scores, this.st.carry);
     this.st.hand = { dealer: this.st.dealer, deal: this.game.deal(), scores: this.st.scores, carry: this.st.carry, moves: [] };
     this.st.phase = 'hand';
@@ -413,7 +449,8 @@ class Room {
   }
   async onNext(cid, me) {
     if (this.st.phase !== 'handOver' || me.seat < 0) return this.err(cid, 'mp.notNow');
-    if (!this.st.ready.includes(me.id)) this.st.ready.push(me.id);
+    if (this.st.ready.includes(me.id)) return;
+    this.st.ready.push(me.id);
     this.touch();
     if (this.live().every(p => p.seat < 0 || this.st.ready.includes(p.id))) return this.nextHand();
     await this.save();

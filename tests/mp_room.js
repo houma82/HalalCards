@@ -318,7 +318,7 @@ test('deletion: a room nobody joins, the last player leaving, everyone dropping,
 test('a restarted room rebuilds every phase from storage', async () => {
   const { env, a, b } = await started({ seed: 5 });
   const points = [];
-  const snap = label => points.push({ label, store: H.copyStore(env.store), phase: env.room.st.phase, scores: JSON.stringify(env.room.st.scores),
+  const snap = label => points.push({ label, store: H.snapshot(env.room), phase: env.room.st.phase, scores: JSON.stringify(env.room.st.scores),
     views: env.room.st.hand && [0, 1, 2, 3].map(s => env.room.game.view(s, false)), handNo: env.room.st.handNo });
   snap('start');
   const seen = new Set();
@@ -345,6 +345,106 @@ test('a restarted room rebuilds every phase from storage', async () => {
     assert.deepStrictEqual(env2.errors, [], pt.label);
   }
   assert.strictEqual(await H.newEnv().room.restore(), false);
+  assert.deepStrictEqual(env.errors, []);
+});
+
+test('review: people who drop in the lobby do not pile up', async () => {
+  const env = H.newEnv();
+  await env.room.create('tarneeb');
+  const a = await env.join('Ali'), b = await env.join('Badr');
+  await a.send({ t: 'sit', seat: 0 });
+  await b.send({ t: 'sit', seat: 1 });
+  for (let i = 0; i < 20; i++) { const c = await env.join('Ghost'); await env.room.disconnect(c.id); }
+  assert.strictEqual(env.room.st.people.length, 2);
+  await env.room.disconnect(b.id);
+  await env.tick(61000);
+  assert.strictEqual(env.room.st.people.length, 1);
+  assert.strictEqual(env.room.st.seats[1], null);
+  assert.deepStrictEqual(env.errors, []);
+});
+
+test('review: after a restart the host role goes to whoever comes back', async () => {
+  const { env, a, b } = await started();
+  const env2 = H.newEnv({ store: H.snapshot(env.room), seed: 3 });
+  assert.strictEqual(await env2.room.restore(), true);
+  const b2 = await env2.join('Badr', b.token);
+  assert.strictEqual(b2.last('welcome').host, true);
+  const c = await env2.join('Cara');
+  assert.strictEqual(b2.last('asks').list[0].name, 'Cara');
+  const a2 = await env2.join('Ali', a.token);
+  assert.strictEqual(a2.last('welcome').host, false);
+  assert.ok(c.last('view'));
+  assert.deepStrictEqual(env2.errors, []);
+});
+
+test('review: storage writes are limited to about one a second', async () => {
+  const env = H.newEnv();
+  await env.room.create('tarneeb');
+  const a = await env.join('Ali');
+  await env.tick(2000);
+  let puts = 0;
+  const put = env.store.put.bind(env.store);
+  env.store.put = (k, v) => { puts++; return put(k, v); };
+  for (let i = 0; i < 5; i++) { await a.send({ t: 'sit', seat: 0 }); await a.send({ t: 'stand' }); }
+  assert.ok(puts <= 1, `${puts} writes`);
+  await env.tick(1000);
+  assert.ok(puts <= 2, `${puts} writes`);
+  assert.strictEqual(env.store.m.get('room'), JSON.stringify(env.room.st), 'the last change was written');
+  await env.tick(5000);
+  puts = 0;
+  for (let i = 0; i < 10; i++) await a.send({ t: 'stand' });
+  await env.tick(2000);
+  assert.strictEqual(puts, 0, 'standing without a seat changes nothing');
+  assert.deepStrictEqual(env.errors, []);
+});
+
+test('review: one failed bot step does not stop the game, repeated failures end the room', async () => {
+  {
+    const { env, a, b } = await started();
+    const bot = env.room.game.bot;
+    let once = true;
+    env.room.game.bot = (...x) => { if (once) { once = false; throw new Error('injected'); } return bot(...x); };
+    assert.ok(await H.drive(env, [a, b], () => env.room.st.handNo >= 2), 'play goes on');
+    assert.strictEqual(env.errors.length, 1);
+  }
+  {
+    const { env, a } = await started();
+    env.room.game.bot = () => { throw new Error('injected'); };
+    await env.tick(20000);
+    assert.ok(env.room.dead);
+    assert.ok(a.closed);
+    assert.ok(a.all('notice').some(m => m.k === 'mp.ended'));
+    assert.strictEqual(env.store.m.size, 0);
+  }
+});
+
+test('review: a room that cannot be restored ends cleanly', async () => {
+  const { env, a, b } = await started();
+  assert.ok(await H.drive(env, [a, b], () => env.room.st.hand.moves.length >= 6));
+  const st = JSON.parse(JSON.stringify(env.room.st));
+  st.hand.moves[5][1] = { play: st.hand.moves[2][1].play ?? 0 };
+  const store = new H.MemStore();
+  store.m.set('room', JSON.stringify(st));
+  const env2 = H.newEnv({ store });
+  assert.strictEqual(await env2.room.restore(), false);
+  assert.ok(env2.room.dead);
+  assert.strictEqual(store.m.size, 0);
+  assert.strictEqual(env2.connect().accepted, false);
+  assert.strictEqual(env2.errors.length, 1);
+});
+
+test('review: an admitted joiner keeps the room alive when the others leave', async () => {
+  const { env, a, b } = await started();
+  const c = await env.join('Cara');
+  await a.send({ t: 'admit', id: c.last('welcome').you, seat: 3 });
+  await b.send({ t: 'leave' });
+  await a.send({ t: 'leave' });
+  assert.ok(!env.room.dead);
+  await env.tick(120000);
+  assert.ok(!env.room.dead);
+  assert.ok(await H.drive(env, [c], () => env.room.st.handNo >= 2));
+  assert.strictEqual(c.last('view').V.hand.length, 13);
+  assert.strictEqual(c.last('lobby').host, true);
   assert.deepStrictEqual(env.errors, []);
 });
 

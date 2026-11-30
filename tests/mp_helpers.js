@@ -52,6 +52,8 @@ class MemStore {
   async deleteAll() { this.m.clear(); }
 }
 function copyStore(store) { const s = new MemStore(); for (const [k, v] of store.m) s.m.set(k, v); return s; }
+// What the store would hold once the pending write lands (saves are limited to one a second).
+function snapshot(room) { const s = new MemStore(); s.m.set('room', JSON.stringify(room.st)); return s; }
 
 class Client {
   constructor(env, id) { this.env = env; this.id = id; this.msgs = []; this.closed = false; this.nexts = 0; this.token = null; this.accepted = false; }
@@ -114,4 +116,4 @@ async function drive(env, humans, done, limit = 20000) {
   return done();
 }
 
-module.exports = { games, instantiate, seededRandom, VERSION: P.VERSION, newEnv, MemStore, FakeClock, copyStore, settle, tarneebMove, myTurn, drive };
+module.exports = { games, instantiate, seededRandom, VERSION: P.VERSION, newEnv, MemStore, FakeClock, copyStore, snapshot, settle, tarneebMove, myTurn, drive };
