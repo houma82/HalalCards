@@ -1122,12 +1122,14 @@ async function startOnline(code) {
 }
 // The picker's With friends opens this page with ?friends=1: create a room, or go back to the picker.
 function createOnline() {
-  return MPPage.create({ game: GAME, file: 'leekha.html', setMsg, cancel: goHome, fail: k => location.replace('./?err=' + k) }); // i18n-ok
+  return MPPage.create({ game: GAME, file: 'leekha.html', setMsg, cancel: goHome, fail: k => goHome('./?err=' + k) }); // i18n-ok
 }
 // A game counts as in progress once a hand has started and until it is over; leaving or restarting it asks first.
 const inProgress = () => S.handNo > 0 && !S.gameOver;
 const leaveText = () => t(M.on ? 'c.confirmLeaveRoom' : 'c.confirmLeave');
-const goHome = () => location.replace('./');
+// Through the Back guard when it is set, so the picker replaces this page in history instead of sitting above it.
+let guard = null;
+const goHome = dest => (guard ? guard.leaveNow(dest) : location.replace(dest || './'));
 function onlineError(m) { S.busy = false; setMsg(E(m.k), true); if (V) render(); }
 
 function onlineLobby(m) {
@@ -1741,8 +1743,8 @@ function wire() {
   $('btnHandReplay').onclick = replayHand;
   $('btnSettings').onclick = openSettings;
   $('btnGames').onclick = async () => { if (!(M.on || inProgress()) || await UI.confirm({ text: leaveText(), ok: t('c.leave') })) goHome(); };
-  $('btnHandHome').onclick = goHome;
-  UI.backGuard({ win: window, inProgress: () => M.on || inProgress(), ask: () => UI.confirm({ text: leaveText(), ok: t('c.leave') }), leave: goHome });
+  $('btnHandHome').onclick = () => goHome();
+  guard = UI.backGuard({ win: window, inProgress: () => M.on || inProgress(), ask: () => UI.confirm({ text: leaveText(), ok: t('c.leave') }), leave: dest => location.replace(dest || './') });
   $('btnNew').onclick = async () => { // solo only; online MPPage.start makes it the room button
     if (S.busy) return;
     if (inProgress() && !(await UI.confirm({ text: t('c.confirmNew'), ok: t('c.startNewGame') }))) return;

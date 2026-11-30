@@ -335,7 +335,6 @@ body:not(.online) .online-only { display: none !important; }
 .scores .team { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-inline-end: 6px; vertical-align: middle; }
 .scores .team.t0 { background: var(--accent); }
 .scores .team.t1 { background: var(--muted); }
-.scores tr.team-row td { color: var(--muted); border-top: 1px solid var(--line); }
 .btn.bid-pts { display: inline-flex; flex-direction: column; align-items: center; line-height: 1.1; padding-block: 4px; }
 .btn.bid-pts b { font-size: 16px; }
 .btn.bid-pts small { font-size: 10px; color: var(--muted); font-weight: 400; }
@@ -916,12 +915,14 @@ async function startOnline(code) {
 }
 // The picker's With friends opens this page with ?friends=1: create a room, or go back to the picker.
 function createOnline() {
-  return MPPage.create({ game: GAME, file: 'four-hundred.html', setMsg, cancel: goHome, fail: k => location.replace('./?err=' + k) }); // i18n-ok
+  return MPPage.create({ game: GAME, file: 'four-hundred.html', setMsg, cancel: goHome, fail: k => goHome('./?err=' + k) }); // i18n-ok
 }
 // A game counts as in progress once a hand has started and until it is over; leaving or restarting it asks first.
 const inProgress = () => !!S.rules && S.handNo > 0 && !S.gameOver;
 const leaveText = () => t(M.on ? 'c.confirmLeaveRoom' : 'c.confirmLeave');
-const goHome = () => location.replace('./');
+// Through the Back guard when it is set, so the picker replaces this page in history instead of sitting above it.
+let guard = null;
+const goHome = dest => (guard ? guard.leaveNow(dest) : location.replace(dest || './'));
 function onlineError(m) { S.busy = false; setMsg(E(m.k), true); if (V) render(); }
 
 function onlineLobby(m) {
@@ -1333,7 +1334,9 @@ async function scanMistakes() {
   const tok = ++R.scanToken; // a scan from before the review was closed and reopened stops itself
   $('rvScan').disabled = true;
   const ks = [];
-  for (let k = 0; k < R.hist.length; k++) if (replay(k).turn === 0) ks.push(k);
+  // Cards played out after a claim or an early end were the page's, not yours, so the scan stops there.
+  const end = S.claimAt != null ? Math.min(S.claimAt, R.hist.length) : R.hist.length;
+  for (let k = 0; k < end; k++) if (replay(k).turn === 0) ks.push(k);
   ks.reverse(); // late positions solve fastest
   const found = [], box = $('rvMistakes');
   for (let i = 0; i < ks.length; i++) {
@@ -1620,14 +1623,13 @@ function render(status) {
     ch = `<div class="contract-line">${t('fh.contractPlay', { list: param('bids', V.bids), tot: bidTotal() })}</div>`;
   } else ch = `<div class="contract-line">${biddingLine()}</div>`;
   $('contract').innerHTML = ch;
-  // Players in seat order with a team mark, then each team's two scores added up.
+  // Players in seat order with a team mark. No team sums: a team wins through one player at the target, not its total.
   const teamName = x => t(x ? 'c.them' : 'c.us');
   const signedOrBlank = d => (d ? (d > 0 ? '+' : '') + d : '');
   const mark = x => `<span class="team t${x}" role="img" aria-label="${teamName(x)}"></span>`;
   const row = p => `<tr><td>${mark(p & 1)}${name(p)}</td><td>${signedOrBlank(S.lastDelta[p])}</td><td>${S.totals[p]}</td></tr>`;
-  const teamRow = x => `<tr class="team-row"><td>${mark(x)}${teamName(x)}</td><td>${signedOrBlank(S.lastDelta[x] + S.lastDelta[x + 2])}</td><td>${S.totals[x] + S.totals[x + 2]}</td></tr>`;
   $('scores').innerHTML = `<tr><td style="color:var(--muted)">${t('c.gameToN', { n: S.rules.target })}</td><td style="color:var(--muted)">${t('c.last')}</td><td style="color:var(--muted)">${t('c.total')}</td></tr>` +
-    [0, 1, 2, 3].map(row).join('') + teamRow(0) + teamRow(1);
+    [0, 1, 2, 3].map(row).join('');
   // A player at the target whose partner is below 0 does not win yet.
   const waiting = [0, 1, 2, 3].filter(p => S.totals[p] >= S.rules.target && S.totals[p ^ 2] < 0); // i18n-ok
   const note = S.gameOver ? '' : waiting.map(w => t('fh.waitNote', { has: tSeat('fh.waitHas', w, { v: S.totals[w] }), below: tSeat('fh.waitBelow', w ^ 2) })).join(' ');
@@ -1751,8 +1753,8 @@ function wire() {
     if (!S.busy) newGame();
   };
   $('btnGames').onclick = async () => { if (!(M.on || inProgress()) || await UI.confirm({ text: leaveText(), ok: t('c.leave') })) goHome(); };
-  $('btnHandHome').onclick = goHome;
-  UI.backGuard({ win: window, inProgress: () => M.on || inProgress(), ask: () => UI.confirm({ text: leaveText(), ok: t('c.leave') }), leave: goHome });
+  $('btnHandHome').onclick = () => goHome();
+  guard = UI.backGuard({ win: window, inProgress: () => M.on || inProgress(), ask: () => UI.confirm({ text: leaveText(), ok: t('c.leave') }), leave: dest => location.replace(dest || './') });
   $('dlgHand').addEventListener('cancel', e => e.preventDefault());
   $('btnHandRoom').onclick = () => MPUI.show();
   $('btnNext').onclick = () => {

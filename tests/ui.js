@@ -2,7 +2,7 @@
 const UI = require('../web/ui.js');
 let fails = 0; const ok = (c, n) => { if (!c) { fails++; console.log('FAIL', n); } };
 function fakeWin() {
-  const w = { pushes: 0, handlers: [], history: { pushState() { w.pushes++; } },
+  const w = { pushes: 0, handlers: [], history: { pushState() { w.pushes++; }, back() { w.pop(); } },
     addEventListener(t, f) { if (t === 'popstate') w.handlers.push(f); }, pop() { w.handlers.forEach(f => f({})); } };
   return w;
 }
@@ -20,6 +20,36 @@ const ticks = async n => { for (let i = 0; i < n; i++) await 0; };
     ok(left === 0 && w.pushes === 3, 'cancel stays');
     w.pop(); await ticks(2); answer(true); await ticks(4);
     ok(left === 1, 'confirm leaves'); }
+  { // Leaving must not leave the game page behind the picker in history (Back would reopen it).
+    // A history model: entries in a stack; pushState adds, back() pops and fires popstate, replace swaps the top.
+    const mk = () => { const w = { stack: ['game'], handlers: [], asks: [],
+      history: { pushState() { w.stack.push('guard'); }, back() { w.stack.pop(); w.handlers.forEach(f => f({})); } },
+      addEventListener(t, f) { if (t === 'popstate') w.handlers.push(f); },
+      pop() { w.stack.pop(); w.handlers.forEach(f => f({})); } };
+      w.replace = dest => { w.stack[w.stack.length - 1] = dest; }; return w; };
+    { const w = mk();
+      const g = UI.backGuard({ win: w, inProgress: () => true, ask: async () => true, leave: d => w.replace(d || 'picker') });
+      g.leaveNow();
+      ok(w.stack.join() === 'picker', 'the home button replaces the game page, nothing left behind: ' + w.stack.join()); }
+    { const w = mk();
+      const g = UI.backGuard({ win: w, inProgress: () => true, ask: async () => true, leave: d => w.replace(d || 'picker') });
+      g.leaveNow('picker?err=x');
+      ok(w.stack.join() === 'picker?err=x', 'leaveNow passes its target on'); }
+    { const w = mk();
+      UI.backGuard({ win: w, inProgress: () => true, ask: async () => true, leave: d => w.replace(d || 'picker') });
+      w.pop(); await ticks(6);
+      ok(w.stack.join() === 'picker', 'Back then Leave leaves nothing behind: ' + w.stack.join()); }
+    { const w = mk();
+      UI.backGuard({ win: w, inProgress: () => true, ask: async () => { throw new Error('showModal'); }, leave: d => w.replace(d || 'picker') });
+      w.pop(); await ticks(6);
+      let asked = 0;
+      w.pop(); await ticks(6);
+      ok(w.stack.length === 2, 'a failed ask does not leave'); }
+    { let n = 0; const w = mk();
+      UI.backGuard({ win: w, inProgress: () => true, ask: async () => { n++; if (n === 1) throw new Error('x'); return false; }, leave: () => {} });
+      w.pop(); await ticks(6); w.pop(); await ticks(6);
+      ok(n === 2, 'after a failed ask, the next Back asks again'); }
+  }
   ok(UI.chip(36, 'blue 12') === '<span class="cc s2" role="img" aria-label="blue 12" dir="ltr">12</span>', 'chip markup');
   ok(UI.chip(12, 'green 1').endsWith('>1</span>'), 'ace shows 1');
   ok(UI.chip(36, '<b>"x"</b>').includes('aria-label="&lt;b&gt;&quot;x&quot;&lt;/b&gt;"'), 'labels are escaped');

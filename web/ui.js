@@ -58,18 +58,23 @@
   });
 
   // Back from a game page: one extra history entry catches it, then ask before leaving a game in progress.
+  // Leaving goes through leaveNow, which first steps back off the guard entry, so the picker replaces the
+  // game page itself; replacing the guard entry would leave the game page behind it, and Back would reopen it.
   UI.backGuard = ({ win, inProgress, ask, leave }) => {
-    let asking = false;
+    let asking = false, leaving = null;
+    const leaveNow = dest => { leaving = { dest }; win.history.back(); };
     win.history.pushState({ guard: 1 }, '');
     win.addEventListener('popstate', async () => {
+      if (leaving) { leave(leaving.dest); return; }
       if (!inProgress()) { leave(); return; }
       win.history.pushState({ guard: 1 }, ''); // at once, so a second quick Back lands here again
       if (asking) return;
       asking = true;
-      const yes = await ask();
-      asking = false;
-      if (yes) leave();
+      let yes = false;
+      try { yes = await ask(); } catch (e) { yes = false; } finally { asking = false; }
+      if (yes) leaveNow();
     });
+    return { leaveNow };
   };
 
   // The bot styles, explained on hover (mouse) or a tap on the info button.

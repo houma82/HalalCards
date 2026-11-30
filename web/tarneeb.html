@@ -947,12 +947,14 @@ async function startOnline(code) {
 }
 // The picker's With friends opens this page with ?friends=1: create a room, or go back to the picker.
 function createOnline() {
-  return MPPage.create({ game: GAME, file: 'tarneeb.html', setMsg, cancel: goHome, fail: k => location.replace('./?err=' + k) }); // i18n-ok
+  return MPPage.create({ game: GAME, file: 'tarneeb.html', setMsg, cancel: goHome, fail: k => goHome('./?err=' + k) }); // i18n-ok
 }
 // A game counts as in progress once a hand has started and until it is over; leaving or restarting it asks first.
 const inProgress = () => !!S.rules && S.handNo > 0 && !S.gameOver;
 const leaveText = () => t(M.on ? 'c.confirmLeaveRoom' : 'c.confirmLeave');
-const goHome = () => location.replace('./');
+// Through the Back guard when it is set, so the picker replaces this page in history instead of sitting above it.
+let guard = null;
+const goHome = dest => (guard ? guard.leaveNow(dest) : location.replace(dest || './'));
 function onlineError(m) { S.busy = false; setMsg(E(m.k), true); if (V) render(); }
 
 function onlineLobby(m) {
@@ -1378,7 +1380,9 @@ async function scanMistakes() {
   const tok = ++R.scanToken; // a scan from before the review was closed and reopened stops itself
   $('rvScan').disabled = true;
   const ks = [];
-  for (let k = 0; k < R.hist.length; k++) if (replay(k).turn === 0) ks.push(k);
+  // Cards played out after a claim or an early end were the page's, not yours, so the scan stops there.
+  const end = S.claimAt != null ? Math.min(S.claimAt, R.hist.length) : R.hist.length;
+  for (let k = 0; k < end; k++) if (replay(k).turn === 0) ks.push(k);
   ks.reverse(); // late positions solve fastest
   const found = [], box = $('rvMistakes');
   for (let i = 0; i < ks.length; i++) {
@@ -1834,8 +1838,8 @@ function wire() {
     if (!S.busy) newGame();
   };
   $('btnGames').onclick = async () => { if (!(M.on || inProgress()) || await UI.confirm({ text: leaveText(), ok: t('c.leave') })) goHome(); };
-  $('btnHandHome').onclick = goHome;
-  UI.backGuard({ win: window, inProgress: () => M.on || inProgress(), ask: () => UI.confirm({ text: leaveText(), ok: t('c.leave') }), leave: goHome });
+  $('btnHandHome').onclick = () => goHome();
+  guard = UI.backGuard({ win: window, inProgress: () => M.on || inProgress(), ask: () => UI.confirm({ text: leaveText(), ok: t('c.leave') }), leave: dest => location.replace(dest || './') });
   $('dlgHand').addEventListener('cancel', e => e.preventDefault());
   $('btnHandRoom').onclick = () => MPUI.show();
   $('btnNext').onclick = () => {
