@@ -9,7 +9,7 @@
   const TOKEN_RE = /^[0-9a-f]{32}$/;
   const PING_MS = 25000, SILENT_MS = 60000, BACKOFF = [1000, 2000, 4000, 8000, 15000], MAX_TEXT = 65536;
   const GAMES = { tarneeb: 'tarneeb.html', 400: 'four-hundred.html', leekha: 'leekha.html' };
-  const ONLINE = ['tarneeb'];
+  const ONLINE = ['tarneeb', '400', 'leekha'];
   const LEVELS = ['easy', 'normal', 'hard'], TIMERS = [0, 30, 60, 120], PHASES = ['lobby', 'hand', 'handOver', 'gameOver'];
   // Every text key the server sends; anything else is dropped.
   const KEYS = ['mp.admitted', 'mp.alone', 'mp.back', 'mp.badMessage', 'mp.badName', 'mp.botFor', 'mp.dropped', 'mp.ended', 'mp.endedAlone', 'mp.hostOnly',
@@ -46,6 +46,7 @@
   const bot = b => shape(b, ['level', 'style']) && LEVELS.includes(b.level) && isInt(b.style, 0, 4);
   const score = x => isInt(x, -100000, 100000);
 
+  const deal = d => Array.isArray(d) && d.length === 4 && d.every(h => cards(h, 13) && h.length === 13) && new Set(d.flat()).size === 52;
   const TARNEEB = {
     view: V => shape(V, ['phase', 'turn', 'bidTurn', 'leader', 'tricksDone', 'dealer', 'contract', 'bids', 'teamTricks', 'trick', 'counts',
       'lastTrick', 'lastLeader', 'hand', 'legal', 'legalBids']) &&
@@ -56,14 +57,46 @@
     move: m => (shape(m, ['bid'], ['suit']) && (m.bid === 0 || isInt(m.bid, 7, 13)) && (m.suit === undefined || isInt(m.suit, 0, 3))) ||
       (shape(m, ['trump']) && isInt(m.trump, 0, 3)) || (shape(m, ['play']) && isInt(m.play, 0, 51)),
     record: r => shape(r, ['dealer', 'dealt', 'bids', 'suits', 'play', 'contract', 'delta', 'kaboot']) && isInt(r.dealer, 0, 3) &&
-      Array.isArray(r.dealt) && r.dealt.length === 4 && r.dealt.every(h => cards(h, 13) && h.length === 13) && new Set(r.dealt.flat()).size === 52 &&
+      deal(r.dealt) &&
       Array.isArray(r.bids) && r.bids.length <= 40 && r.bids.every(b => ints(b, -1, 14, 3, 3) && isInt(b[0], 0, 3)) &&
       ints(r.suits, -1, 3, 0, 40) && cards(r.play, 52) && shape(r.contract, ['bidder', 'bid', 'trump']) && seat(r.contract.bidder) &&
       isInt(r.contract.bid, 0, 13) && isInt(r.contract.trump, -1, 3) && ints(r.delta, -100, 100, 2, 2) && isInt(r.kaboot, -1, 1),
     scores: s => Array.isArray(s) && s.length === 2 && s.every(score),
     over: o => o === null || (shape(o, ['winner']) && isInt(o.winner, 0, 1)),
   };
-  const GAME_CHECKS = { tarneeb: TARNEEB };
+  const FOUR = {
+    view: V => shape(V, ['phase', 'turn', 'bidTurn', 'leader', 'tricksDone', 'dealer', 'bids', 'tricks', 'trick', 'counts', 'lastTrick',
+      'lastLeader', 'hand', 'legal', 'legalBids']) &&
+      [0, 2, 3, 4].includes(V.phase) && [V.turn, V.bidTurn, V.leader, V.dealer, V.lastLeader].every(seat) && isInt(V.tricksDone, 0, 13) &&
+      ints(V.bids, 0, 13, 4, 4) && ints(V.tricks, 0, 13, 4, 4) && cards(V.trick, 4) && ints(V.counts, 0, 13, 4, 4) &&
+      ints(V.lastTrick, -1, 51, 4, 4) && cards(V.hand, 13) && cards(V.legal, 13) && ints(V.legalBids, 2, 13, 0, 12),
+    move: m => (shape(m, ['bid']) && isInt(m.bid, 2, 13)) || (shape(m, ['play']) && isInt(m.play, 0, 51)),
+    record: r => shape(r, ['dealer', 'dealt', 'bids', 'play', 'tricks', 'delta', 'made13']) && isInt(r.dealer, 0, 3) && deal(r.dealt) &&
+      Array.isArray(r.bids) && r.bids.length === 4 && r.bids.every(b => ints(b, 0, 13, 3, 3) && isInt(b[0], 0, 3) && isInt(b[1], 2, 13)) &&
+      cards(r.play, 52) && ints(r.tricks, 0, 13, 4, 4) && ints(r.delta, -100, 100, 4, 4) && isInt(r.made13, -1, 1),
+    scores: s => Array.isArray(s) && s.length === 4 && s.every(score),
+    over: o => o === null || (shape(o, ['winner']) && isInt(o.winner, 0, 1)),
+  };
+  const LK_PHASES = ['pass', 'play', 'handOver'];
+  const three = a => cards(a, 3) && (a.length === 0 || a.length === 3);
+  const LEEKHA = {
+    view: V => shape(V, ['phase', 'turn', 'leader', 'tricksDone', 'dealer', 'trick', 'counts', 'points', 'lastTrick', 'lastLeader',
+      'passDone', 'passed', 'received', 'hand', 'legal']) &&
+      LK_PHASES.includes(V.phase) && [V.turn, V.leader, V.dealer, V.lastLeader].every(seat) && isInt(V.tricksDone, 0, 13) &&
+      cards(V.trick, 4) && ints(V.counts, 0, 13, 4, 4) && ints(V.points, 0, 36, 4, 4) && ints(V.lastTrick, -1, 51, 4, 4) &&
+      Array.isArray(V.passDone) && V.passDone.length === 4 && V.passDone.every(bool) && three(V.passed) && three(V.received) &&
+      cards(V.hand, 13) && cards(V.legal, 13),
+    // Another player's pass is only { pass: true }; your own comes back with its cards.
+    move: m => (shape(m, ['pass']) && (m.pass === true || (cards(m.pass, 3) && m.pass.length === 3))) || (shape(m, ['play']) && isInt(m.play, 0, 51)),
+    record: r => shape(r, ['dealer', 'leader', 'passes', 'dealt', 'play', 'points', 'qsTaker']) && isInt(r.dealer, 0, 3) && isInt(r.leader, 0, 3) &&
+      Array.isArray(r.passes) && r.passes.length === 4 && r.passes.every(p => cards(p, 3) && p.length === 3) && deal(r.dealt) &&
+      cards(r.play, 52) && ints(r.points, 0, 36, 4, 4) && seat(r.qsTaker),
+    scores: s => Array.isArray(s) && s.length === 4 && s.every(score),
+    // Individual games name no winner; a team draw names -1.
+    over: o => o === null || (shape(o, ['losers'], ['winner']) && ints(o.losers, 0, 3, 1, 4) && new Set(o.losers).size === o.losers.length &&
+      (o.winner === undefined || isInt(o.winner, -1, 1))),
+  };
+  const GAME_CHECKS = { tarneeb: TARNEEB, 400: FOUR, leekha: LEEKHA };
 
   // Returns a cleaned name, or undefined when the value is not a usable name.
   const nameOf = s => (typeof s === 'string' ? cleanName(s) || undefined : undefined);

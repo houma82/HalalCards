@@ -57,6 +57,52 @@ test('the reader accepts every message of a real game, its lobby and a late join
   for (const t of ['welcome', 'lobby', 'view', 'event', 'handOver', 'asks', 'notice', 'error']) assert.ok(seen.has(t), 'saw ' + t);
 });
 
+for (const [game, rules] of [['400', { target: 31, win13: true }], ['leekha', {}], ['leekha', { partnership: false }]]) {
+  test(`the reader accepts every message of a real ${game} game ${JSON.stringify(rules)}`, async () => {
+    const seen = new Set();
+    const env = H.newEnv({ seed: 11 });
+    await env.room.create(game);
+    const a = await env.join('Ali'), b = await env.join('Badr');
+    await a.send({ t: 'sit', seat: 0 });
+    await b.send({ t: 'sit', seat: 2 });
+    await a.send({ t: 'setup', rules, bots: [null, { level: 'easy', style: 1 }, null, { level: 'easy', style: 4 }], timer: 30 });
+    await a.send({ t: 'start' });
+    const late = await env.join('Late');
+    await H.drive(env, [a, b], () => env.room.st.phase === 'gameOver');
+    for (const c of [a, b, late]) for (const m of c.msgs) {
+      assert.ok(MP.read(JSON.stringify(m), game), 'refused: ' + JSON.stringify(m).slice(0, 200));
+      seen.add(m.t);
+    }
+    for (const t of ['welcome', 'lobby', 'view', 'event', 'handOver']) assert.ok(seen.has(t), 'saw ' + t);
+    assert.strictEqual(MP.read(JSON.stringify(a.last('view')), game === '400' ? 'leekha' : '400'), null, 'a view of the other game');
+  });
+}
+
+test('the 400 and Leekha readers refuse what does not fit the game', () => {
+  assert.deepStrictEqual(MP.ONLINE, ['tarneeb', '400', 'leekha']);
+  const ev = (game, move) => MP.read(JSON.stringify({ t: 'event', seat: 1, move }), game);
+  assert.ok(ev('400', { bid: 13 }) && ev('400', { bid: 2 }) && ev('400', { play: 51 }));
+  for (const m of [{ bid: 1 }, { bid: 14 }, { bid: 7, suit: 2 }, { bid: 0 }, { trump: 1 }, { pass: true }]) assert.strictEqual(ev('400', m), null, JSON.stringify(m));
+  assert.ok(ev('leekha', { pass: true }) && ev('leekha', { pass: [1, 2, 3] }) && ev('leekha', { play: 0 }));
+  for (const m of [{ pass: false }, { pass: [1, 2] }, { pass: [1, 1, 2] }, { pass: [1, 2, 52] }, { bid: 7 }, { pass: true, play: 1 }]) assert.strictEqual(ev('leekha', m), null, JSON.stringify(m));
+  const deal = [0, 1, 2, 3].map(s => Array.from({ length: 13 }, (_, i) => s * 13 + i));
+  const lk = { dealer: 1, leader: 2, passes: [[0, 1, 2], [13, 14, 15], [26, 27, 28], [39, 40, 41]], dealt: deal, play: [], points: [0, 13, 10, 13], qsTaker: 1 };
+  const ho = (game, record, scores, over) => MP.read(JSON.stringify({ t: 'handOver', record, scores, over }), game);
+  assert.ok(ho('leekha', lk, [0, 13, 10, 13], null));
+  assert.ok(ho('leekha', lk, [101, 13, 10, 13], { losers: [0] }), 'individual: no winner');
+  assert.ok(ho('leekha', lk, [101, 101, 0, 0], { winner: -1, losers: [0, 1] }), 'team draw');
+  assert.ok(ho('leekha', lk, [101, 13, 10, 13], { winner: 1, losers: [0] }));
+  for (const over of [{ winner: 2, losers: [0] }, { losers: [] }, { losers: [0, 0] }, { winner: 1 }, { losers: [0], x: 1 }])
+    assert.strictEqual(ho('leekha', lk, [101, 13, 10, 13], over), null, JSON.stringify(over));
+  assert.strictEqual(ho('leekha', lk, [0, 13], null), null, 'four scores in Leekha');
+  assert.strictEqual(ho('leekha', { ...lk, passes: lk.passes.slice(0, 3) }, [0, 0, 0, 0], null), null);
+  const fh = { dealer: 0, dealt: deal, bids: [[1, 3, 2], [2, 4, 2], [3, 2, 2], [0, 5, 2]], play: [], tricks: [3, 4, 2, 4], delta: [5, 3, -2, 4], made13: -1 };
+  assert.ok(ho('400', fh, [5, 3, -2, 4], null) && ho('400', fh, [41, 3, -2, 4], { winner: 0 }));
+  assert.strictEqual(ho('400', { ...fh, bids: fh.bids.slice(0, 3) }, [5, 3, -2, 4], null), null, 'four bids');
+  assert.strictEqual(ho('400', fh, [5, 3], null), null, 'four scores in 400');
+  assert.strictEqual(ho('400', fh, [41, 3, -2, 4], { winner: -1 }), null);
+});
+
 test('the reader refuses malformed messages', () => {
   const good = { t: 'event', seat: 1, move: { play: 12 } };
   assert.ok(MP.read(JSON.stringify(good), 'tarneeb'));
