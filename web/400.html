@@ -294,6 +294,12 @@ button, .card { touch-action: manipulation; }
 .bid-total { font-size: 13px; color: var(--muted); margin-top: 4px; }
 .seat .bidtag .made { color: var(--glow); font-weight: 600; }
 .score-note { font-size: 12.5px; color: var(--muted); margin: 6px 0 0; }
+.stats { width: 100%; border-collapse: collapse; font-size: 14px; }
+.stats td { padding: 5px 4px; border-bottom: 1px solid var(--line); }
+.stats td + td { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.stats tr:first-child td { color: var(--muted); font-size: 12.5px; }
+.stats-diff { gap: 6px; margin-bottom: 8px; }
+.stats-diff .btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .scores tr.grp td { color: var(--muted); font-size: 12.5px; padding-top: 8px; text-align: left; }
 .seat .bidtag { font-size: 12.5px; color: var(--muted); }
 .seat .bidtag b { color: var(--ink); }
@@ -416,6 +422,7 @@ button, .card { touch-action: manipulation; }
       <label class="opt"><input type="checkbox" name="claimEnd" id="chkClaimEnd"><span>End the hand when one player holds all winners</span>
         <small>When the player on lead is sure to win every remaining trick, play stops, all hands are shown, and the rest plays out at once.</small></label>
       <small class="hint">Speed and this option change right away; the other settings start a new game.</small>
+      <div class="row"><button type="button" class="btn" id="btnStats">Statistics</button></div>
       <div class="row"><button type="button" class="btn" id="btnInstall" hidden>Install app</button></div>
     </fieldset>
     <div class="dlg-actions">
@@ -423,6 +430,21 @@ button, .card { touch-action: manipulation; }
       <button class="btn primary" value="apply">Start new game</button>
     </div>
   </form>
+</dialog>
+
+<dialog id="dlgStats">
+  <h3>Statistics</h3>
+  <div class="row stats-diff" id="statsDiff" role="group" aria-label="Difficulty">
+    <button type="button" class="btn" data-diff="easy">Easy</button>
+    <button type="button" class="btn" data-diff="normal">Normal</button>
+    <button type="button" class="btn" data-diff="hard">Hard</button>
+  </div>
+  <table class="stats" id="statsTable"></table>
+  <p class="hand-note" id="statsNote"></p>
+  <div class="dlg-actions">
+    <button type="button" class="btn" id="statsClear">Clear statistics</button>
+    <button type="button" class="btn primary" id="statsClose">Close</button>
+  </div>
 </dialog>
 
 <dialog id="dlgHand">
@@ -465,6 +487,7 @@ button, .card { touch-action: manipulation; }
 </dialog>
 
 <script src="400-handtext.js"></script>
+<script src="stats.js"></script>
 <script>
 
 const COLORS = ['green', 'yellow', 'blue', 'red']; // clubs, diamonds, spades, hearts
@@ -520,7 +543,8 @@ const S = {
   totals: [0, 0, 0, 0], lastDelta: [0, 0, 0, 0], dealer: 0, handNo: 0,
   rules: null, restartPending: false, // rules: the settings in force for the current game
   phase: 'idle', busy: false, raised: null, hintCard: null, bidHint: null, undo: [], log: [], shownTrick: null, gameOver: null,
-  dealNo: 0, handDealer: 0, claimAt: null,
+  dealNo: 0, handDealer: 0, claimAt: null, gameId: null, gameInfo: null,
+  coachRun: { checked: 0, mistakes: 0, lost: 0, bidLost: 0 }, undoUsed: false, handTotals: [0, 0, 0, 0],
 };
 
 function loadSettings() {
@@ -528,6 +552,9 @@ function loadSettings() {
   const st = S.settings.styles;
   S.settings.styles = NO_STYLES.map((d, i) => (i && Array.isArray(st) && Object.hasOwn(STYLES, st[i]) ? st[i] : d));
 }
+let ST = Stats.emptyStats();
+function loadStats() { try { ST = Stats.load(localStorage.getItem('400-stats')); } catch (e) { ST = Stats.emptyStats(); } }
+function saveStats() { try { localStorage.setItem('400-stats', Stats.dump(ST)); } catch (e) {} }
 function saveSettings() {
   try { localStorage.setItem('400-settings', JSON.stringify(S.settings)); } catch (e) {}
 }
@@ -554,6 +581,8 @@ async function newGame() {
   S.lastDelta = [0, 0, 0, 0];
   S.handNo = 0;
   S.gameOver = null;
+  S.gameId = Stats.newId();
+  S.gameInfo = { id: S.gameId, diff: S.rules.difficulty, rules: { target: S.rules.target, win13: S.rules.win13 } };
   S.dealer = Math.floor(Math.random() * 4);
   await startHand();
 }
@@ -564,7 +593,8 @@ async function startHand() {
   clearHints(); setCoach('');
   S.handNo++;
   // A thrown-in deal calls this again for the redeal, which resets these for the new deal.
-  S.dealNo++; S.handDealer = S.dealer; S.claimAt = null;
+  S.dealNo++; S.handDealer = S.dealer; S.claimAt = null; S.coachRun = { checked: 0, mistakes: 0, lost: 0, bidLost: 0 }; S.undoUsed = false;
+  S.handTotals = S.totals.slice();
   await call('set_totals', ...S.totals);
   await call('start_hand', S.dealer);
   S.log = [];
@@ -622,9 +652,10 @@ async function runBidding() {
 async function humanBid(b) {
   if (S.phase !== 'bid' || S.busy || V.bidTurn !== 0) return;
   S.busy = true;
+  const before = { ...S.coachRun };
   await flagBid(b);
   clearHints();
-  if (!(await call('make_bid', 0, b))) { S.busy = false; setMsg('That bid is not allowed.', true); return; }
+  if (!(await call('make_bid', 0, b))) { S.coachRun = before; S.busy = false; setMsg('That bid is not allowed.', true); return; }
   S.log.push(`You bid ${b}.`);
   await runBidding();
 }
@@ -748,6 +779,7 @@ async function endHand() {
     if (o >= 0) S.gameOver = { winner: o, how: `reached ${S.rules.target}` };
     else S.tiedTop = [0, 1].every(t => [t, t + 2].some(p => S.totals[p] >= S.rules.target && S.totals[p ^ 2] >= 0));
   }
+  try { recordStats(delta); } catch (e) {} // statistics must never stop the game
   render('');
   $('handTitle').textContent = S.gameOver ? (S.gameOver.winner === 0 ? 'You win the game!' : 'They win the game') : `Hand ${S.handNo} done`;
   const made = [0, 1, 2, 3].filter(p => V.tricks[p] >= V.bids[p]);
@@ -826,21 +858,73 @@ async function showHint() {
   render();
   maybeAutoPlay(); // a hint pressed during a forced card's pause must not stop it playing
 }
-// With Flag my mistakes on, a clearly weaker bid or card shows a warning.
+// Every bid and card you choose is added to the hand's coach figures; with Flag my mistakes on,
+// a clearly weaker choice also shows a warning.
 async function flagCard(card) {
   if (V.legal.length < 2) { setCoach(''); return; }
   const alts = await coachCheck(), best = alts && alts[0], mine = alts && alts.find(a => a.c === card);
   if (!mine) { setCoach(''); return; }
   const d = best.s - mine.s;
-  if (best.c !== card && d >= 1.5 && $('chkFlag').checked) setCoach(`${cap(label(best.c))} was stronger here: about ${d.toFixed(1)} points better on average.`, true);
+  S.coachRun.checked++; S.coachRun.lost += Math.max(0, d);
+  const mistake = best.c !== card && d >= 1.5;
+  if (mistake) S.coachRun.mistakes++;
+  if (mistake && $('chkFlag').checked) setCoach(`${cap(label(best.c))} was stronger here: about ${d.toFixed(1)} points better on average.`, true);
   else setCoach('');
 }
 async function flagBid(b) {
   const alts = await coachCheck(), best = alts && alts[0], mine = alts && alts.find(a => a.b === b);
   if (!mine) { setCoach(''); return; }
   const d = best.v - mine.v;
-  if (best.b !== b && d >= 0.03 && $('chkFlag').checked) setCoach(`Bidding ${best.b} was stronger here: about ${Math.round(d * 100)}% more chance to win the game.`, true);
+  S.coachRun.checked++; S.coachRun.bidLost += Math.max(0, d);
+  const mistake = best.b !== b && d >= 0.03;
+  if (mistake) S.coachRun.mistakes++;
+  if (mistake && $('chkFlag').checked) setCoach(`Bidding ${best.b} was stronger here: about ${Math.round(d * 100)}% more chance to win the game.`, true);
   else setCoach('');
+}
+
+// A second engine copy works out the perfect-play figure for statistics, so play never waits for it.
+let pworker = null, pseq = 0, perfectToken = 0;
+const ppending = new Map();
+function peng(fn, args, out) {
+  return new Promise((resolve, reject) => {
+    const id = ++pseq;
+    ppending.set(id, { resolve, reject });
+    pworker.postMessage({ id, fn, args, out });
+  });
+}
+// setOut's values ride with the next call: the worker writes OUT after each call (its table
+// snapshot), so values sent ahead in a call of their own would be overwritten.
+let nextOut = null;
+const papi = {
+  call: async (fn, ...a) => { const o = nextOut; nextOut = null; return (await peng(fn, a, o)).r; },
+  list: async (fn, ...a) => (await peng(fn, a)).list,
+  setOut: async v => { nextOut = v; },
+};
+async function runPerfect(gameId, n, finishId) {
+  if (!pworker) return;
+  const token = ++perfectToken;
+  const dealer = S.handDealer, claimAt = S.claimAt, totals = S.handTotals.slice(), win13 = S.rules.win13 ? 1 : 0;
+  try {
+    // Queued together, so a new hand started meanwhile cannot slip between these reads.
+    const [dealt, log, hist] = await Promise.all([
+      Promise.all([0, 1, 2, 3].map(s => list('dealt_list', s))), list('bid_log'), list('history_list'),
+    ]);
+    const bids = [];
+    for (let i = 0; i < log.length; i += 3) bids.push(log.slice(i, i + 3));
+    const rec = { rules: { win13 }, dealer, totals, dealt, bids, hist, claimAt };
+    const lost = await Stats.perfect400(papi, rec, { stale: () => token !== perfectToken });
+    if (token === perfectToken && Stats.setPerfect(ST, gameId, n, finishId, lost)) saveStats();
+  } catch (e) {} // the figure stays missing
+}
+function recordStats(delta) {
+  const hand = {
+    n: S.handNo, undo: S.undoUsed ? 1 : 0, coach: { ...S.coachRun }, score: delta[0], team: delta[0] + delta[2],
+    bid: 1, made: V.tricks[0] >= V.bids[0],
+  };
+  const finishId = Stats.recordHand(ST, S.gameInfo, hand);
+  if (S.gameOver) Stats.finishGame(ST, S.gameId, S.gameOver.winner === 0 ? 'win' : 'loss');
+  saveStats();
+  runPerfect(S.gameId, S.handNo, finishId);
 }
 
 // ---------- Best play column ----------
@@ -1132,13 +1216,13 @@ function lowerCard() {
 
 // ---------- Undo and replay ----------
 function undoPoint(phase, slot) {
-  return { phase, slot, totals: S.totals.slice(), lastDelta: S.lastDelta.slice(), dealer: S.dealer, handNo: S.handNo, log: S.log.slice(), claimAt: S.claimAt };
+  return { phase, slot, totals: S.totals.slice(), lastDelta: S.lastDelta.slice(), dealer: S.dealer, handNo: S.handNo, log: S.log.slice(), coachRun: { ...S.coachRun }, claimAt: S.claimAt };
 }
 async function restorePoint(p) {
   await call('load_state', p.slot);
   Object.assign(S, {
     phase: p.phase, totals: p.totals.slice(), lastDelta: p.lastDelta.slice(), dealer: p.dealer, handNo: p.handNo,
-    log: p.log.slice(), gameOver: null, shownTrick: null, raised: null, claimAt: p.claimAt,
+    log: p.log.slice(), gameOver: null, shownTrick: null, raised: null, coachRun: { ...p.coachRun }, claimAt: p.claimAt,
   });
 }
 const canUndo = () => !S.busy && S.undo.length > 1 && (S.phase === 'handEnd' || (S.phase === 'play' && V.turn === 0));
@@ -1153,6 +1237,7 @@ async function undo() {
   $('dlgHand').close();
   await stopBestLine();
   await restorePoint(p);
+  S.undoUsed = true;
   clearHints(); setCoach('');
   S.busy = false;
   if (p.phase === 'bid') { setMsg('All your cards were forced, so this goes back to the bidding.'); await runBidding(); return; }
@@ -1167,6 +1252,7 @@ async function replayHand() {
   await stopBestLine();
   S.undo.length = 1;
   await restorePoint(S.undo[0]);
+  S.undoUsed = true;
   clearHints(); setCoach('');
   setMsg('Replaying this hand from the deal.');
   await runBidding();
@@ -1301,6 +1387,26 @@ function openSettings() {
   $('dlgSettings').showModal();
 }
 
+// ---------- Statistics dialog ----------
+let statsDiff = 'normal', clearArmed = false;
+function openStats() {
+  $('dlgSettings').close('cancel');
+  statsDiff = (S.rules || S.settings).difficulty || 'normal';
+  clearArmed = false;
+  $('statsClear').textContent = 'Clear statistics';
+  renderStats();
+  $('dlgStats').showModal();
+}
+function renderStats() {
+  const sum = Stats.summarize(ST, statsDiff, '400');
+  document.querySelectorAll('#statsDiff [data-diff]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.diff === statsDiff)));
+  const head = sum.oneColumn ? '<tr><td></td><td>All games</td></tr>' : '<tr><td></td><td>Last 20 games</td><td>All games</td></tr>';
+  $('statsTable').innerHTML = head + sum.rows.map(r => `<tr><td>${r.label}</td>${sum.oneColumn ? '' : `<td>${r.recent}</td>`}<td>${r.overall}</td></tr>`).join('');
+  $('statsNote').textContent = sum.games
+    ? 'The coach judges each choice from what you could see. Perfect play judges each card with every hand visible, so it is harsher. Points are your team\'s less the opponents\'.'
+    : 'No hands played at this difficulty yet.';
+}
+
 function wire() {
   document.addEventListener('pointerdown', e => { lastPointer = e.pointerType || 'mouse'; }, true);
   document.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') lastPointer = 'keyboard'; }, true);
@@ -1328,6 +1434,15 @@ function wire() {
   $('rvClose').onclick = closeReview;
   $('dlgReview').addEventListener('cancel', e => { e.preventDefault(); closeReview(); });
   $('btnInstall').onclick = () => { $('dlgSettings').close('cancel'); installApp(); };
+  $('btnStats').onclick = openStats;
+  $('statsClose').onclick = () => $('dlgStats').close();
+  document.querySelectorAll('#statsDiff [data-diff]').forEach(b => { b.onclick = () => { statsDiff = b.dataset.diff; renderStats(); }; });
+  $('statsClear').onclick = () => {
+    if (!clearArmed) { clearArmed = true; $('statsClear').textContent = 'Tap again to clear'; return; }
+    ST = Stats.emptyStats(); saveStats();
+    clearArmed = false; $('statsClear').textContent = 'Clear statistics';
+    renderStats();
+  };
   $('btnSettings').onclick = openSettings;
   $('btnNew').onclick = () => { if (!S.busy) newGame(); };
   $('btnGames').onclick = () => location.replace('./');
@@ -1445,7 +1560,13 @@ async function boot() {
     $('fatal').innerHTML = `<p class="fatal">The game engine couldn’t start (${String(e && e.message || e)}). Check your connection and reload the page.</p>`;
     return;
   }
+  try {
+    pworker = new Worker('400-worker.js');
+    pworker.onmessage = e => { const { id, error, r, list } = e.data, p = ppending.get(id); ppending.delete(id); if (p) (error ? p.reject(new Error(error)) : p.resolve({ r, list })); };
+    await peng('init', [1]);
+  } catch (e) { pworker = null; }
   loadSettings();
+  loadStats();
   wire();
   newGame();
 }

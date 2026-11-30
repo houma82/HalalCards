@@ -93,6 +93,22 @@ const row = (sum, label) => sum.rows.find(r => r.label === label);
   ok(row(sum, 'Perfect play: tricks given up per hand').overall === '-', 'no perfect figure yet');
 }
 
+// 400 figures: every hand has your own bid
+{
+  const s = Stats.emptyStats();
+  const fh = (n, made, score, team) => ({ n, undo: 0, coach: { checked: 5, mistakes: 1, lost: 2, bidLost: 0.04 }, score, team, bid: 1, made });
+  Stats.recordHand(s, game('f'), fh(1, true, 3, 7));
+  Stats.recordHand(s, game('f'), fh(2, false, -4, -1));
+  Stats.recordHand(s, game('f'), fh(3, true, 6, 2));
+  const sum = Stats.summarize(s, 'normal', '400');
+  ok(row(sum, 'Your bids made').overall === '2 of 3 (67%)', '400 bids made');
+  ok(row(sum, 'Your score per hand').overall === (5 / 3).toFixed(1), '400 score per hand');
+  ok(row(sum, "Your team's score per hand").overall === (8 / 3).toFixed(1), '400 team score per hand');
+  ok(row(sum, 'Coach: game chance given up in bidding per hand').overall === '4.0%', '400 bid value per hand');
+  ok(row(sum, 'Perfect play: points given up per hand').overall === '-', '400 no perfect figure yet');
+  ok(row(Stats.summarize(Stats.emptyStats(), 'easy', '400'), 'Your bids made').overall === '-', '400 no bids yet');
+}
+
 // loadFallback: corrupt, wrong version, and round trip
 {
   ok(Stats.load('not json').v === 1, 'corrupt text loads empty');

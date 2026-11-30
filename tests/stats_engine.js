@@ -110,6 +110,38 @@ function apiFor(W, size, widths) {
     }
   }
 
+  // 400: the perfect-play driver rebuilds the bids (with the scores that set the minimum bid) and the play.
+  {
+    const A = wasm('400.wasm'), OUTA = outOf(A, 256);
+    A.init(44); A.set_options(1);
+    let done = 0;
+    for (let g = 0; done < 4 && g < 12; g++) {
+      const totals = g % 2 ? [31, 12, 40, -6] : [0, 0, 0, 0];
+      A.set_totals(...totals);
+      A.start_hand(g % 4);
+      while (A.get_phase() === 0) { const t = A.bid_turn(); A.make_bid(t, A.ai_bid(t)); }
+      if (A.get_phase() === 4) continue;
+      while (A.get_phase() === 2) A.play(A.ai_move(A.get_turn()));
+      const log = OUTA(A.bid_log() * 3), bids = [];
+      for (let i = 0; i < log.length; i += 3) bids.push(log.slice(i, i + 3));
+      const rec = {
+        rules: { win13: 1 }, dealer: g % 4, totals,
+        dealt: [0, 1, 2, 3].map(s => OUTA(A.dealt_list(s))), bids, hist: OUTA(A.history_list()), claimAt: null,
+      };
+      const C = wasm('400.wasm'); C.init(9);
+      const lost = await Stats.perfect400(apiFor(C, 256, { dd_analyze: 3, bid_log: 3 }), rec, { nodeLimitK: 200 });
+      ok(typeof lost === 'number' && lost >= 0, `perfect400 gives a cost, deal ${g}`);
+      ok(same(OUTA(A.history_list()), outOf(C, 256)(C.history_list())), `400 rebuilt play matches, deal ${g}`);
+      ok(same([0, 1, 2, 3].map(s => C.get_bid(s)), [0, 1, 2, 3].map(s => A.get_bid(s))), `400 rebuilt bids match, deal ${g}`);
+      const half = { ...rec, claimAt: 20 };
+      const D = wasm('400.wasm'); D.init(9);
+      const part = await Stats.perfect400(apiFor(D, 256, { dd_analyze: 3, bid_log: 3 }), half, { nodeLimitK: 200 });
+      ok(typeof part === 'number' && part <= lost + 1e-9, `400 cards after a claim are not counted, deal ${g}`);
+      done++;
+    }
+    ok(done === 4, '400 played four deals');
+  }
+
   console.log(fails ? `${fails} failures` : 'stats_engine: all passed');
   process.exit(fails ? 1 : 0);
 })();

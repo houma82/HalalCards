@@ -1,6 +1,6 @@
-// Statistics for Leekha and Tarneeb: game and hand records kept on the device, the figures the
+// Statistics for Leekha, Tarneeb and 400: game and hand records kept on the device, the figures the
 // Statistics dialog shows, and the perfect-play figure worked out in a second engine copy.
-// Used by leekha.html and tarneeb.html (as the global Stats) and by the Node tests.
+// Used by leekha.html, tarneeb.html and 400.html (as the global Stats) and by the Node tests.
 (function (root) {
   const DIFFS = ['easy', 'normal', 'hard'];
   const KEEP = 21; // the current game plus the 20 before it keep their hand records
@@ -117,6 +117,14 @@
       { label: 'Coach: game chance given up in bidding per hand', fmt: t => { const x = perHand(t, 'bidLost'); return x === null ? '-' : (x * 100).toFixed(1) + '%'; } },
       { label: 'Perfect play: tricks given up per hand', fmt: t => num(avg(t, 'perfect')) },
       UNDO],
+    400: [...TOP,
+      { label: 'Your score per hand', fmt: t => num(avg(t, 'score')) },
+      { label: "Your team's score per hand", fmt: t => num(avg(t, 'team')) },
+      { label: 'Your bids made', fmt: t => { const b = count(t, 'myBids'), m = count(t, 'myMade'); return b ? `${m} of ${b} (${pct(m / b)})` : '-'; } },
+      ...COACH,
+      { label: 'Coach: game chance given up in bidding per hand', fmt: t => { const x = perHand(t, 'bidLost'); return x === null ? '-' : (x * 100).toFixed(1) + '%'; } },
+      { label: 'Perfect play: points given up per hand', fmt: t => num(avg(t, 'perfect')) },
+      UNDO],
   };
   function summarize(stats, diff, game) {
     const grp = stats.groups[diff];
@@ -184,7 +192,22 @@
     return lost;
   }
 
-  const api = { emptyStats, load, dump, newId, recordHand, setPerfect, finishGame, summarize, perfectLeekha, perfectTarneeb };
+  // The scores before the hand set each player's minimum bid, so they are restored before the bids.
+  async function perfect400(api, rec, { nodeLimitK = 1500, approxDepth = 1, stale = () => false } = {}) {
+    await api.call('set_options', rec.rules.win13);
+    await api.call('set_totals', ...rec.totals);
+    await api.setOut(seatsOf(rec.dealt));
+    if (!(await api.call('load_deal', rec.dealer))) return null;
+    for (const [seat, bid] of rec.bids) if (!(await api.call('make_bid', seat, bid))) return null;
+    const mine = await yourPositions(api, rec.hist, rec.claimAt === null ? rec.hist.length : rec.claimAt);
+    if (!mine) return null;
+    mine.cards = rec.hist;
+    const lost = await sumCosts(api, mine, [nodeLimitK, approxDepth], (vals, v) => Math.max(...vals) - v, stale);
+    await api.call('dd_done');
+    return lost;
+  }
+
+  const api = { emptyStats, load, dump, newId, recordHand, setPerfect, finishGame, summarize, perfectLeekha, perfectTarneeb, perfect400 };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Stats = api;
 })(this);
