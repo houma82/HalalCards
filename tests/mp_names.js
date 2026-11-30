@@ -49,7 +49,7 @@ const web = f => require('fs').readFileSync(require('path').join(__dirname, '..'
 const pg = web('mp-page.js');
 assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(pg), 'mp-page.js never builds HTML from strings');
 assert.ok(/I18n\.isolate\(m\.p\.name\)/.test(pg), 'mp-page.js isolates names in notices');
-for (const f of ['tarneeb.html']) {
+for (const f of ['tarneeb.html', 'four-hundred.html']) {
   const src = web(f);
   assert.ok(/const name = s => I18n\.seatName\(s\);/.test(src), f + ' draws seat names through I18n.seatName');
   assert.ok(src.includes('<script src="mp-page.js"></script>'), f + ' loads mp-page.js');
