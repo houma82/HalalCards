@@ -1,0 +1,63 @@
+'use strict';
+// Every message a client sends is checked here, strictly, before the Room looks at it.
+const { TOKEN_RE } = require('./ids.js');
+
+const VERSION = 1; // raise when pages and server stop understanding each other
+const LIMITS = { bytes: 2048, perSecond: 10, closeAbove: 30, connections: 8, name: 16 };
+const TIMERS = [0, 30, 60, 120];
+const LEVELS = ['easy', 'normal', 'hard'];
+const ORIGINS = ['https://houma82.github.io'];
+const DEV_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/;
+
+const allowedOrigin = o => typeof o === 'string' && (ORIGINS.includes(o) || DEV_ORIGIN.test(o));
+const isInt = (x, lo, hi) => Number.isInteger(x) && x >= lo && x <= hi;
+const plain = x => x !== null && typeof x === 'object' && Object.getPrototypeOf(x) === Object.prototype;
+const only = (o, keys) => Object.keys(o).every(k => keys.includes(k));
+const bot = b => b === null || (plain(b) && only(b, ['level', 'style']) && LEVELS.includes(b.level) && isInt(b.style, 0, 4));
+const moveValue = v => isInt(v, 0, 51) || (Array.isArray(v) && v.length <= 3 && v.every(x => isInt(x, 0, 51)));
+
+const SHAPES = {
+  hello: o => only(o, ['t', 'v', 'name', 'token']) && isInt(o.v, 0, 1e9) && typeof o.name === 'string' &&
+    (o.token === undefined || (typeof o.token === 'string' && TOKEN_RE.test(o.token))),
+  sit: o => only(o, ['t', 'seat']) && isInt(o.seat, 0, 3),
+  stand: o => only(o, ['t']),
+  setup: o => only(o, ['t', 'rules', 'bots', 'timer']) && plain(o.rules) && Array.isArray(o.bots) && o.bots.length === 4 &&
+    o.bots.every(bot) && TIMERS.includes(o.timer),
+  start: o => only(o, ['t']),
+  move: o => only(o, ['t', 'm']) && plain(o.m) && Object.keys(o.m).length <= 4 && Object.values(o.m).every(moveValue),
+  next: o => only(o, ['t']),
+  rematch: o => only(o, ['t']),
+  admit: o => only(o, ['t', 'id', 'seat']) && isInt(o.id, 1, 1e9) && isInt(o.seat, 0, 3),
+  refuse: o => only(o, ['t', 'id']) && isInt(o.id, 1, 1e9),
+  leave: o => only(o, ['t']),
+};
+
+function parseClient(text) {
+  if (typeof text !== 'string' || text.length > LIMITS.bytes || new TextEncoder().encode(text).length > LIMITS.bytes) return null;
+  let o;
+  try { o = JSON.parse(text); } catch (e) { return null; }
+  if (!plain(o) || typeof o.t !== 'string' || !Object.hasOwn(SHAPES, o.t)) return null;
+  return SHAPES[o.t](o) ? o : null;
+}
+
+// The first value in each of the game's lists is its default.
+function checkRules(schema, rules) {
+  if (!plain(rules) || !Object.keys(rules).every(k => Object.hasOwn(schema, k))) return null;
+  const r = {};
+  for (const k of Object.keys(schema)) {
+    if (!Object.hasOwn(rules, k)) r[k] = schema[k][0];
+    else if (schema[k].includes(rules[k])) r[k] = rules[k];
+    else return null;
+  }
+  return r;
+}
+
+// Control characters, zero-width marks and bidi embeddings, overrides and isolates could hide or reorder the text around a name.
+const STRIP = /[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁠-⁯﻿]/g;
+function cleanName(s) {
+  if (typeof s !== 'string' || s.length > 200 || !s.isWellFormed()) return null;
+  const t = s.normalize('NFC').replace(/\s+/g, ' ').replace(STRIP, '').trim();
+  return Array.from(t).slice(0, LIMITS.name).join('').trim() || null;
+}
+
+module.exports = { VERSION, LIMITS, TIMERS, LEVELS, allowedOrigin, parseClient, checkRules, cleanName };
