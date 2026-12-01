@@ -130,7 +130,7 @@ function fromServer(v) {
   return {
     phase, turn: v.turn, contract: v.contract, owner: v.owner, leader: v.leader, tricksDone: v.tricksDone,
     hist: 52 - v.counts.reduce((a, b) => a + b, 0), pts: v.points, trick: v.trick, counts: v.counts,
-    lastTrick: v.lastTrick, lastLeader: v.lastLeader, layout: v.layout, finish: v.out, doubled: v.doubled,
+    lastTrick: v.lastTrick, lastLeader: v.lastLeader, layout: v.layout, finish: v.out, doubled: v.doubled, dblGone: v.dblGone, shown: v.shown,
     doublable: v.doublable, hand: v.hand, legal: v.legal, myDouble: v.myDouble, dblDone: v.dblDone,
     used: v.used, results: v.results, kingdom: v.kingdom, dealsDone: v.dealsDone,
   };
@@ -636,7 +636,7 @@ function styleTag(s) {
   const k = s && S.rules && S.rules.styles ? S.rules.styles[s] : 'steady';
   return STYLES[k] && k !== 'steady' ? ` <span class="style-tag">${styleName(k)}</span>` : '';
 }
-const rowName = s => (team() ? t(s ? 'c.them' : 'c.us') : name(s));
+const rowName = s => (team() ? t('tx.pair', { a: name(s), b: name(s + 2) }) : name(s));
 function renderDealTable() {
   const r = S.dealResult;
   const taken = s => (team() ? r.pts[s] + r.pts[s ^ 2] : r.pts[s]);
@@ -1221,6 +1221,18 @@ function seatMeta(s) {
   return `<div class="meta">${t('tx.takenPts', { pts: team() ? V.pts[s] + V.pts[s ^ 2] : V.pts[s] })}</div>`;
 }
 
+const CROWN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 18h18v2H3zM3 7l5 4 4-6 4 6 5-4-2 9H5z"/></svg>';
+// Cards the whole table knows a seat holds: its doubled cards not yet played, and the layout's shown 2s.
+function seatCards(s) {
+  if (V.phase < 2) return '';
+  const gone = new Set(V.dblGone || []), cs = [];
+  for (let i = 0; i < V.doubled.length; i += 2)
+    if (V.doubled[i + 1] === s && !gone.has(V.doubled[i])) cs.push(`<span title="${t('tx.dblBy')}">${chip(V.doubled[i])}<span class="x2">${t('tx.dblBadge')}</span></span>`);
+  const sh = V.shown || [];
+  for (let i = 0; i < sh.length; i += 2) if (sh[i + 1] === s) cs.push(`<span title="${t('tx.shownTwo')}">${chip(sh[i])}</span>`);
+  return cs.length ? `<div class="seat-cards">${cs.join('')}</div>` : '';
+}
+
 function render(status) {
   if (!V) return;
   $('claimPanel').hidden = S.phase !== 'claim';
@@ -1230,8 +1242,8 @@ function render(status) {
     const el = $('seat' + s);
     el.className = `seat ${POS[s]}${turn === s ? ' turn' : ''}`;
     el.innerHTML = `
-      <div class="name">${name(s)}${styleTag(s)}${V.owner === s && S.firstOwner >= 0 ? ` <span class="chip" title="${t('tx.owner')}">${t('tx.ownerChip')}</span>` : ''}${team() && s === 2 ? ` <span class="chip partner">${t('c.partnerChip')}</span>` : ''}</div>
-      ${seatMeta(s)}
+      <div class="name">${name(s)}${styleTag(s)}${V.owner === s && S.firstOwner >= 0 ? ` <span class="chip king" title="${t('tx.owner')}">${CROWN}${t('tx.ownerChip')}</span>` : ''}${team() && s === 2 ? ` <span class="chip partner">${t('c.partnerChip')}</span>` : ''}</div>
+      ${seatMeta(s)}${seatCards(s)}
       ${s === 0 ? '' : `<div class="backs">${'<i></i>'.repeat(V.counts[s])}</div>`}`;
   }
 
@@ -1266,26 +1278,31 @@ function render(status) {
   $('dblPanel').hidden = !doubling;
   if (doubling) {
     const n = S.dblSel.size;
-    $('dblGo').textContent = n ? tn('tx.dblConfirm', n, { n }) : t('tx.dblNone');
+    $('dblGo').textContent = n ? tn('tx.dblConfirm', n, { n }) : t('tx.dblGo');
+    $('dblGo').disabled = !n;
+    const box = $('dblCards');
+    box.innerHTML = '';
+    DCARDS.forEach((c, i) => {
+      if (!(V.doublable >> i & 1)) return;
+      const b = cardEl(c, 'button');
+      b.type = 'button';
+      b.setAttribute('aria-pressed', S.dblSel.has(c) ? 'true' : 'false');
+      if (S.dblSel.has(c)) b.classList.add('sel');
+      b.onclick = e => tapCard(c, e);
+      box.appendChild(b);
+    });
   }
 
   // Your hand
   const hand = V.hand.slice().sort((a, b) => sortKey(a) - sortKey(b));
   const legal = play && playing() && V.turn === 0 && !S.busy ? new Set(V.legal) : null;
-  const dbl = doubling ? new Set(DCARDS.filter((c, i) => V.doublable >> i & 1)) : null;
   const handEl = $('hand');
   handEl.innerHTML = '';
   handEl.style.setProperty('--n', hand.length);
   for (const c of hand) {
     const b = cardEl(c, 'button');
     b.type = 'button';
-    if (dbl) {
-      if (dbl.has(c)) {
-        b.onclick = e => tapCard(c, e);
-        b.setAttribute('aria-pressed', S.dblSel.has(c) ? 'true' : 'false');
-        if (S.dblSel.has(c)) b.classList.add('sel');
-      } else { b.disabled = true; b.classList.add('idle'); }
-    } else if (legal) {
+    if (legal) {
       if (!legal.has(c)) b.disabled = true;
       b.onclick = e => tapCard(c, e);
       if (S.raised === c) { b.classList.add('raised'); b.setAttribute('aria-pressed', 'true'); }
@@ -1303,10 +1320,12 @@ function render(status) {
   const parts = [`<div>${t('tx.dealN', { n: Math.min(S.dealsDone + (S.phase === 'dealEnd' ? 0 : 1), kind().deals), m: kind().deals })}</div>`];
   if (V.contract >= 0 && S.firstOwner >= 0) {
     parts.push(`<div class="contract-line"><b>${cName(V.contract)}</b> · ${tSeat('tx.kingdomOf', V.owner)}</div>`);
-    const d = [0, 1, 2, 3].map(s => V.doubled.filter((x, i) => i % 2 === 0 && V.doubled[i + 1] === s)).map((cs, s) => (cs.length ? tSeat('tx.doubles', s, { cards: cs.map(c => chip(c)).join(' ') }) : '')).filter(Boolean);
-    if (d.length) parts.push(`<div class="contract-line">${d.join(' ')}</div>`);
   } else if (S.firstOwner >= 0) parts.push(`<div class="contract-line">${tSeat('tx.kingdomOf', V.owner)}</div>`); // i18n-ok
   $('contract').innerHTML = parts.join('');
+  const tag = $('gameTag');
+  tag.hidden = S.firstOwner < 0;
+  tag.dir = I18n.lang() === 'ar' ? 'rtl' : 'ltr'; // the table itself stays left to right
+  if (!tag.hidden) tag.innerHTML = (V.contract >= 0 ? `<b>${cName(V.contract)}</b>` : '') + `<span>${tSeat('tx.kingdomOf', V.owner)}</span>` + `<span>${t('tx.dealN', { n: Math.min(S.dealsDone + (S.phase === 'dealEnd' ? 0 : 1), kind().deals), m: kind().deals })}</span>`;
   $('scores').innerHTML = `<tr><td style="color:var(--muted)">${t(team() ? 'tx.teams' : 'tx.players')}</td><td style="color:var(--muted)">${t('c.last')}</td><td style="color:var(--muted)">${t('c.total')}</td></tr>` +
     scoreRows().map(s => `<tr><td>${team() ? `<span class="team t${s}"></span>` : ''}${rowName(s)}</td><td>${S.lastDelta[s] ? signed(S.lastDelta[s]) : ''}</td><td>${S.totals[s]}</td></tr>`).join('');
   $('kingdoms').innerHTML = kingdomGrid();
@@ -1418,6 +1437,7 @@ function wire() {
   $('btnHandUndo').onclick = undo;
   $('btnHandReplay').onclick = replayDeal;
   $('dblGo').onclick = humanDouble;
+  $('dblSkip').onclick = () => { S.dblSel = new Set(); humanDouble(); };
   $('btnLang').onclick = () => I18n.setLang(I18n.lang() === 'ar' ? 'en' : 'ar');
   I18n.onChange = relang;
   $('btnInstall').onclick = () => { $('dlgSettings').close('cancel'); installApp(); };

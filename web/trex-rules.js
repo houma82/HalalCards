@@ -57,13 +57,17 @@
     return s;
   }
 
-  function take(st, w, c) {
+  // The taker w takes card c in a trick led by l. A doubled card taken by the doubler's side gives the
+  // bonus to the opponent who led the trick, or costs single when the doubler's side led it.
+  function take(st, w, c, l) {
     const b = base(st.contract, c);
     if (!b) return;
     const d = st.doubles.get(c);
-    if (d === undefined || d === w || (st.partnership && (d % 2) === (w % 2))) { st.pts[w] -= b; return; }
+    const same = (x, y) => x === y || (st.partnership && (x % 2) === (y % 2));
+    const g = d === undefined ? -1 : !same(d, w) ? d : !same(d, l) ? l : -1;
+    if (g < 0) { st.pts[w] -= b; return; }
     const dv = c === KH ? 75 : 25;
-    st.pts[w] -= b + dv; st.pts[d] += dv;
+    st.pts[w] -= b + dv; st.pts[g] += dv;
   }
 
   function finished(st) {
@@ -98,7 +102,7 @@
     let wi = 0;
     for (let i = 1; i < 4; i++) if (suit(st.trick[i]) === led && rank(st.trick[i]) > rank(st.trick[wi])) wi = i;
     const w = (st.leader + wi) % 4;
-    for (const c of st.trick) { take(st, w, c); st.taken.add(c); }
+    for (const c of st.trick) { take(st, w, c, st.leader); st.taken.add(c); }
     if (st.contract === 3 || st.contract === 5) st.pts[w] -= 15;
     st.tricks++;
     st.trick = []; st.leader = st.turn = w;

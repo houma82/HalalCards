@@ -34,13 +34,14 @@ Nothing is ever forced: a penalty card may be kept or thrown whenever the rules 
 - The owner plays first. On your turn you must play a playable card if you have one; you pass only when you have none.
 - Once three players are out, the last player takes 50 at once.
 - Partnership: finishing points are added per team (a team can take 200 and 150).
+- Partnership: once every player has had a first turn (a play or a pass), each 2 still in a hand is shown face up to everyone until it is played, unless one team holds all four 2s.
 
 ## Doubling (King of hearts and Queens, and the king and queens inside Complex)
 
 - Before play starts, every holder decides at the same time, as with passing in Leekha, whether to double the king of hearts or any of their queens; the doubles are then shown together. Each queen is doubled on its own, so a player with three queens may double one, two or all three.
 - A doubled card taken by someone else: the taker loses double (150 or 50) and the doubler gains the single value (75 or 25). The total stays -75 or -25.
-- The doubler takes their own doubled card: they lose the single value only.
-- Partnership, the doubler's partner takes it: the team loses the single value (only team scores are kept).
+- The doubler's side takes it (the doubler, or in partnership the doubler's partner) in a trick an opponent led: the taker loses double and the opponent who led the trick gains the single value. The total stays the same.
+- The doubler's side takes it in a trick its own side led: the taker loses the single value only.
 
 ## Complex: 2 contracts per kingdom, 8 deals
 

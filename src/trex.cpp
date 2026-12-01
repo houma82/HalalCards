@@ -129,16 +129,18 @@ static int trickWinIdx(const State& st) {
   return best;
 }
 
-// The taker w takes card c: the base penalty, or with a double, the taker loses double and the doubler
-// gains single unless the doubler (or, in partnership, the doubler's partner) took it.
-static inline void takeCard(State& st, int w, int c) {
+// The taker w takes card c in a trick led by seat l: the base penalty, or with a double, the taker loses
+// double and the doubler gains single. When the doubler's side takes it, the opponent who led the trick
+// gains instead; in a trick the doubler's side led, the taker loses single.
+static inline void takeCard(State& st, int w, int c, int l) {
   int b = cardBase(st.contract, c);
   if (!b) return;
   int di = dIndex(c);
   if (di >= 0 && (st.dbl >> di & 1)) {
     int d = st.doubler[di], dv = di == 0 ? 75 : 25;  // only the doubled card's own penalty doubles
-    if (sameTeam(d, w)) st.pts[w] -= b;
-    else { st.pts[w] -= b + dv; st.pts[d] += dv; }
+    int g = !sameTeam(d, w) ? d : !sameTeam(d, l) ? l : -1;
+    if (g < 0) st.pts[w] -= b;
+    else { st.pts[w] -= b + dv; st.pts[g] += dv; }
   } else st.pts[w] -= b;
 }
 
@@ -201,7 +203,7 @@ static int applyMove(State& st, int c) {
   st.trick[st.trickLen++] = c;
   if (st.trickLen < 4) { st.turn = (seat + 1) & 3; return -1; }
   int w = (st.leader + trickWinIdx(st)) & 3;
-  for (int i = 0; i < 4; i++) { takeCard(st, w, st.trick[i]); st.taken |= bit(st.trick[i]); }
+  for (int i = 0; i < 4; i++) { takeCard(st, w, st.trick[i], st.leader); st.taken |= bit(st.trick[i]); }
   if (st.contract == 3 || st.contract == 5) st.pts[w] -= 15;
   st.tricksDone++;
   st.trickLen = 0;
@@ -449,10 +451,17 @@ static int layoutPolicy(const State& st, int me, u64 L) {
   return best;
 }
 
+#ifndef HUNT_W
+#define HUNT_W 20
+#endif
 static int trickPolicy(const State& st, int me, u64 L) {
   int k = st.contract;
   u64 P = penaltyCards(k), oth = others(st, me);
   if (st.trickLen == 0) {
+    // Doubled cards an opponent still holds: leading under one may force it out (the hunt).
+    u64 hunt = 0;
+    for (int i = 0; i < 5; i++)
+      if ((st.dbl >> i & 1) && !sameTeam(st.doubler[i], me) && (oth & bit(DCARD[i]))) hunt |= bit(DCARD[i]);
     int best = -1, bestV = 1 << 30;
     for (u64 m = L; m; m &= m - 1) {
       int c = lowestBit(m);
@@ -462,6 +471,7 @@ static int trickPolicy(const State& st, int me, u64 L) {
       else {
         v = popc(lo) * 10;
         if (!lo) v -= cardBase(k, c);
+        if (hunt & above(c)) v -= HUNT_W;
       }
       v = v * 4 + rndInt(4);
       if (v < bestV) { bestV = v; best = c; }
@@ -871,15 +881,18 @@ static void ddBounds(const State& st, int& lo, int& hi) {
   u64 open = penaltyCards(st.contract) & ~st.taken;
   for (; open; open &= open - 1) {
     int c = lowestBit(open), b = cardBase(st.contract, c), di = dIndex(c), mn = 0, mx = 0;
-    for (int w = 0; w < 4; w++) {
+    bool first = true;
+    for (int w = 0; w < 4; w++) for (int l = 0; l < 4; l++) {  // every taker and leader of the trick
       int d = 0;
       if (di >= 0 && (st.dbl >> di & 1)) {
         int dd = st.doubler[di], dv = di == 0 ? 75 : 25;
-        if (sameTeam(dd, w)) d = ddSide(w) ? -b : 0;
-        else d = (ddSide(w) ? -(b + dv) : 0) + (ddSide(dd) ? dv : 0);
+        int g = !sameTeam(dd, w) ? dd : !sameTeam(dd, l) ? l : -1;
+        if (g < 0) d = ddSide(w) ? -b : 0;
+        else d = (ddSide(w) ? -(b + dv) : 0) + (ddSide(g) ? dv : 0);
       } else d = ddSide(w) ? -b : 0;
-      if (w == 0 || d < mn) mn = d;
-      if (w == 0 || d > mx) mx = d;
+      if (first || d < mn) mn = d;
+      if (first || d > mx) mx = d;
+      first = false;
     }
     lo += mn; hi += mx;
   }

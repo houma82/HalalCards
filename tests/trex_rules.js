@@ -162,8 +162,28 @@ assert.deepStrictEqual(complexQueen(1, 1), [-85, 25, 0, 0], 'complex partnership
 assert.deepStrictEqual(complexQueen(1, 2), [-60, 0, 0, 0], 'complex partnership: partner doubled, single');
 {
   const st = R.create([[], [], [], []], 0, 5, 0);
-  st.doubles.set(23, 1); R.take(st, 0, 23);
+  st.doubles.set(23, 1); R.take(st, 0, 23, 0);
   assert.deepStrictEqual(st.pts, [-60, 25, 0, 0], 'reference: doubled queen of diamonds');
+}
+
+// The doubler's side takes the doubled king in a trick an opponent led: the leader gets the bonus.
+function ownKingLedBy(partnership) {
+  W.init(2); W.set_options(partnership);
+  build({ [KH]: 0, 39: 1 }, (s, c) => !hearts(c) || s === 1);
+  W.load_deal(1); W.choose_contract(0); W.set_doubles(0, 1); W.apply_doubles();
+  W.play(39);
+  for (let i = 0; i < 3; i++) W.play(list('legal_list', W.get_turn())[0]);
+  return [0, 1, 2, 3].map(s => W.get_pts(s));
+}
+assert.deepStrictEqual(ownKingLedBy(0), [-150, 75, 0, 0], 'own doubled king in a trick another player led');
+assert.deepStrictEqual(ownKingLedBy(1), [-150, 75, 0, 0], 'own doubled king in a trick an opponent led');
+{
+  const st = R.create([[], [], [], []], 0, 0, 1);
+  st.doubles.set(KH, 0); R.take(st, 2, KH, 3);
+  assert.deepStrictEqual(st.pts, [0, 0, -150, 75], 'reference: the partner takes it in a trick an opponent led');
+  const st2 = R.create([[], [], [], []], 0, 0, 1);
+  st2.doubles.set(KH, 0); R.take(st2, 2, KH, 0);
+  assert.deepStrictEqual(st2.pts, [0, 0, -75, 0], 'reference: in a trick its own side led, single');
 }
 
 // The doubler takes their own king.

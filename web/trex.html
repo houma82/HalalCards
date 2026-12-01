@@ -103,6 +103,19 @@ h1 small { font-size: 14px; font-weight: 500; color: var(--muted); margin-inline
 .seat.turn { box-shadow: 0 0 0 2px var(--glow) inset; }
 .chip { font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 99px; background: var(--table-ink); color: var(--table-dark); }
 .chip.partner { background: transparent; border: 1px solid var(--table-ink); color: var(--table-ink); }
+.chip.king { background: #e7b934; color: #3a2a00; display: inline-flex; align-items: center; gap: 3px; }
+.chip.king svg { width: 12px; height: 12px; }
+/* Cards everyone knows a seat holds: its live doubles (×2) and, in the layout, its shown 2s. */
+.seat-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; font-size: 16px; margin-top: 2px; }
+.seat-cards .cc { margin: 0; }
+.seat-cards .x2 { font-size: 12px; font-weight: 700; background: #111; color: #fff; border-radius: 4px; padding: 0 3px; margin-inline-start: 1px; }
+/* The game and kingdom in play, in the table's top-left corner. */
+.game-tag { position: absolute; top: 10px; left: 12px; z-index: 2; max-width: calc(50% - 80px); display: flex; flex-direction: column; gap: 1px;
+  background: rgba(0,0,0,.28); border-radius: 8px; padding: 4px 9px; line-height: 1.25; pointer-events: none; }
+.game-tag[hidden] { display: none; }
+.game-tag b { font-size: 18px; font-family: "Reem Kufi", "Rubik", sans-serif; }
+.game-tag span { font-size: 12px; opacity: .85; }
+@media (max-width: 560px) { .game-tag { top: 6px; left: 6px; max-width: calc(50% - 50px); padding: 3px 6px; } .game-tag b { font-size: 14px; } .game-tag span { font-size: 10.5px; } .seat-cards { font-size: 13px; } }
 .backs { display: flex; margin-top: 2px; }
 .backs i { width: 12px; height: 18px; border-radius: 2px; background: var(--back); border: 1px solid var(--table-ink); margin-left: -6px; opacity: .9; }
 .backs i:first-child { margin-left: 0; }
@@ -334,6 +347,11 @@ body:not(.online) .online-only { display: none !important; }
 .btn.contract-btn small { font-size: 11px; color: var(--muted); font-weight: 400; }
 .dbl-panel { width: min(360px, calc(100vw - 40px)); max-width: none; }
 .dbl-why { font-size: 13px; color: var(--muted); margin: 4px 0 8px; }
+.dbl-btns { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.dbl-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 4px 0 10px; }
+.dbl-cards .card { --w: 58px; cursor: pointer; }
+.dbl-cards .card.sel { box-shadow: 0 0 0 4px #e7b934; transform: translateY(-6px); }
+.dbl-cards .card.hint { outline: 2px dashed var(--glow); outline-offset: 2px; }
 .card .dbl-b { position: absolute; left: 3px; bottom: 3px; background: #111; color: #fff; font-size: 10px; font-weight: 700; border-radius: 4px; padding: 0 3px; line-height: 1.4; }
 .board { position: absolute; inset: 14% 18%; display: grid; grid-template-rows: repeat(4, 1fr); gap: 4px; align-content: center; justify-items: center; }
 .board[hidden] { display: none; }
@@ -399,6 +417,7 @@ body:not(.online) .online-only { display: none !important; }
         <div class="seat right" id="seat1"></div>
         <div class="seat bottom" id="seat0"></div>
         <div class="mp-timer" id="mpTimer" hidden></div>
+        <div class="game-tag" id="gameTag" hidden></div>
         <div class="center" id="center">
           <div class="slot bottom" id="slot0"></div><div class="slot right" id="slot1"></div>
           <div class="slot top" id="slot2"></div><div class="slot left" id="slot3"></div>
@@ -411,7 +430,8 @@ body:not(.online) .online-only { display: none !important; }
           <div class="recv-panel dbl-panel" id="dblPanel" hidden>
             <div class="recv-title" data-t="tx.dblTitle">Double?</div>
             <div class="dbl-why" data-t="tx.dblWhy">Tap the cards you want to double, then confirm.</div>
-            <button class="btn primary" id="dblGo"></button>
+            <div class="dbl-cards" id="dblCards"></div>
+            <div class="dbl-btns"><button class="btn" id="dblSkip" type="button" data-t="tx.dblNone">No double</button><button class="btn primary" id="dblGo" type="button"></button></div>
           </div>
           <div class="recv-panel claim-panel" id="claimPanel" hidden>
             <div class="recv-title" id="claimTitle"></div>
