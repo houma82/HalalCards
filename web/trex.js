@@ -72,7 +72,7 @@ function onEngineMessage(e) {
   pending.delete(id);
   if (!p) return;
   if (error) { p.reject(new Error(error)); return; }
-  V = view;
+  if (!M.on) V = view; // online, V comes from the server and the engine only replays finished deals
   p.resolve({ r, list });
 }
 const call = async (fn, ...args) => (await eng(fn, ...args)).r;
@@ -112,6 +112,36 @@ function saveSettings() {
 const GAME = 'trex';
 const STORE = Stats.store(() => localStorage, 'trex-stats');
 const STORE_ONLINE = Stats.store(() => localStorage, 'trex-stats-online');
+
+// ---------- Online play ----------
+// M.on: this page plays a room on the server. V then comes from the server's view (already turned so you
+// are seat 0, and reshaped by fromServer to the engine worker's snapshot), moves are sent instead of played,
+// and the engine only replays finished deals for the deal dialog, Best play, the review and Copy deal.
+const M = MPPage.state({ passKey: '' });
+const STYLE_KEYS = Object.keys(STYLES); // in engine id order, 0 to 4
+// The rules the host can set, with the settings dialog's labels; the first option is the server's default.
+const TX_RULES = [
+  { rule: 'partnership', label: 'tx.modeLabel', options: [[true, 'tx.modeTeam'], [false, 'tx.modeSolo']] },
+  { rule: 'complex', label: 'tx.kindLabel', options: [[false, 'tx.kindKingdoms'], [true, 'tx.kindComplex']] },
+];
+const SERVER_PHASE = { choose: 0, double: 1, play: 2, handOver: 4 };
+function fromServer(v) {
+  const phase = v.phase === 'play' && v.contract === LAYOUT ? 3 : SERVER_PHASE[v.phase];
+  return {
+    phase, turn: v.turn, contract: v.contract, owner: v.owner, leader: v.leader, tricksDone: v.tricksDone,
+    hist: 52 - v.counts.reduce((a, b) => a + b, 0), pts: v.points, trick: v.trick, counts: v.counts,
+    lastTrick: v.lastTrick, lastLeader: v.lastLeader, layout: v.layout, finish: v.out, doubled: v.doubled,
+    doublable: v.doublable, hand: v.hand, legal: v.legal, myDouble: v.myDouble, dblDone: v.dblDone,
+    used: v.used, results: v.results, kingdom: v.kingdom, dealsDone: v.dealsDone,
+  };
+}
+// No trumps: the highest card of the suit led takes the trick.
+function trickWinner(cards, leader) {
+  let w = 0;
+  cards.forEach((c, i) => { if (suitOf(c) === suitOf(cards[0]) && rankOf(c) > rankOf(cards[w])) w = i; });
+  return (leader + w) % 4;
+}
+const rulesFrom = r => ({ mode: r.partnership === false ? 'solo' : 'team', kind: r.complex ? 'complex' : 'kingdoms' });
 
 async function pushEngineSettings() {
   await call('set_options', team() ? 1 : 0);
@@ -180,6 +210,7 @@ async function startDeal() {
 async function humanChoose(c) {
   if (S.phase !== 'choose' || S.busy || V.owner !== 0) return;
   if (!((maskOf(kind().contracts) & ~S.used[0]) >> c & 1)) return;
+  if (M.on) { sendMove({ contract: c }); return; }
   S.busy = true;
   await flagContract(c);
   clearHints();
@@ -215,9 +246,10 @@ async function runDoubling() {
 
 async function humanDouble() {
   if (S.phase !== 'double' || S.busy) return;
-  S.busy = true;
   let m = 0;
   DCARDS.forEach((c, i) => { if (S.dblSel.has(c)) m |= 1 << i; });
+  if (M.on) { sendMove({ double: m & V.doublable }); return; }
+  S.busy = true;
   await flagDouble(m & V.doublable);
   clearHints();
   await finishDoubling(m & V.doublable);
@@ -355,6 +387,7 @@ async function doPlay(card) {
 async function humanPlay(card) {
   if (S.phase !== 'play' || S.busy || V.turn !== 0 || !V.legal.includes(card)) return;
   S.raised = null;
+  if (M.on) { sendMove({ play: card }); return; }
   S.busy = true;
   const slot = 1 + S.undo.length; // slot 1 is the deal after the choice, then one per card of yours
   await call('save_state', slot);
@@ -405,11 +438,188 @@ function fillDealDialog() {
   const g = S.gameOver;
   $('handTitle').textContent = g ? gameTitle(g) : t('tx.dealDone', { n: S.dealsDone, m: kind().deals });
   const r = S.dealResult;
-  $('handResult').innerHTML = logLine(E('tx.dealOf', { contract: r.contract }, { s: V.owner }));
+  $('handResult').innerHTML = logLine(E('tx.dealOf', { contract: r.contract }, { s: S.dealInfo.owner }));
   renderDealTable();
   $('btnHandHome').hidden = !g;
-  $('btnNext').textContent = t(g ? 'c.newGame' : 'tx.nextDeal');
+  const b = $('btnNext');
+  if (M.on && g) { b.textContent = t(M.host ? 'mp.rematch' : 'mp.waitRematch'); b.disabled = !M.host; }
+  else { b.textContent = t(g ? 'c.newGame' : 'tx.nextDeal'); b.disabled = false; }
 }
+
+// ---------- Online play: the room ----------
+function sendMove(m) {
+  if (M.conn.send({ t: 'move', m })) { S.busy = true; setMsg(''); render(); } else setMsg(E('mp.reconnecting'), true);
+}
+async function startOnline(code) {
+  V = null; // the engine's own table means nothing online
+  S.rules = { ...rulesFrom({}), levels: [null, 'normal', 'normal', 'normal'], styles: NO_STYLES.slice() };
+  S.phase = 'lobby';
+  await MPPage.start({ M, code, game: GAME, file: 'trex.html', rules: TX_RULES, roomButton: $('btnNew'), setMsg, // i18n-ok
+    styleNames: STYLE_KEYS.map(k => 'tx.style.' + k + '.name'),
+    lobby: onlineLobby, view: onlineView, handOver: onlineHandOver, error: onlineError });
+}
+// The picker's With friends opens this page with ?friends=1: create a room, or go back to the picker.
+function createOnline() {
+  return MPPage.create({ game: GAME, file: 'trex.html', setMsg, cancel: goHome, fail: k => goHome('./?err=' + k) }); // i18n-ok
+}
+const leaveText = () => t(M.on ? 'c.confirmLeaveRoom' : 'c.confirmLeave');
+function onlineError(m) { S.busy = false; setMsg(E(m.k), true); if (V) render(); }
+
+function onlineLobby(m) {
+  S.rules = { ...S.rules, ...rulesFrom(m.rules), styles: m.seats.map((s, i) => (i && s.name === null && s.bot ? STYLE_KEYS[s.bot.style] : 'steady')) };
+  S.totals = m.scores ? m.scores.slice() : [0, 0, 0, 0];
+  if (!m.scores) S.lastDelta = [0, 0, 0, 0];
+  if (m.phase === 'lobby') S.phase = 'lobby';
+  MPUI.lobby(m);
+  if ($('dlgHand').open && S.dealResult) fillDealDialog(); // a player who just became host gets the Rematch button
+  if (V) render(); else drawTexts();
+}
+
+// Your turn, as the server's view shows it (a watcher holds no cards). A layout pass is sent by the page itself.
+const myTurnOnline = () => !!V && V.hand.length > 0 && ((V.phase === 0 && V.owner === 0) || (V.phase === 1 && V.myDouble < 0)
+  || (playing() && V.turn === 0 && V.legal.length > 0));
+function onlineTimer() {
+  const key = myTurnOnline() ? `${M.lobby ? M.lobby.hand : 0}:${V.phase}:${V.counts.join(',')}:${V.turn}` : '';
+  if (key === M.turnKey) return;
+  M.turnKey = key;
+  MPUI.timer(key && M.lobby ? M.lobby.timer : 0);
+}
+// The kingdoms so far come with every view: who owns which deal, the contracts used and each deal's result.
+function progressFrom(v) {
+  S.kingdom = v.kingdom; S.used = v.used.slice(); S.dealsDone = v.dealsDone;
+  if (!v.dealsDone && v.phase !== 4) S.lastDelta = [0, 0, 0, 0]; // a rematch's lobby sends zero scores, not none
+  S.firstOwner = (v.owner - v.kingdom + 4) % 4;
+  S.results = [[], [], [], []];
+  for (const [o, c, ...d] of v.results) S.results[o].push([c, d]);
+}
+function onlineStatus() {
+  if (V.phase === 0) return V.owner === 0 ? E('tx.yourChoice') : E('c.thinking', {}, { s: V.owner });
+  if (V.phase === 1) return S.phase === 'double' ? E('tx.dblYour') : E('tx.dblWait');
+  if (playing() && V.turn === 0 && V.hand.length) return V.legal.length ? E('c.yourTurn') : E('tx.youPass');
+  return '';
+}
+
+async function onlineView(nv) {
+  const old = V, events = M.events;
+  M.events = [];
+  const fresh = nv.phase === 'choose';
+  if (MPPage.newDeal(M, old, !!old && fresh && old.phase !== 0)) { // a new deal
+    S.log = [E('tx.kingdomOf', {}, { s: nv.owner })]; S.shownTrick = null; S.raised = null; S.gameOver = null; S.dblSel = new Set(); S.boardNew = -1;
+    S.dealNo++; M.record = null; M.passKey = '';
+    if ($('dlgHand').open) $('dlgHand').close();
+    stopBestLine();
+  }
+  const plays = events.filter(e => e.move.play !== undefined), play = plays[plays.length - 1];
+  const from = play ? sourceRect(play.seat, play.move.play) : null;
+  for (const { seat, move } of events) {
+    if (move.contract !== undefined) S.log.push(E('tx.chooses', { contract: move.contract }, { s: seat }));
+    if (move.pass !== undefined) S.log.push(E('tx.passes', {}, { s: seat }));
+  }
+  V = fromServer(nv);
+  progressFrom(V);
+  S.dealTotals = S.totals.slice();
+  S.busy = false;
+  S.phase = V.phase === 0 ? (V.owner === 0 ? 'choose' : 'botChoose') : V.phase === 1 ? (V.hand.length && V.myDouble < 0 ? 'double' : 'botDouble')
+    : V.phase === 4 ? 'dealEnd' : 'play';
+  if (old && old.phase === 1 && V.phase >= 2) { // the doubles are shown together
+    const by = [0, 1, 2, 3].map(s => V.doubled.filter((x, i) => i % 2 === 0 && V.doubled[i + 1] === s));
+    const lines = [0, 1, 2, 3].filter(s => by[s].length).map(s => E('tx.doubles', { cards: by[s] }, { s }));
+    S.log.push(lines.length ? { parts: lines } : E('tx.noDoubles'));
+    S.dblSel = new Set();
+  }
+  if (S.phase !== 'double') S.dblSel = new Set();
+  if (old && isLayout()) {
+    // i18n-keys: tx.out tx.lastOut
+    for (let i = old.finish.length; i < V.finish.length; i++) S.log.push(E(i === 3 ? 'tx.lastOut' : 'tx.out', { pts: [200, 150, 100, 50][i] }, { s: V.finish[i] }));
+  }
+  // A view with another one queued behind it is drawn without animation, so a page that fell behind catches up at once.
+  const animate = M.behind <= 1 && !document.hidden;
+  const ended = old && V.phase >= 2 && V.contract !== LAYOUT && V.tricksDone > old.tricksDone;
+  if (ended) S.log.push({ parts: [E('c.led', { n: V.tricksDone, card: V.lastTrick[0] }, { s: V.lastLeader }), E('c.took', {}, { s: trickWinner(V.lastTrick, V.lastLeader) })] });
+  if (play && ended && animate) {
+    const cards = V.lastTrick.slice(), leader = V.lastLeader, r = trickWinner(cards, leader);
+    S.shownTrick = { cards, leader, winner: r };
+    render(E('c.takes', {}, { s: r }));
+    await MPPage.capped(flyIn(play.seat, from));
+    await sleep(1000 * pace());
+    await MPPage.capped(sweepTo(r));
+    S.shownTrick = null;
+    render(onlineStatus());
+  } else if (play && isLayout() && animate) {
+    S.boardNew = play.move.play;
+    render(onlineStatus());
+    await MPPage.capped(flyIn(play.seat, from, play.move.play));
+    S.boardNew = -1;
+  } else {
+    render(onlineStatus());
+    if (play && animate) await MPPage.capped(flyIn(play.seat, from));
+  }
+  onlineTimer();
+  onlinePass();
+  maybeAutoPlay();
+}
+// A layout seat with no playable card passes; the page sends it after a short pause, once per position.
+function onlinePass() {
+  if (!(V.phase === 3 && V.turn === 0 && V.hand.length && !V.legal.length)) return;
+  const key = `${M.lobby ? M.lobby.hand : 0}:${V.counts.join(',')}`;
+  if (key === M.passKey) return;
+  M.passKey = key;
+  setTimeout(() => { if (M.passKey === key && V.phase === 3 && V.turn === 0 && !V.legal.length) M.conn.send({ t: 'move', m: { pass: 0 } }); }, 700 * pace() + 200);
+}
+
+// The finished deal goes into this page's own engine, so the deal dialog, Best play, the review and Copy deal
+// work as in solo play.
+async function loadRecord(rec) {
+  await call('set_options', team() ? 1 : 0);
+  const seat = new Array(52).fill(0);
+  rec.dealt.forEach((h, s) => h.forEach(c => { seat[c] = s; }));
+  if (!(await engOut(seat, 'load_deal', rec.owner)).r) return false;
+  if (!(await call('choose_contract', rec.contract))) return false;
+  if ((await call('get_phase')) === 1) {
+    const masks = [0, 0, 0, 0];
+    for (const [c, s] of rec.doubles) masks[s] |= 1 << DCARDS.indexOf(c);
+    for (let s = 0; s < 4; s++) if (!(await call('set_doubles', s, masks[s]))) return false;
+    if (!(await call('apply_doubles'))) return false;
+  }
+  for (const c of rec.play) {
+    if (c === PASS) { if (!(await call('pass_turn'))) return false; } else if ((await call('play', c)) === -2) return false;
+  }
+  return true;
+}
+
+async function onlineHandOver(m) {
+  const rec = m.record;
+  // An open review analyses the engine's deal, which loadRecord is about to replace.
+  if ($('dlgReview').open) closeReview();
+  M.record = rec;
+  M.turnKey = '';
+  MPUI.timer(0);
+  S.phase = 'dealEnd';
+  S.lastDelta = rec.delta.slice();
+  S.totals = m.scores.slice();
+  S.dealTotals = S.totals.map((x, i) => x - rec.delta[i]);
+  S.dealInfo = { owner: rec.owner, contract: rec.contract, doubles: rec.doubles.map(d => d.slice()) };
+  S.dealResult = { contract: rec.contract, pts: rec.points.slice() };
+  // The view still shows the deal in play; the dialog's grid and counts include this deal.
+  S.used[rec.owner] |= 1 << rec.contract;
+  S.results[rec.owner].push([rec.contract, rec.delta.slice()]);
+  S.dealsDone++;
+  if (S.used[rec.owner] === maskOf(kind().contracts)) S.kingdom++;
+  if (m.over) {
+    const w = m.over.winners, sides = team() ? [...new Set(w.map(s => s % 2))] : w;
+    S.gameOver = { result: !w.includes(0) ? 'loss' : sides.length > 1 ? 'draw' : 'win', winners: sides };
+  } else S.gameOver = null;
+  try { recordOnlineStats(m); } catch (e) { console.error('online statistics', e); } // statistics never hold up the game
+  S.bestLine = null;
+  await stopBestLine();
+  const loaded = await loadRecord(rec).catch(() => false);
+  fillDealDialog();
+  $('btnReview').disabled = !loaded;
+  render('');
+  if (!$('dlgHand').open) $('dlgHand').showModal();
+  if (loaded) computeBestLine();
+}
+
 function gameTitle(g) {
   if (g.result === 'win') return t('c.youWinGame');
   if (team()) return t(g.result === 'draw' ? 'tx.draw' : 'c.theyWinGame');
@@ -460,6 +670,19 @@ function recordStats(delta, contract) {
     return f;
   });
   runPerfect(S.gameId, S.dealsDone, finishId);
+}
+
+// Online: the server's record of the deal goes to the online store, and its perfect-play figure is worked out
+// from the same record. A watcher (not seated, or waiting for a seat) has no hand of their own.
+function recordOnlineStats(m) {
+  if (!M.lobby || !M.lobby.seated || M.lobby.waiting) return;
+  const o = Stats.onlineHand('trex', m, S.rules), n = S.dealsDone; // onlineHandOver has counted this deal
+  const r = STORE_ONLINE.change(st => Stats.recordOnline(st, { code: M.code, n, ...o }));
+  if (!r || !pworker) return;
+  const token = ++perfectToken;
+  Stats.perfectTrex(papi, o.perfect, { stale: () => token !== perfectToken })
+    .then(lost => { if (token === perfectToken && lost !== null) STORE_ONLINE.change(st => Stats.setPerfect(st, r.id, n, r.finishId, lost)); })
+    .catch(e => console.error('online perfect play', e));
 }
 
 // A second engine copy works out the perfect-play figure for statistics, so play never waits for it.
@@ -518,6 +741,7 @@ function coachKind() {
   return null;
 }
 function wantsCheck() {
+  if (M.on) return false;
   const k = coachKind();
   return k === 'contract' ? openCount() > 1 : k === 'card' ? V.legal.length > 1 : k === 'double';
 }
@@ -542,6 +766,7 @@ function renderAlts() {
 }
 const dblBest = alts => alts.list.filter(x => x.v > 0).map(x => DCARDS[x.x]);
 async function showHint() {
+  if (M.on) return;
   if (S.busy) { setCoach(E('c.waitTurn')); return; }
   const k = coachKind();
   if (!k) { setCoach(E('c.waitTurn')); return; }
@@ -780,7 +1005,7 @@ function drawScan() {
 
 function handTextNow() {
   return TrexText.handText({
-    rules: { mode: S.rules.mode, kind: S.rules.kind }, levels: S.rules.levels.slice(1), totals: S.dealTotals,
+    rules: { mode: S.rules.mode, kind: S.rules.kind }, levels: M.on ? ['normal', 'normal', 'normal'] : S.rules.levels.slice(1), totals: S.dealTotals,
     styles: (S.rules.styles || NO_STYLES).slice(1),
     owner: R.info.owner, contract: R.info.contract, doubles: R.info.doubles, dealt: R.dealt, hist: R.hist,
   });
@@ -806,6 +1031,7 @@ function closeReview() {
   R.token++;
   $('dlgReview').close();
   call('dd_done');
+  if (M.on && S.phase !== 'dealEnd') return; // online, the next deal has begun
   renderDealTable();
   $('dlgHand').showModal();
 }
@@ -1114,6 +1340,7 @@ let stylesPop = null;
 const styleItems = () => Object.keys(STYLES).map(k => ({ name: styleName(k), desc: styleDesc(k) }));
 
 function relang() {
+  if (M.on) MPUI.relang();
   $('btnLang').textContent = I18n.lang() === 'ar' ? 'EN' : 'ع'; // i18n-ok: the other language's own name
   const ar = I18n.lang() === 'ar';
   [['rvFirst', '⏮', '⏭'], ['rvPrev', '◀', '▶'], ['rvNext', '▶', '◀'], ['rvLast', '⏭', '⏮']].forEach(([id, en, rtl]) => { $(id).textContent = ar ? rtl : en; });
@@ -1151,7 +1378,7 @@ function renderStats() {
   $('statsNote').textContent = solo.games + on.games ? t('tx.statsNote') : t('c.statsEmpty');
 }
 
-const inProgress = () => !!S.rules && (S.dealsDone > 0 || S.phase !== 'idle') && !S.gameOver;
+const inProgress = () => !!S.rules && !M.on && (S.dealsDone > 0 || S.phase !== 'idle') && !S.gameOver;
 let guard = null;
 const goHome = dest => (guard ? guard.leaveNow(dest) : location.replace(dest || './'));
 
@@ -1205,16 +1432,18 @@ function wire() {
     if (inProgress() && !(await UI.confirm({ text: t('c.confirmNew'), ok: t('c.startNewGame') }))) return;
     if (!S.busy) newGame();
   };
-  $('btnGames').onclick = async () => { if (!inProgress() || await UI.confirm({ text: t('c.confirmLeave'), ok: t('c.leave') })) goHome(); };
+  $('btnGames').onclick = async () => { if (!(M.on || inProgress()) || await UI.confirm({ text: leaveText(), ok: t('c.leave') })) goHome(); };
   $('btnHandHome').onclick = () => goHome();
-  guard = UI.backGuard({ win: window, inProgress, ask: () => UI.confirm({ text: t('c.confirmLeave'), ok: t('c.leave') }), leave: dest => location.replace(dest || './') });
+  guard = UI.backGuard({ win: window, inProgress: () => M.on || inProgress(), ask: () => UI.confirm({ text: leaveText(), ok: t('c.leave') }), leave: dest => location.replace(dest || './') });
+  $('btnHandRoom').onclick = () => MPUI.show();
   $('dlgHand').addEventListener('cancel', e => e.preventDefault());
   $('btnNext').onclick = () => {
+    if (M.on) { M.conn.send(S.gameOver ? { t: 'rematch' } : { t: 'next' }); return; }
     $('dlgHand').close();
     if (S.gameOver) newGame(); else startDeal();
   };
   $('dlgSettings').addEventListener('close', () => {
-    if ($('dlgSettings').returnValue !== 'apply') return;
+    if ($('dlgSettings').returnValue !== 'apply' || M.on) return;
     const f = $('formSettings');
     Object.assign(S.settings, {
       mode: f.mode.value === 'solo' ? 'solo' : 'team', kind: Object.hasOwn(KINDS, f.kind.value) ? f.kind.value : 'kingdoms',
@@ -1334,6 +1563,13 @@ async function boot() {
   loadSettings();
   wire();
   relang();
+  if (new URLSearchParams(location.search).get('friends') === '1') { createOnline(); return; }
+  const room = new URLSearchParams(location.search).get('room');
+  if (room !== null) {
+    const code = MP.normCode(room);
+    if (code) { startOnline(code); return; }
+    setMsg(E('mp.badCode'), true);
+  }
   newGame();
 }
 boot();

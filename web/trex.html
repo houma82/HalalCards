@@ -398,6 +398,7 @@ body:not(.online) .online-only { display: none !important; }
         <div class="seat left" id="seat3"></div>
         <div class="seat right" id="seat1"></div>
         <div class="seat bottom" id="seat0"></div>
+        <div class="mp-timer" id="mpTimer" hidden></div>
         <div class="center" id="center">
           <div class="slot bottom" id="slot0"></div><div class="slot right" id="slot1"></div>
           <div class="slot top" id="slot2"></div><div class="slot left" id="slot3"></div>
@@ -464,12 +465,12 @@ body:not(.online) .online-only { display: none !important; }
 <dialog id="dlgSettings">
   <form method="dialog" id="formSettings">
     <h3 data-t="tx.settingsTitle">Trex settings</h3>
-    <fieldset>
+    <fieldset class="solo-only">
       <legend data-t="c.rules">Rules</legend>
       <div class="row"><span data-t="tx.modeLabel">Play</span> <select name="mode"><option value="team" data-t="tx.modeTeam">Partners</option><option value="solo" data-t="tx.modeSolo">Each for themselves</option></select></div>
       <div class="row"><span data-t="tx.kindLabel">Game</span> <select name="kind"><option value="kingdoms" data-t="tx.kindKingdoms">Kingdoms (20 deals)</option><option value="complex" data-t="tx.kindComplex">Complex (8 deals)</option></select></div>
     </fieldset>
-    <fieldset>
+    <fieldset class="solo-only">
       <legend><span data-t="c.computerPlayers">Computer players</span> <button type="button" class="icon-btn info-btn" id="btnStylesInfo" data-t-title="c.stylesInfo" data-t-aria="c.stylesInfo"></button></legend>
       <div class="row bot-row"><span data-t="c.seatRight">Rami (right)</span><select name="level1" data-t-aria="c.strength"><option value="easy" data-t="c.easy">Easy</option><option value="normal" data-t="c.normal">Normal</option><option value="hard" data-t="c.hard">Hard</option></select><select name="style1"></select></div>
       <div class="row bot-row"><span data-t="c.seatPartner">Nada (partner)</span><select name="level2" data-t-aria="c.strength"><option value="easy" data-t="c.easy">Easy</option><option value="normal" data-t="c.normal">Normal</option><option value="hard" data-t="c.hard">Hard</option></select><select name="style2"></select></div>
@@ -482,12 +483,12 @@ body:not(.online) .online-only { display: none !important; }
         <small data-t="c.autoForcedDesc">When only one of your cards can be played, it plays itself.</small></label>
       <label class="opt solo-only"><input type="checkbox" name="claimEnd" id="chkClaimEnd"><span data-t="tx.claimEnd">End the deal when one player holds all winners</span>
         <small data-t="tx.claimEndDesc">When the player on lead is sure to take every remaining trick, play stops, all hands are shown, and the rest plays out at once.</small></label>
-      <small class="hint" data-t="c.speedNote">Speed and this option change right away; the other settings start a new game.</small>
+      <small class="hint solo-only" data-t="c.speedNote">Speed and this option change right away; the other settings start a new game.</small>
       <div class="row"><button type="button" class="btn" id="btnInstall" hidden data-t="c.installApp">Install app</button></div>
     </fieldset>
     <div class="dlg-actions">
       <button class="btn" value="cancel" data-t="c.cancel">Cancel</button>
-      <button class="btn primary" value="apply" data-t="c.startNewGame">Start new game</button>
+      <button class="btn primary solo-only" value="apply" data-t="c.startNewGame">Start new game</button>
     </div>
   </form>
 </dialog>
@@ -516,6 +517,7 @@ body:not(.online) .online-only { display: none !important; }
     <button class="btn" id="btnHandUndo" data-t="c.undoLast">Undo last card</button>
     <button class="btn" id="btnHandReplay" data-t="tx.replayDeal">Replay deal</button>
     <button class="btn" id="btnReview" data-t="tx.reviewDeal">Review deal</button>
+    <button class="btn online-only" id="btnHandRoom" data-t="mp.room">Room</button>
     <button class="btn" id="btnHandHome" data-t="c.home" hidden>Main menu</button>
     <button class="btn primary" id="btnNext"></button>
   </div>
@@ -556,6 +558,9 @@ body:not(.online) .online-only { display: none !important; }
 <script src="stats.js"></script>
 <script src="trex-rules.js"></script>
 <script src="trex-handtext.js"></script>
+<script src="mp.js"></script>
+<script src="mp-ui.js"></script>
+<script src="mp-page.js"></script>
 <script src="trex.js"></script>
 </body>
 </html>
