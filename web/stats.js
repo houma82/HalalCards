@@ -141,6 +141,10 @@
   function onlineResult(kind, m, isTeam) {
     const o = m.over;
     if (!o) return null;
+    if (kind === 'trex') { // every seat on the top total wins; a top shared with the other side is a draw
+      const mine = s => (isTeam ? s % 2 === 0 : s === 0);
+      return !o.winners.includes(0) ? 'loss' : o.winners.every(mine) ? 'win' : 'draw';
+    }
     if (kind !== 'leekha') return o.winner === 0 ? 'win' : 'loss';
     if (!isTeam) return o.losers.length > 1 ? 'draw' : o.losers[0] === 0 ? 'loss' : 'win';
     const teams = new Set(o.losers.map(s => s % 2));
@@ -186,6 +190,17 @@
           rules: { win13: 0 }, dealer: rec.dealer, totals: m.scores.map((x, i) => x - rec.delta[i]),
           dealt: rec.dealt, bids: rec.bids, hist: rec.play, claimAt: null,
         },
+      };
+    },
+    trex(m, ru) {
+      const rec = m.record, isTeam = ru.mode === 'team';
+      return {
+        fresh: zeroBefore(m.scores, rec.delta),
+        rules: { mode: ru.mode, kind: ru.kind },
+        hand: { score: rec.delta[0], contract: rec.contract },
+        result: onlineResult('trex', m, isTeam),
+        perfect: { rules: { partnership: isTeam ? 1 : 0 }, owner: rec.owner, contract: rec.contract, doubles: rec.doubles, dealt: rec.dealt,
+          hist: rec.play, claimAt: null },
       };
     },
   };

@@ -110,6 +110,64 @@ test('400: score, team score, made, scores before the hand and fresh for each re
   assert.ok(checked >= 8, 'enough hands were played');
 });
 
+test('trex: score, contract, fresh, perfect-play record and result for each receiver', async () => {
+  for (const partnership of [true, false]) {
+    const { mod, g } = await make('trex', { partnership }, 4);
+    let { scores, carry } = g.newGame();
+    for (let d = 0; d < 2; d++) {
+      g.startHand(0, scores, carry);
+      finish(g);
+      const r = g.handResult(scores, carry), rec = r.record;
+      for (let p = 0; p < 4; p++) {
+        const rules = { mode: partnership ? 'team' : 'solo', kind: 'kingdoms' };
+        const o = Stats.onlineHand('trex', message(mod, r, p), rules);
+        assert.strictEqual(o.hand.score, rec.delta[p]);
+        assert.strictEqual(o.hand.contract, rec.contract);
+        assert.strictEqual(o.fresh, d === 0);
+        assert.deepStrictEqual(o.game.rules, rules);
+        assert.deepStrictEqual(o.perfect.rules, { partnership: partnership ? 1 : 0 });
+        assert.strictEqual(o.perfect.owner, (rec.owner + 4 - p) % 4);
+        assert.strictEqual(o.perfect.contract, rec.contract);
+        assert.deepStrictEqual(o.perfect.doubles, rec.doubles.map(([c, s]) => [c, (s + 4 - p) % 4]));
+        assert.deepStrictEqual(o.perfect.dealt, turned(rec.dealt, p));
+        assert.deepStrictEqual(o.perfect.hist, rec.play);
+        assert.strictEqual(o.perfect.claimAt, null);
+        assert.strictEqual(o.result, null);
+      }
+      ({ scores, carry } = r);
+    }
+  }
+  const res = (winners, team) => Stats.onlineResult('trex', { over: { winners } }, team);
+  assert.strictEqual(res([0, 2], true), 'win');
+  assert.strictEqual(res([1, 3], true), 'loss');
+  assert.strictEqual(res([0, 1, 2, 3], true), 'draw');
+  assert.strictEqual(res([0], false), 'win');
+  assert.strictEqual(res([2], false), 'loss');
+  assert.strictEqual(res([0, 3], false), 'draw');
+  assert.strictEqual(res([1, 3], false), 'loss');
+});
+
+test('trex: an online deal replays for perfect play from a turned record', async () => {
+  const { mod, g } = await make('trex', {}, 6);
+  const { scores, carry } = g.newGame();
+  g.startHand(0, scores, carry);
+  const o0 = g.toAct()[0];
+  assert.strictEqual(g.apply(o0, { contract: 5 }), false);
+  assert.strictEqual(g.apply(o0, { contract: 1 }), true); // Queens, so doubles are part of the replay
+  finish(g);
+  const r = g.handResult(scores, carry);
+  const W = await H.instantiate(mod);
+  const out = n => Array.from(new Int32Array(W.memory.buffer, W.out_ptr(), 256).slice(0, n));
+  const per = { dd_analyze: 3 }; // dd_analyze returns how many cards, each a (card, value, status) triple
+  const api = { call: async (fn, ...a) => W[fn](...a), list: async (fn, ...a) => out(W[fn](...a) * (per[fn] || 1)),
+    setOut: async v => new Int32Array(W.memory.buffer, W.out_ptr(), 52).set(v) };
+  for (const p of [0, 1]) {
+    W.init(1);
+    const lost = await Stats.perfectTrex(api, Stats.onlineHand('trex', message(mod, r, p), { mode: 'team', kind: 'kingdoms' }).perfect);
+    assert.ok(typeof lost === 'number' && lost >= 0, `seat ${p}: ${lost}`);
+  }
+});
+
 (async () => {
   let fails = 0;
   for (const [name, fn] of tests) {
