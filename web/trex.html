@@ -470,10 +470,10 @@ body:not(.online) .online-only { display: none !important; }
       <div class="row"><span data-t="tx.kindLabel">Game</span> <select name="kind"><option value="kingdoms" data-t="tx.kindKingdoms">Kingdoms (20 deals)</option><option value="complex" data-t="tx.kindComplex">Complex (8 deals)</option></select></div>
     </fieldset>
     <fieldset>
-      <legend data-t="c.computerPlayers">Computer players</legend>
-      <div class="row bot-row"><span data-t="c.seatRight">Rami (right)</span><select name="level1" data-t-aria="c.strength"><option value="easy" data-t="c.easy">Easy</option><option value="normal" data-t="c.normal">Normal</option><option value="hard" data-t="c.hard">Hard</option></select></div>
-      <div class="row bot-row"><span data-t="c.seatPartner">Nada (partner)</span><select name="level2" data-t-aria="c.strength"><option value="easy" data-t="c.easy">Easy</option><option value="normal" data-t="c.normal">Normal</option><option value="hard" data-t="c.hard">Hard</option></select></div>
-      <div class="row bot-row"><span data-t="c.seatLeft">Ziad (left)</span><select name="level3" data-t-aria="c.strength"><option value="easy" data-t="c.easy">Easy</option><option value="normal" data-t="c.normal">Normal</option><option value="hard" data-t="c.hard">Hard</option></select></div>
+      <legend><span data-t="c.computerPlayers">Computer players</span> <button type="button" class="icon-btn info-btn" id="btnStylesInfo" data-t-title="c.stylesInfo" data-t-aria="c.stylesInfo"></button></legend>
+      <div class="row bot-row"><span data-t="c.seatRight">Rami (right)</span><select name="level1" data-t-aria="c.strength"><option value="easy" data-t="c.easy">Easy</option><option value="normal" data-t="c.normal">Normal</option><option value="hard" data-t="c.hard">Hard</option></select><select name="style1"></select></div>
+      <div class="row bot-row"><span data-t="c.seatPartner">Nada (partner)</span><select name="level2" data-t-aria="c.strength"><option value="easy" data-t="c.easy">Easy</option><option value="normal" data-t="c.normal">Normal</option><option value="hard" data-t="c.hard">Hard</option></select><select name="style2"></select></div>
+      <div class="row bot-row"><span data-t="c.seatLeft">Ziad (left)</span><select name="level3" data-t-aria="c.strength"><option value="easy" data-t="c.easy">Easy</option><option value="normal" data-t="c.normal">Normal</option><option value="hard" data-t="c.hard">Hard</option></select><select name="style3"></select></div>
     </fieldset>
     <fieldset>
       <legend data-t="c.display">Display</legend>

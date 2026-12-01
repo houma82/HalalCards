@@ -9,7 +9,8 @@
   const card = t => (t === '-' ? PASS : SUITS.indexOf(t[0]) * 13 + RANKS.indexOf(t.slice(1)));
   function handText(r) {
     return [
-      `trex1 rules=${r.rules.mode === 'solo' ? 's' : 't'}${r.rules.kind === 'complex' ? 'c' : 'k'} level=${r.levels.join(',')} totals=${r.totals.join(',')} owner=${r.owner} contract=${r.contract}`,
+      `trex1 rules=${r.rules.mode === 'solo' ? 's' : 't'}${r.rules.kind === 'complex' ? 'c' : 'k'} level=${r.levels.join(',')} totals=${r.totals.join(',')} owner=${r.owner} contract=${r.contract}` +
+        (r.styles ? ` styles=${r.styles.join(',')}` : ''),
       `doubles ${r.doubles.map(([c, s]) => `${cc(c)}:${s}`).join(' ')}`,
       `hand ${r.dealt.map(h => h.slice().sort((a, b) => a - b).map(cc).join(',')).join(' ')}`,
       `play ${r.hist.map(cc).join(',')}`,
@@ -29,6 +30,7 @@
       totals: kv.totals.split(',').map(Number),
       owner: Number(kv.owner),
       contract: Number(kv.contract),
+      styles: kv.styles ? kv.styles.split(',') : ['steady', 'steady', 'steady'],
       doubles: (lines.doubles || '').split(' ').filter(Boolean).map(x => { const [c, s] = x.split(':'); return [card(c), Number(s)]; }),
       dealt: lines.hand.split(' ').map(h => h.split(',').map(card)),
       hist: (lines.play || '').split(',').filter(Boolean).map(card),

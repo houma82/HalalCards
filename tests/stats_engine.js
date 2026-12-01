@@ -193,7 +193,11 @@ function apiFor(W, size, widths) {
         const r = { rules: { mode: part ? 'team' : 'solo', kind: contract === 5 ? 'complex' : 'kingdoms' }, levels: ['hard', 'normal', 'easy'],
           totals: [10, -20, 30, -40], owner, contract, doubles, dealt: rec.dealt, hist: rec.hist };
         const back = TrexText.parseHandText(TrexText.handText(r));
-        ok(same(back, { ...r, dealt: r.dealt.map(h => h.slice().sort((a, b) => a - b)) }), `Trex hand text round trip, deal ${g}`);
+        const { styles, ...rest } = back;
+        ok(same(rest, { ...r, dealt: r.dealt.map(h => h.slice().sort((a, b) => a - b)) }), `Trex hand text round trip, deal ${g}`);
+        ok(same(styles, ['steady', 'steady', 'steady']), `Trex hand text without styles reads Steady, deal ${g}`);
+        const rs = { ...r, styles: ['careful', 'steady', 'loner'] };
+        ok(same(TrexText.parseHandText(TrexText.handText(rs)).styles, rs.styles), `Trex hand text keeps styles, deal ${g}`);
       }
       n++;
     }

@@ -16,6 +16,11 @@ const KINDS = { kingdoms: { contracts: [KING, QUEENS, DIAMONDS, TRICKS, LAYOUT],
 const maskOf = cs => cs.reduce((m, c) => m | 1 << c, 0);
 // First values, measured in step 3 of the plan (see CLAUDE.md).
 const LEVELS = { easy: { sims: 40, noise: 0.22 }, normal: { sims: 90, noise: 0.07 }, hard: { sims: 300, noise: 0 } };
+// Bot styles: habits the bot plays when nearly as good as its best card (engine ids in set_style).
+// i18n-keys: tx.style.steady.name tx.style.careful.name tx.style.gambler.name tx.style.loyal.name tx.style.loner.name tx.style.steady.desc tx.style.careful.desc tx.style.gambler.desc tx.style.loyal.desc tx.style.loner.desc
+const STYLES = { steady: { id: 0 }, careful: { id: 1 }, gambler: { id: 2 }, loyal: { id: 3 }, loner: { id: 4 } };
+const styleName = k => t('tx.style.' + k + '.name'), styleDesc = k => t('tx.style.' + k + '.desc');
+const NO_STYLES = [null, 'steady', 'steady', 'steady'];
 const KH = 50, QUEEN_OF = s => s * 13 + 10;
 // The doubling mask: bit 0 the king of hearts, bit 1 + s the queen of suit s.
 const DCARDS = [KH, QUEEN_OF(0), QUEEN_OF(1), QUEEN_OF(2), QUEEN_OF(3)];
@@ -74,7 +79,7 @@ const call = async (fn, ...args) => (await eng(fn, ...args)).r;
 const list = async (fn, ...args) => (await eng(fn, ...args)).list;
 
 const S = {
-  settings: { mode: 'team', kind: 'kingdoms', levels: [null, 'normal', 'normal', 'normal'], speed: 'normal', autoForced: false, claimEnd: true, flag: true },
+  settings: { mode: 'team', kind: 'kingdoms', levels: [null, 'normal', 'normal', 'normal'], speed: 'normal', autoForced: false, claimEnd: true, flag: true, styles: NO_STYLES.slice() },
   rules: null, restartPending: false, // rules: the settings in force for the current game
   totals: [0, 0, 0, 0], lastDelta: [0, 0, 0, 0], // in partnership both partners hold their team's figure
   firstOwner: -1, kingdom: 0, used: [0, 0, 0, 0], dealsDone: 0, results: [[], [], [], []], // results[owner]: [contract, deltas]
@@ -98,6 +103,8 @@ function loadSettings() {
   fixLevels(S.settings);
   if (S.settings.mode !== 'solo') S.settings.mode = 'team';
   if (!Object.hasOwn(KINDS, S.settings.kind)) S.settings.kind = 'kingdoms';
+  const st = S.settings.styles;
+  S.settings.styles = NO_STYLES.map((d, i) => (i && Array.isArray(st) && Object.hasOwn(STYLES, st[i]) ? st[i] : d));
 }
 function saveSettings() {
   try { localStorage.setItem('trex-settings', JSON.stringify(S.settings)); } catch (e) {}
@@ -111,15 +118,17 @@ async function pushEngineSettings() {
   for (let s = 1; s < 4; s++) {
     const L = LEVELS[S.rules.levels[s]] || LEVELS.normal;
     await call('set_persona', s, L.sims, L.noise);
+    await call('set_style', s, (STYLES[S.rules.styles[s]] || STYLES.steady).id);
   }
   await call('set_persona', 0, 300, 0); // the coach reasons as a Hard bot in your seat
+  await call('set_style', 0, 0);
 }
 
 async function newGame() {
   S.busy = true;
   S.restartPending = false;
   const { mode, kind: k, levels } = S.settings;
-  S.rules = { mode, kind: k, levels: levels.slice() };
+  S.rules = { mode, kind: k, levels: levels.slice(), styles: S.settings.styles.slice() };
   await pushEngineSettings();
   S.totals = [0, 0, 0, 0];
   S.lastDelta = [0, 0, 0, 0];
@@ -409,6 +418,11 @@ function gameTitle(g) {
 }
 // One row per team in partnership, one per player otherwise.
 const scoreRows = () => (team() ? [0, 1] : [0, 1, 2, 3]);
+// The bot's style next to its name; nothing for Steady.
+function styleTag(s) {
+  const k = s && S.rules && S.rules.styles ? S.rules.styles[s] : 'steady';
+  return STYLES[k] && k !== 'steady' ? ` <span class="style-tag">${styleName(k)}</span>` : '';
+}
 const rowName = s => (team() ? t(s ? 'c.them' : 'c.us') : name(s));
 function renderDealTable() {
   const r = S.dealResult;
@@ -767,6 +781,7 @@ function drawScan() {
 function handTextNow() {
   return TrexText.handText({
     rules: { mode: S.rules.mode, kind: S.rules.kind }, levels: S.rules.levels.slice(1), totals: S.dealTotals,
+    styles: (S.rules.styles || NO_STYLES).slice(1),
     owner: R.info.owner, contract: R.info.contract, doubles: R.info.doubles, dealt: R.dealt, hist: R.hist,
   });
 }
@@ -986,7 +1001,7 @@ function render(status) {
     const el = $('seat' + s);
     el.className = `seat ${POS[s]}${turn === s ? ' turn' : ''}`;
     el.innerHTML = `
-      <div class="name">${name(s)}${V.owner === s && S.firstOwner >= 0 ? ` <span class="chip" title="${t('tx.owner')}">${t('tx.ownerChip')}</span>` : ''}${team() && s === 2 ? ` <span class="chip partner">${t('c.partnerChip')}</span>` : ''}</div>
+      <div class="name">${name(s)}${styleTag(s)}${V.owner === s && S.firstOwner >= 0 ? ` <span class="chip" title="${t('tx.owner')}">${t('tx.ownerChip')}</span>` : ''}${team() && s === 2 ? ` <span class="chip partner">${t('c.partnerChip')}</span>` : ''}</div>
       ${seatMeta(s)}
       ${s === 0 ? '' : `<div class="backs">${'<i></i>'.repeat(V.counts[s])}</div>`}`;
   }
@@ -1078,6 +1093,7 @@ function openSettings() {
   f.autoForced.checked = !!st.autoForced;
   f.claimEnd.checked = !!st.claimEnd;
   for (let s = 1; s < 4; s++) f['level' + s].value = st.levels[s];
+  for (let s = 1; s < 4; s++) f['style' + s].value = STYLES[st.styles[s]] ? st.styles[s] : 'steady';
   f.speed.value = SPEEDS[st.speed] ? st.speed : 'normal';
   $('dlgSettings').showModal();
 }
@@ -1087,7 +1103,15 @@ function fillSettingsText() {
   const keep = f.speed.value;
   f.speed.innerHTML = Object.keys(SPEEDS).map(k => `<option value="${k}">${t('c.speed.' + k)}</option>`).join('');
   if (keep) f.speed.value = keep;
+  for (let s = 1; s < 4; s++) {
+    const sel = f['style' + s], v = sel.value;
+    sel.innerHTML = Object.keys(STYLES).map(k => `<option value="${k}">${styleName(k)}</option>`).join('');
+    if (v) sel.value = v;
+  }
 }
+// The styles' descriptions, in a popover by the Computer players heading.
+let stylesPop = null;
+const styleItems = () => Object.keys(STYLES).map(k => ({ name: styleName(k), desc: styleDesc(k) }));
 
 function relang() {
   $('btnLang').textContent = I18n.lang() === 'ar' ? 'EN' : 'ع'; // i18n-ok: the other language's own name
@@ -1096,6 +1120,7 @@ function relang() {
   if (bannerArgs) showBanner(...bannerArgs);
   if ($('fatal').firstChild) $('fatal').innerHTML = `<p class="fatal">${t('c.engineFail', { err: S.fatal })}</p>`;
   fillSettingsText();
+  if (stylesPop) stylesPop.update(styleItems());
   if (!V || !S.rules) return;
   render();
   renderAlts();
@@ -1194,6 +1219,7 @@ function wire() {
     Object.assign(S.settings, {
       mode: f.mode.value === 'solo' ? 'solo' : 'team', kind: Object.hasOwn(KINDS, f.kind.value) ? f.kind.value : 'kingdoms',
       levels: [null, f.level1.value, f.level2.value, f.level3.value],
+      styles: NO_STYLES.map((d, i) => (i && Object.hasOwn(STYLES, f['style' + i].value) ? f['style' + i].value : d)),
     });
     saveSettings();
     if (!S.busy) newGame();
@@ -1287,7 +1313,8 @@ function setupPwa() {
 }
 
 async function boot() {
-  for (const [id, ic] of [['btnGames', 'home'], ['btnStats', 'stats'], ['btnSettings', 'gear'], ['btnNew', 'restart'], ['btnHint', 'bulb'], ['btnHintM', 'bulb']]) $(id).innerHTML = UI.icon(ic);
+  for (const [id, ic] of [['btnGames', 'home'], ['btnStats', 'stats'], ['btnSettings', 'gear'], ['btnNew', 'restart'], ['btnHint', 'bulb'], ['btnHintM', 'bulb'], ['btnStylesInfo', 'info']]) $(id).innerHTML = UI.icon(ic);
+  stylesPop = UI.stylePopover($('btnStylesInfo'), styleItems());
   setupPwa();
   try {
     worker = new Worker('trex-worker.js');
