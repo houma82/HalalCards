@@ -516,8 +516,8 @@ class Room {
     if (!this.st.timer || who.every(s => this.isBot(s))) { this.stop('turn'); this.turnKey = null; }
     else if (this.turnKey !== key) { this.turnKey = key; this.later('turn', this.st.timer * 1000, () => this.outOfTime(key)); }
   }
-  // Simultaneous passing shares one deadline, so each pass must not restart it for the others.
-  turnKeyNow() { return `${this.st.handNo}:${this.game.phase() === 'pass' ? 'pass' : this.st.hand.moves.length}`; }
+  // Simultaneous passing (Leekha) and doubling (Trex) share one deadline, so each move must not restart it for the others.
+  turnKeyNow() { const ph = this.game.phase(); return `${this.st.handNo}:${ph === 'pass' || ph === 'double' ? ph : this.st.hand.moves.length}`; }
   isBot(s) { const p = this.person(this.st.seats[s]); return !p || p.away; }
   async botMove() {
     if (this.st.phase !== 'hand') return;

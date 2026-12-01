@@ -71,8 +71,8 @@ function setup() {
   const tick = (code, ms) => clock.advance(ms, obj(code).room);
   return { server, env, clock, req, obj, tick };
 }
-async function newRoom(t, game) {
-  const r = await t.req('POST', '/new/' + game);
+async function newRoom(t, game, opts) {
+  const r = await t.req('POST', '/new/' + game, opts);
   assert.strictEqual(r.status, 200);
   return (await r.json()).code;
 }
@@ -130,15 +130,15 @@ test('other origins, a missing origin and plain http are refused without CORS he
 
 test('a new room gets a code, and the code tells which game it is', async () => {
   const t = setup();
-  for (const game of Object.keys(games)) {
-    const code = await newRoom(t, game);
+  for (const [i, game] of Object.keys(games).entries()) {
+    const code = await newRoom(t, game, { ip: `203.0.113.${7 + i}` }); // one address may hold only 3 rooms at once
     assert.ok(CODE_RE.test(code), code);
     const info = await t.req('GET', '/room/' + code);
     assert.strictEqual(info.status, 200);
     assert.deepStrictEqual(await info.json(), { game });
     const stored = [...t.obj(code).ctx.storage.m.values()];
     assert.strictEqual(typeof t.obj(code).ctx.storage.m.get('room'), 'string');
-    assert.ok(!JSON.stringify(stored).includes('203.0.113.7'), 'the room stores no address');
+    assert.ok(!JSON.stringify(stored).includes('203.0.113.'), 'the room stores no address');
   }
 });
 

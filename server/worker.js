@@ -5,10 +5,11 @@ import games from './games/index.js';
 import tarneebWasm from '../web/tarneeb.wasm';
 import fourHundredWasm from '../web/400.wasm';
 import leekhaWasm from '../web/leekha.wasm';
+import trexWasm from '../web/trex.wasm';
 
 const { fetch, RoomObject, LimitObject } = cloudflare.makeServer({
   games,
-  wasm: { 'tarneeb.wasm': tarneebWasm, '400.wasm': fourHundredWasm, 'leekha.wasm': leekhaWasm },
+  wasm: { 'tarneeb.wasm': tarneebWasm, '400.wasm': fourHundredWasm, 'leekha.wasm': leekhaWasm, 'trex.wasm': trexWasm },
   platform: { WebSocketPair, upgrade: client => new Response(null, { status: 101, webSocket: client }) },
 });
 

@@ -4,4 +4,5 @@ module.exports = {
   tarneeb: require('./tarneeb.js'),
   400: require('./400.js'),
   leekha: require('./leekha.js'),
+  trex: require('./trex.js'),
 };

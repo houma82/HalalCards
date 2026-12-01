@@ -95,8 +95,8 @@ test('a whole game with two players and two bots', async () => {
   assert.deepStrictEqual(env.errors, []);
 });
 
-test('400 and Leekha: a whole game with two players and two bots', async () => {
-  for (const [game, rules] of [['400', { target: 31 }], ['leekha', {}]]) {
+test('400, Leekha and Trex: a whole game with two players and two bots', async () => {
+  for (const [game, rules] of [['400', { target: 31 }], ['leekha', {}], ['trex', { complex: true }], ['trex', { partnership: false }]]) {
     const { env, a, b } = await started({ game, rules });
     assert.strictEqual(a.last('view').V.hand.length, 13, game);
     assert.ok(await H.drive(env, [a, b], () => env.room.st.phase === 'gameOver'), `${game}: the game did not end`);
@@ -150,6 +150,27 @@ test('leekha: the turn timer passes for everyone who runs out of time', async ()
   assert.deepStrictEqual(env.room.st.hand.moves.slice(2, 4).map(([s]) => s).sort(), [0, 1]);
   assert.notStrictEqual(env.room.game.phase(), 'pass');
   assert.deepStrictEqual(env.errors, []);
+});
+
+test('trex: doubles share one deadline, and the timer declares for whoever runs out', async () => {
+  let found = false;
+  for (let seed = 1; seed <= 12 && !found; seed++) {
+    const { env, a, b } = await started({ game: 'trex', rules: { complex: true }, timer: 30, seed });
+    const both = () => env.room.st.phase === 'hand' && env.room.game.phase() === 'double' && [0, 1].every(s => env.room.game.toAct().includes(s));
+    await H.drive(env, [a, b], () => both() || env.room.st.phase === 'gameOver');
+    if (!both()) continue;
+    found = true;
+    const n = env.room.st.hand.moves.length;
+    await env.tick(29000);
+    await a.send({ t: 'move', m: { double: 0 } });
+    assert.ok(env.room.st.hand.moves.length > n);
+    await env.tick(1500);
+    assert.notStrictEqual(env.room.game.phase(), 'double', 'Badr\'s time ran out with everyone else\'s');
+    const ali = b.all('event').filter(e => e.seat === 3 && e.move.double !== undefined); // Ali sits at Badr's left
+    assert.deepStrictEqual(ali.at(-1).move, { double: true }, 'Badr never sees how many cards Ali doubled before the reveal');
+    assert.deepStrictEqual(env.errors, []);
+  }
+  assert.ok(found, 'no deal had both players doubling');
 });
 
 test('leekha: a late pass does not give the other passers more time', async () => {
@@ -427,7 +448,7 @@ test('quota: a room takes a limited number of messages a minute from everyone to
 });
 
 const RESTART = [['tarneeb', { target: 31 }, ['phase0', 'phase2', 'handOver', 'gameOver']], ['400', { target: 31 }, ['phase0', 'phase2', 'handOver', 'gameOver']],
-  ['leekha', {}, ['phasepass', 'phaseplay', 'handOver', 'gameOver']]];
+  ['leekha', {}, ['phasepass', 'phaseplay', 'handOver', 'gameOver']], ['trex', { complex: true }, ['phasechoose', 'phasedouble', 'phaseplay', 'handOver', 'gameOver']]];
 test('a restarted room rebuilds every phase from storage, in every game', async () => {
   for (const [game, rules, keys] of RESTART) {
     const { env, a, b } = await started({ seed: 5, game, rules });

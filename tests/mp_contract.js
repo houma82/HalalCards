@@ -6,7 +6,8 @@ const H = require('./mp_helpers.js');
 
 const JUNK = [null, [], {}, { x: 1 }, { play: -1 }, { play: 52 }, { play: 1.5 }, { play: '3' }, { bid: 99 }, { bid: '8' }, { bid: 1 }, { bid: 14 },
   { bid: 8, suit: 9 }, { trump: 9 }, { trump: -1 }, { pass: 'x' }, { pass: true }, { pass: [1, 2] }, { pass: [1, 1, 2] }, { pass: [0, 1, 2, 3] },
-  { pass: [0, 1, 52] }, { pass: [0, 1, '2'] }, { play: 3, bid: 8 }];
+  { pass: [0, 1, 52] }, { pass: [0, 1, '2'] }, { play: 3, bid: 8 }, { pass: 1 }, { pass: -0.5 }, { contract: 6 }, { contract: -1 }, { contract: '2' },
+  { double: 32 }, { double: -1 }, { double: '1' }, { double: 1.5 }, { contract: 2, double: 0 }];
 const ENDS = ['handOver', 'thrown'];
 
 async function hands(mod, rules, seed) {
@@ -47,8 +48,9 @@ async function hands(mod, rules, seed) {
       assert.deepStrictEqual(JSON.parse(JSON.stringify(mod.turnRecord(r.record, 1))), mod.turnRecord(r.record, 1));
       assert.ok(Array.isArray(mod.turnScores(r.scores, 3)));
       const o = r.over, seat = s => Number.isInteger(s) && s >= 0 && s <= 3;
-      assert.ok(o === null || ((o.winner !== undefined || o.losers !== undefined) && (o.winner === undefined || [-1, 0, 1].includes(o.winner)) &&
-        (o.losers === undefined || (o.losers.length > 0 && o.losers.every(seat)))), JSON.stringify(o));
+      assert.ok(o === null || ((o.winner !== undefined || o.losers !== undefined || o.winners !== undefined) && (o.winner === undefined || [-1, 0, 1].includes(o.winner)) &&
+        (o.losers === undefined || (o.losers.length > 0 && o.losers.every(seat))) &&
+        (o.winners === undefined || (o.winners.length > 0 && o.winners.every(seat)))), JSON.stringify(o));
       assert.deepStrictEqual(JSON.parse(JSON.stringify(mod.turnOver(o, 2))), mod.turnOver(o, 2));
     }
     ({ scores, carry } = r);

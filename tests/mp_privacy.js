@@ -1,10 +1,10 @@
 'use strict';
 // Every message a player receives in each game, checked against what that player may see before the hand
-// ends: no other hand's cards, no other player's pass, no hidden bid suits, no hand record, no tokens or hashes.
+// ends: no other hand's cards, no other player's pass or double, no hidden bid suits, no hand record, no tokens or hashes.
 const assert = require('assert');
 const H = require('./mp_helpers.js');
 
-const GAMES = [['tarneeb', { suitLimit: true }], ['400', {}], ['leekha', {}]];
+const GAMES = [['tarneeb', { suitLimit: true }], ['400', {}], ['leekha', {}], ['trex', { complex: true }], ['trex', { partnership: false }]];
 
 async function check(game, rules) {
   const env = H.newEnv({ seed: 11 });
@@ -16,7 +16,10 @@ async function check(game, rules) {
     if (msg.t !== 'welcome' && /[0-9a-f]{32}/.test(text)) problems.push('token or hash in ' + msg.t);
     if (!p || msg.t === 'handOver') return;
     if (/"(dealt|deal|record|moves|hash|suits|passes)"/.test(text)) problems.push('hand record field in ' + msg.t);
-    if (msg.t === 'event' && msg.seat !== 0 && (msg.move.suit !== undefined || Array.isArray(msg.move.pass))) problems.push("another player's bid suit or pass");
+    if (msg.t === 'event' && msg.seat !== 0 && (msg.move.suit !== undefined || Array.isArray(msg.move.pass) || (msg.move.double !== undefined && msg.move.double !== true)))
+      problems.push("another player's bid suit, pass or double");
+    if (msg.t === 'view' && room.game.phase() === 'double' && (msg.V.doubled.length || (msg.V.myDouble !== -1 && !(p.seat >= 0 && !p.waiting))))
+      problems.push('a double shown before the reveal');
     if (!room.st.hand || room.st.phase !== 'hand') return;
     const seated = !p.waiting && p.seat >= 0;
     const own = seated ? room.game.view(p.seat, false).hand : [];

@@ -26,7 +26,8 @@ function junk() {
   const o = { t: pick(TYPES) };
   for (let i = rnd(4); i > 0; i--) o[pick(KEYS)] = pick(VALUES);
   if (k < 5) o.m = pick([{ play: pick(VALUES) }, { bid: pick(VALUES), suit: pick(VALUES) }, { trump: pick(VALUES) }, { pass: pick(VALUES) },
-    { pass: [rnd(52), rnd(52), rnd(52)] }, { bid: rnd(16) }, pick(VALUES)]);
+    { pass: [rnd(52), rnd(52), rnd(52)] }, { bid: rnd(16) }, { contract: pick(VALUES) }, { double: pick(VALUES) }, { contract: rnd(7) }, { double: rnd(33) },
+    pick(VALUES)]);
   if (k === 5) o.bots = [pick(VALUES), pick(VALUES), pick(VALUES), pick(VALUES)];
   return JSON.stringify(o);
 }
@@ -67,5 +68,6 @@ async function fuzz(game, seed) {
   await fuzz('tarneeb', 21);
   await fuzz('400', 22);
   await fuzz('leekha', 23);
+  await fuzz('trex', 24);
   console.log('mp_fuzz: all passed');
 })().catch(e => { console.error(e); process.exit(1); });

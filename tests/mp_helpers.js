@@ -114,6 +114,7 @@ function leekhaPass(hand) {
 // A test player's move on its own turn, from its turned view, or null when it is not their turn.
 // Tarneeb: pass, clubs as trumps, the first legal card. 400: one above the minimum bid (so throw-ins stay
 // rare) and the highest legal card, which usually makes it. Leekha: the first allowed pass, the first legal card.
+// Trex: the lowest open contract, no doubles, the first legal card or a pass in the layout.
 const MOVES = {
   tarneeb: V => (V.phase === 0 && V.bidTurn === 0 ? { bid: 0 } : V.phase === 1 && V.contract.bidder === 0 ? { trump: 0 }
     : V.phase === 2 && V.turn === 0 && V.legal.length ? { play: V.legal[0] } : null),
@@ -121,6 +122,9 @@ const MOVES = {
     : V.phase === 2 && V.turn === 0 && V.legal.length ? { play: V.legal[V.legal.length - 1] } : null),
   leekha: V => (V.phase === 'pass' && !V.passDone[0] && V.hand.length === 13 ? { pass: leekhaPass(V.hand) }
     : V.phase === 'play' && V.turn === 0 && V.legal.length ? { play: V.legal[0] } : null),
+  trex: V => (V.phase === 'choose' && V.turn === 0 ? { contract: Math.log2(V.open & -V.open) }
+    : V.phase === 'double' && V.myDouble === -1 && V.doublable ? { double: 0 }
+      : V.phase === 'play' && V.turn === 0 ? (V.legal.length ? { play: V.legal[0] } : { pass: 0 }) : null),
 };
 const humanMove = (game, V) => MOVES[game](V);
 const tarneebMove = MOVES.tarneeb;
