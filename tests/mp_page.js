@@ -71,6 +71,16 @@ test('notices isolate names, a page can take a notice itself, and errors reach t
   assert.deepStrictEqual(log[log.length - 1], ['msg', { k: 'mp.reconnecting' }]);
 });
 
+test('each opened connection is counted, so a page can resend a move that may have been lost', async () => {
+  const M = P.state(), log = [];
+  await P.start(opts(M, log));
+  assert.strictEqual(M.opens, 0);
+  conn.o.onState('open');
+  conn.o.onState('reconnecting');
+  conn.o.onState('open');
+  assert.strictEqual(M.opens, 2);
+});
+
 test('the lobby sets the seat names and the host before the page sees it', async () => {
   const M = P.state(), log = [];
   await P.start(opts(M, log));

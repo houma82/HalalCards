@@ -561,10 +561,13 @@ async function onlineView(nv) {
 // A layout seat with no playable card passes; the page sends it after a short pause, once per position.
 function onlinePass() {
   if (!(V.phase === 3 && V.turn === 0 && V.hand.length && !V.legal.length)) return;
-  const key = `${M.lobby ? M.lobby.hand : 0}:${V.counts.join(',')}`;
+  // The connection count is in the key: a pass lost to a dropped connection is sent again after the reconnect's view.
+  const key = `${M.opens}:${M.lobby ? M.lobby.hand : 0}:${V.counts.join(',')}`;
   if (key === M.passKey) return;
   M.passKey = key;
-  setTimeout(() => { if (M.passKey === key && V.phase === 3 && V.turn === 0 && !V.legal.length) M.conn.send({ t: 'move', m: { pass: 0 } }); }, 700 * pace() + 200);
+  setTimeout(() => {
+    if (M.passKey === key && V.phase === 3 && V.turn === 0 && !V.legal.length && !M.conn.send({ t: 'move', m: { pass: 0 } })) M.passKey = '';
+  }, 700 * pace() + 200);
 }
 
 // The finished deal goes into this page's own engine, so the deal dialog, Best play, the review and Copy deal

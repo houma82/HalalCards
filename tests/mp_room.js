@@ -167,7 +167,7 @@ test('trex: doubles share one deadline, and the timer declares for whoever runs 
     await env.tick(1500);
     assert.notStrictEqual(env.room.game.phase(), 'double', 'Badr\'s time ran out with everyone else\'s');
     const ali = b.all('event').filter(e => e.seat === 3 && e.move.double !== undefined); // Ali sits at Badr's left
-    assert.deepStrictEqual(ali.at(-1).move, { double: true }, 'Badr never sees how many cards Ali doubled before the reveal');
+    assert.deepStrictEqual(ali, [], 'Badr never learns that Ali declared, which would show Ali holds a doublable card');
     assert.deepStrictEqual(env.errors, []);
   }
   assert.ok(found, 'no deal had both players doubling');

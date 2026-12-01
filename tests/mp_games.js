@@ -298,7 +298,7 @@ test('Trex: doubles wait for every holder, stay private until all are in, and ar
     const V = g.view(s, false);
     assert.deepStrictEqual(V.doubled, [], 'nothing is public yet');
     assert.strictEqual(V.myDouble, s === first ? qMask : can.includes(s) ? -1 : 0, 'own declaration only; a seat with nothing to double has declared none');
-    assert.strictEqual(V.dblDone[(first - s + 4) % 4], true);
+    assert.deepStrictEqual(V.dblDone, [s === first || !can.includes(s), false, false, false], 'only your own progress: the rest would show who holds a queen');
   }
   for (const s of can.slice(1)) {
     const mask = QUEENS.reduce((m, c, i) => (deal[c] === s ? m | (2 << i) : m), 0);
@@ -358,7 +358,7 @@ test('Trex: a Complex game is 8 deals; partners share their team total; winners 
   const rec = mod.turnRecord(r.record, 1);
   assert.strictEqual(rec.owner, (r.record.owner + 3) % 4);
   assert.deepStrictEqual(rec.delta, [...r.record.delta.slice(1), r.record.delta[0]]);
-  assert.deepStrictEqual(mod.publicMove(1, 2, { double: 4 }), { double: true });
+  assert.strictEqual(mod.publicMove(1, 2, { double: 4 }), null);
   assert.deepStrictEqual(mod.publicMove(2, 2, { double: 4 }), { double: 4 });
 });
 

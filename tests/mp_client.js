@@ -304,8 +304,8 @@ function fakes({ lookup = 200, gate = false } = {}) {
 
 test('the Trex reader refuses what does not fit the game', () => {
   const ev = move => MP.read(JSON.stringify({ t: 'event', seat: 1, move }), 'trex');
-  for (const m of [{ contract: 0 }, { contract: 5 }, { double: true }, { double: 0 }, { double: 31 }, { play: 51 }, { pass: 0 }]) assert.ok(ev(m), JSON.stringify(m));
-  for (const m of [{ contract: 6 }, { contract: -1 }, { double: false }, { double: 32 }, { double: [1] }, { pass: 1 }, { pass: true }, { bid: 7 },
+  for (const m of [{ contract: 0 }, { contract: 5 }, { double: 0 }, { double: 31 }, { play: 51 }, { pass: 0 }]) assert.ok(ev(m), JSON.stringify(m));
+  for (const m of [{ contract: 6 }, { contract: -1 }, { double: true }, { double: false }, { double: 32 }, { double: [1] }, { pass: 1 }, { pass: true }, { bid: 7 },
     { play: 52 }, { contract: 1, double: 0 }]) assert.strictEqual(ev(m), null, JSON.stringify(m));
   const deal = [0, 1, 2, 3].map(s => Array.from({ length: 13 }, (_, i) => s * 13 + i));
   const rec = { owner: 2, contract: 1, doubles: [[23, 1], [49, 3]], dealt: deal, play: [0, 13, 26, 39, 52], points: [-25, -50, 0, 0], delta: [-25, -50, -25, -50] };

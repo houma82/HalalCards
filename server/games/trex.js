@@ -106,7 +106,7 @@ function create(W, rules, seed) {
         points: T.seats([0, 1, 2, 3].map(s => W.get_pts(s)), seat),
         lastTrick: [0, 1, 2, 3].map(i => W.last_trick_card(i)), lastLeader: lastLeader < 0 ? -1 : T.seat(lastLeader, seat),
         layout: out(W.layout_list()), out: out(W.finish_order()).map(s => T.seat(s, seat)),
-        doubled, dblDone: T.seats(declared.map(x => x !== null), seat),
+        doubled, dblDone: [0, 1, 2, 3].map(i => i === 0 && !spectator && declared[seat] !== null), // only your own: the rest would show who holds the cards
         myDouble: !spectator && ph === 'double' && declared[seat] !== null ? declared[seat] : -1,
         doublable: !spectator && ph === 'double' ? W.doublable(seat) : 0,
         open: open(), used: T.seats(carry.used, seat),
@@ -142,7 +142,8 @@ module.exports = {
   rules: { partnership: [true, false], complex: [false, true] }, // partnership Kingdoms, as in the solo page
   create,
   outcome,
-  publicMove: (viewer, actor, m) => (m.double !== undefined && viewer !== actor ? { double: true } : m),
+  // Another seat's declaration is not sent at all: only holders declare, so even its existence would show who holds the cards.
+  publicMove: (viewer, actor, m) => (m.double !== undefined && viewer !== actor ? null : m),
   turnRecord: (r, p) => ({ ...r, owner: T.seat(r.owner, p), doubles: r.doubles.map(([c, s]) => [c, T.seat(s, p)]), dealt: T.seats(r.dealt, p),
     points: T.seats(r.points, p), delta: T.seats(r.delta, p) }),
   turnScores: (s, p) => T.seats(s, p),

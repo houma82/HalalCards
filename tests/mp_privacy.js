@@ -16,10 +16,13 @@ async function check(game, rules) {
     if (msg.t !== 'welcome' && /[0-9a-f]{32}/.test(text)) problems.push('token or hash in ' + msg.t);
     if (!p || msg.t === 'handOver') return;
     if (/"(dealt|deal|record|moves|hash|suits|passes)"/.test(text)) problems.push('hand record field in ' + msg.t);
-    if (msg.t === 'event' && msg.seat !== 0 && (msg.move.suit !== undefined || Array.isArray(msg.move.pass) || (msg.move.double !== undefined && msg.move.double !== true)))
-      problems.push("another player's bid suit, pass or double");
+    if (msg.t === 'event' && msg.seat !== 0 && (msg.move.suit !== undefined || Array.isArray(msg.move.pass) || msg.move.double !== undefined))
+      problems.push("another player's bid suit, pass or double (even that one was declared)");
     if (msg.t === 'view' && room.game.phase() === 'double' && (msg.V.doubled.length || (msg.V.myDouble !== -1 && !(p.seat >= 0 && !p.waiting))))
       problems.push('a double shown before the reveal');
+    // Who has declared would show who holds the king of hearts or a queen, so only your own flag is sent.
+    if (msg.t === 'view' && Array.isArray(msg.V.dblDone) && msg.V.dblDone.some((d, i) => d && i !== 0))
+      problems.push("another seat's doubling progress");
     if (!room.st.hand || room.st.phase !== 'hand') return;
     const seated = !p.waiting && p.seat >= 0;
     const own = seated ? room.game.view(p.seat, false).hand : [];

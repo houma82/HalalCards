@@ -111,8 +111,8 @@
       isInt(V.open, 0, 63) && ints(V.used, 0, 63, 4, 4) &&
       Array.isArray(V.results) && V.results.length <= 20 && V.results.every(r => Array.isArray(r) && r.length === 6 && isInt(r[0], 0, 3) && isInt(r[1], 0, 5) && r.slice(2).every(pts)) &&
       isInt(V.kingdom, 0, 4) && isInt(V.dealsDone, 0, 20) && [8, 20].includes(V.deals) && cards(V.hand, 13) && cards(V.legal, 13),
-    // Another player's doubles are only { double: true } until everyone has declared.
-    move: m => (shape(m, ['contract']) && isInt(m.contract, 0, 5)) || (shape(m, ['double']) && (m.double === true || isInt(m.double, 0, 31))) ||
+    // Only your own double comes as an event; another player's shows at the reveal.
+    move: m => (shape(m, ['contract']) && isInt(m.contract, 0, 5)) || (shape(m, ['double']) && isInt(m.double, 0, 31)) ||
       (shape(m, ['play']) && isInt(m.play, 0, 51)) || (shape(m, ['pass']) && m.pass === 0),
     record: r => shape(r, ['owner', 'contract', 'doubles', 'dealt', 'play', 'points', 'delta']) && isInt(r.owner, 0, 3) && isInt(r.contract, 0, 5) &&
       Array.isArray(r.doubles) && r.doubles.length <= 5 && r.doubles.every(d => ints(d, 0, 51, 2, 2) && DCARDS.includes(d[0]) && d[1] <= 3) &&

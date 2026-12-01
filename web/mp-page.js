@@ -7,7 +7,7 @@
 
   // M: the page's online state. Pages add their own fields through extra.
   P.state = extra => ({ on: false, code: null, conn: null, lobby: null, host: false, events: [], queue: Promise.resolve(),
-    record: null, recordKey: '', turnKey: '', behind: 0, deal: null, ...extra });
+    record: null, recordKey: '', turnKey: '', behind: 0, deal: null, opens: 0, ...extra });
 
   P.serverOpts = () => ({ fetch: (...a) => root.fetch(...a), server: root.MP.serverFor(root.location.hostname) });
 
@@ -83,7 +83,7 @@
       },
       onState: (st, k) => {
         if (st === 'reconnecting') o.setMsg({ k: 'mp.reconnecting' });
-        if (st === 'open') o.setMsg('');
+        if (st === 'open') { M.opens++; o.setMsg(''); } // a move sent just before a drop may be lost; pages resend by this count
         if (st === 'stopped' && k !== null) { MPUI.timer(0); MPUI.ended(k, back); }
       },
     });
