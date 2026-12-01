@@ -98,15 +98,19 @@ function create(W, rules, seed) {
       const dbl = out(W.doubled_list());
       const doubled = [];
       for (let i = 0; i < dbl.length; i += 2) doubled.push(dbl[i], T.seat(dbl[i + 1], seat));
+      const held = new Set([0, 1, 2, 3].flatMap(s => out(W.hand_list(s)))); // a played doubled card is public
+      const dblGone = doubled.filter((c, i) => i % 2 === 0 && !held.has(c));
       const lastLeader = W.last_trick_leader();
+      const sh = out(W.shown_list()), shown = []; // the layout's shown 2s, public to everyone
+      for (let i = 0; i < sh.length; i += 2) shown.push(sh[i], T.seat(sh[i + 1], seat));
       return {
         phase: ph, turn: turn < 0 ? -1 : T.seat(turn, seat), owner: T.seat(W.get_owner(), seat), contract: W.get_contract(),
         leader: T.seat(W.get_leader(), seat), tricksDone: W.get_tricks_done(),
         trick, counts: [0, 1, 2, 3].map(i => W.hand_list((i + seat) % 4)),
         points: T.seats([0, 1, 2, 3].map(s => W.get_pts(s)), seat),
         lastTrick: [0, 1, 2, 3].map(i => W.last_trick_card(i)), lastLeader: lastLeader < 0 ? -1 : T.seat(lastLeader, seat),
-        layout: out(W.layout_list()), out: out(W.finish_order()).map(s => T.seat(s, seat)),
-        doubled, dblDone: [0, 1, 2, 3].map(i => i === 0 && !spectator && declared[seat] !== null), // only your own: the rest would show who holds the cards
+        layout: out(W.layout_list()), out: out(W.finish_order()).map(s => T.seat(s, seat)), shown,
+        doubled, dblGone, dblDone: [0, 1, 2, 3].map(i => i === 0 && !spectator && declared[seat] !== null), // only your own: the rest would show who holds the cards
         myDouble: !spectator && ph === 'double' && declared[seat] !== null ? declared[seat] : -1,
         doublable: !spectator && ph === 'double' ? W.doublable(seat) : 0,
         open: open(), used: T.seats(carry.used, seat),

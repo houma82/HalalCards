@@ -335,6 +335,55 @@ test('Trex: a layout pass only without a legal card; bots and the timer pass for
   assert.ok(checked >= 3, `passes seen: ${checked}`);
 });
 
+test('Trex: dblGone lists each doubled card once it has been played, for every viewer', async () => {
+  let checked = 0;
+  for (let seed = 1; seed <= 20 && checked < 3; seed++) {
+    const { g } = await make('trex', { complex: true }, seed);
+    const { scores, carry } = g.newGame();
+    g.startHand(0, scores, carry);
+    const deal = g.deal();
+    assert.strictEqual(g.apply(g.toAct()[0], { contract: 5 }), true); // Complex: all five cards may be doubled
+    for (const s of g.toAct()) assert.strictEqual(g.apply(s, { double: g.view(s, false).doublable }), true); // everyone doubles all
+    const played = new Set();
+    for (let i = 0; i < 60 && g.phase() === 'play'; i++) {
+      for (let v = 0; v < 4; v++) {
+        const V = g.view(v, false), doubled = V.doubled.filter((x, k) => k % 2 === 0);
+        assert.deepStrictEqual(V.dblGone, doubled.filter(c => played.has(c)), 'played doubled cards, in doubled order');
+        assert.deepStrictEqual(g.view(v, true).dblGone, V.dblGone);
+      }
+      const s = g.toAct()[0], m = g.bot(s, 'easy', 0);
+      assert.strictEqual(g.apply(s, m), true);
+      played.add(m.play);
+    }
+    if ([...played].some(c => [50, 10, 23, 36, 49].includes(c))) checked++;
+  }
+  assert.ok(checked >= 3, `deals with a doubled card played: ${checked}`);
+});
+
+test('Trex: the shown 2s reach every viewer, turned to their seats, once everyone has had a layout turn', async () => {
+  let seen = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const { g } = await make('trex', {}, seed);
+    const { scores, carry } = g.newGame();
+    g.startHand(0, scores, carry);
+    const deal = g.deal();
+    assert.strictEqual(g.apply(g.toAct()[0], { contract: 4 }), true);
+    for (let i = 0; i < 4; i++) {
+      for (let v = 0; v < 4; v++) assert.deepStrictEqual(g.view(v, false).shown, [], 'nothing before the fourth turn');
+      const s = g.toAct()[0];
+      assert.strictEqual(g.apply(s, g.bot(s, 'easy', 0)), true);
+    }
+    const twos = [0, 13, 26, 39], A = twos.every(c => deal[c] % 2 === 0), B = twos.every(c => deal[c] % 2 === 1);
+    for (let v = 0; v < 4; v++) {
+      const V = g.view(v, false), spect = g.view(v, true);
+      assert.deepStrictEqual(spect.shown, V.shown, 'watchers see them too');
+      assert.deepStrictEqual(V.shown, A || B ? [] : twos.flatMap(c => [c, (deal[c] - v + 4) % 4]));
+    }
+    if (!A && !B) seen++;
+  }
+  assert.ok(seen >= 6, `deals with shown 2s: ${seen}`);
+});
+
 test('Trex: a Complex game is 8 deals; partners share their team total; winners turn per viewer', async () => {
   const { g, mod } = await make('trex', { complex: true }, 3);
   let { scores, carry } = g.newGame(), r = null, deals = 0, d = 0;

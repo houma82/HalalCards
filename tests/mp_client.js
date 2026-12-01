@@ -319,12 +319,12 @@ test('the Trex reader refuses what does not fit the game', () => {
     assert.strictEqual(ho(bad, [0, 0, 0, 0], null), null, JSON.stringify(bad).slice(0, 80));
   assert.strictEqual(ho(rec, [0, 0], null), null, 'four scores in Trex');
   const view = { phase: 'double', turn: -1, owner: 1, contract: 1, leader: 1, tricksDone: 0, trick: [], counts: [13, 13, 13, 13], points: [0, 0, 0, 0],
-    lastTrick: [-1, -1, -1, -1], lastLeader: -1, layout: [-1, -1, -1, -1, -1, -1, -1, -1], out: [], doubled: [], dblDone: [true, false, false, true],
+    lastTrick: [-1, -1, -1, -1], lastLeader: -1, layout: [-1, -1, -1, -1, -1, -1, -1, -1], out: [], shown: [0, 1, 39, 3], doubled: [23, 2, 50, 0], dblGone: [50], dblDone: [true, false, false, true],
     myDouble: -1, doublable: 2, open: 29, used: [0, 2, 0, 0], results: [[1, 1, -25, 0, -25, 0]], kingdom: 0, dealsDone: 1, deals: 20, hand: deal[0], legal: [] };
   const V = v => MP.read(JSON.stringify({ t: 'view', V: v }), 'trex');
   assert.ok(V(view));
   for (const [k, x] of [['phase', 'pass'], ['contract', 6], ['doubled', [22, 1]], ['doubled', [23]], ['myDouble', 32], ['open', 64], ['dblDone', [true]],
-    ['results', [[1, 1, 0, 0, 0]]], ['layout', [13, -1, -1, -1, -1, -1, -1, -1]], ['out', [1, 1]], ['deals', 10], ['hand', [52]], ['x', 1]])
+    ['results', [[1, 1, 0, 0, 0]]], ['layout', [13, -1, -1, -1, -1, -1, -1, -1]], ['out', [1, 1]], ['shown', [1, 1]], ['shown', [0]], ['shown', [0, 4]], ['shown', [0, 1, 0, 2]], ['shown', [0, 1, 13, 1, 26, 1, 39, 1, 0, 1]], ['dblGone', [10]], ['dblGone', [50, 50]], ['dblGone', 50], ['deals', 10], ['hand', [52]], ['x', 1]])
     assert.strictEqual(V({ ...view, [k]: x }), null, k);
 });
 

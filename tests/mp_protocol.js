@@ -57,7 +57,7 @@ for (const o of ['https://houma82.github.io.evil.com', 'https://evil.github.io',
   assert.ok(!P.allowedOrigin(o, true), String(o));
 
 // Version 2 added ping; names lose markup characters.
-assert.strictEqual(P.VERSION, 4);
+assert.strictEqual(P.VERSION, 5); // 5: Trex views gained shown and dblGone
 assert.deepStrictEqual(P.parseClient('{"t":"ping"}'), { t: 'ping' });
 assert.strictEqual(P.parseClient('{"t":"ping","x":1}'), null);
 assert.strictEqual(P.cleanName('<b>Ali</b> & "co"'), 'bAli/b co');

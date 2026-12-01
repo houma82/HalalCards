@@ -4,7 +4,7 @@
   'use strict';
   const LIVE = 'https://halalcards-rooms.houma.workers.dev';
   const LOCAL = 'http://127.0.0.1:8787'; // wrangler dev, for pages served from this computer
-  const VERSION = 4; // server/protocol.js
+  const VERSION = 5; // server/protocol.js
   const CODE_RE = /^[BCDFGHJKLMNPQRSTVWXZ]{5}$/;
   const TOKEN_RE = /^[0-9a-f]{32}$/;
   const PING_MS = 25000, SILENT_MS = 60000, BACKOFF = [1000, 2000, 4000, 8000, 15000], MAX_TEXT = 65536;
@@ -102,11 +102,14 @@
   const distinct = a => new Set(a).size === a.length;
   const TREX = {
     view: V => shape(V, ['phase', 'turn', 'owner', 'contract', 'leader', 'tricksDone', 'trick', 'counts', 'points', 'lastTrick', 'lastLeader',
-      'layout', 'out', 'doubled', 'dblDone', 'myDouble', 'doublable', 'open', 'used', 'results', 'kingdom', 'dealsDone', 'deals', 'hand', 'legal']) &&
+      'layout', 'out', 'shown', 'doubled', 'dblGone', 'dblDone', 'myDouble', 'doublable', 'open', 'used', 'results', 'kingdom', 'dealsDone', 'deals', 'hand', 'legal']) &&
       TX_PHASES.includes(V.phase) && [V.turn, V.leader, V.lastLeader].every(seat) && isInt(V.owner, 0, 3) && isInt(V.contract, -1, 5) &&
       isInt(V.tricksDone, 0, 13) && cards(V.trick, 4) && ints(V.counts, 0, 13, 4, 4) && Array.isArray(V.points) && V.points.length === 4 &&
       V.points.every(pts) && ints(V.lastTrick, -1, 51, 4, 4) && ints(V.layout, -1, 12, 8, 8) && ints(V.out, 0, 3, 0, 4) && distinct(V.out) &&
+      ints(V.shown, 0, 51, 0, 8) && V.shown.length % 2 === 0 && V.shown.every((x, i) => (i % 2 ? x <= 3 : x % 13 === 0)) &&
+      distinct(V.shown.filter((x, i) => i % 2 === 0)) &&
       ints(V.doubled, 0, 51, 0, 10) && V.doubled.length % 2 === 0 && V.doubled.every((x, i) => (i % 2 ? x <= 3 : DCARDS.includes(x))) &&
+      ints(V.dblGone, 0, 51, 0, 5) && distinct(V.dblGone) && V.dblGone.every(c => V.doubled.some((x, i) => i % 2 === 0 && x === c)) &&
       Array.isArray(V.dblDone) && V.dblDone.length === 4 && V.dblDone.every(bool) && isInt(V.myDouble, -1, 31) && isInt(V.doublable, 0, 31) &&
       isInt(V.open, 0, 63) && ints(V.used, 0, 63, 4, 4) &&
       Array.isArray(V.results) && V.results.length <= 20 && V.results.every(r => Array.isArray(r) && r.length === 6 && isInt(r[0], 0, 3) && isInt(r[1], 0, 5) && r.slice(2).every(pts)) &&

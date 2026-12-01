@@ -44,6 +44,8 @@ struct State {
   int doubler[5];  // who doubled each of them
   int lo[4], hi[4];  // layout: each suit's low and high rank, -1 before its jack
   int outMask, nOut, finish[4];
+  int layoutTurns;  // layout turns taken (plays and passes), for showing the 2s
+  u64 shown;        // 2s shown to the table, still in their holders' hands
 };
 
 // Penalty a card carries in a contract (as a positive number).
@@ -152,6 +154,21 @@ static inline int nextIn(const State& st, int s) {
   return s;
 }
 
+static const u64 TWOS = bit(0) | bit(13) | bit(26) | bit(39);
+
+// In partnership, once all four players have had their first layout turn, every 2 still in a hand is shown
+// to the table (unless one team holds all four), so everyone knows who holds it.
+static void layoutTurnDone(State& st) {
+  if (++st.layoutTurns != 4 || !partnership) return;
+  u64 left = TWOS & ~st.played;
+  if (((st.hand[0] | st.hand[2]) & TWOS) == TWOS || ((st.hand[1] | st.hand[3]) & TWOS) == TWOS) return;
+  st.shown = left;
+  for (u64 m = left; m; m &= m - 1) {
+    int c = lowestBit(m);
+    for (int s = 0; s < 4; s++) if (!(st.hand[s] & bit(c))) st.excl[s] |= bit(c);
+  }
+}
+
 // Plays card c for the seat on turn (assumed legal). Returns -1 while the trick goes on, the winner when a
 // trick ends, or the seat that played in the layout.
 static int applyMove(State& st, int c) {
@@ -161,6 +178,8 @@ static int applyMove(State& st, int c) {
   if (st.phase == 3) {
     int s = suitOf(c), r = rankOf(c);
     if (st.lo[s] < 0) st.lo[s] = st.hi[s] = r; else if (r < st.lo[s]) st.lo[s] = r; else st.hi[s] = r;
+    st.shown &= ~bit(c);
+    layoutTurnDone(st);
     if (!st.hand[seat]) {
       static const int FIN[3] = {200, 150, 100};
       st.pts[seat] += FIN[st.nOut];
@@ -195,6 +214,7 @@ static int applyMove(State& st, int c) {
 static void applyPass(State& st) {
   st.excl[st.turn] |= layoutPlayable(st);
   st.turn = nextIn(st, st.turn);
+  layoutTurnDone(st);
 }
 
 // ---------- Exports: setup ----------
@@ -233,6 +253,7 @@ static void beginDeal(const u64 h[4], int owner) {
   st.owner = st.leader = st.turn = owner & 3;
   st.contract = -1; st.phase = 0; st.dbl = 0;
   st.outMask = 0; st.nOut = 0;
+  st.layoutTurns = 0; st.shown = 0;
   lastLeader = -1;
   histLen = 0;
   claimer = -1;
@@ -360,6 +381,16 @@ EXPORT(pass_turn) int pass_turn() {
   applyPass(G);
   if (histLen < 256) history[histLen++] = PASS;
   return 1;
+}
+
+// The shown 2s as (card, holder) pairs.
+EXPORT(shown_list) int shown_list() {
+  int n = 0;
+  for (u64 m = G.shown; m; m &= m - 1) {
+    int c = lowestBit(m);
+    for (int s = 0; s < 4; s++) if (G.hand[s] & bit(c)) { OUT[n++] = c; OUT[n++] = s; }
+  }
+  return n;
 }
 
 EXPORT(layout_list) int layout_list() {
