@@ -75,6 +75,12 @@ static float totals[4];
 static int remaining[4] = {31, 31, 31, 31};
 static int kingdomsLeft = 4;
 static Persona personas[4];
+struct Style { int id; float cardTol, dblTol, rate; };
+static const Style STYLE_DIALS[5] = {
+  {0, 0, 0, 0}, {1, 3, 0, 0.8f}, {2, 3, 5, 0.8f}, {3, 4, 0, 0.9f}, {4, 4, 0, 1.0f},
+};
+static Style styles[4];
+static int habitN[4];
 static int pendingDbl[4];
 static int lastTrick[4];
 static int lastLeader;
@@ -205,7 +211,7 @@ static bool snapUsed[SNAP_SLOTS];
 
 EXPORT(init) void init(u32 seed) {
   seedRng(seed);
-  for (int s = 0; s < 4; s++) { personas[s] = {60, 0.f}; totals[s] = 0; remaining[s] = 31; }
+  for (int s = 0; s < 4; s++) { personas[s] = {60, 0.f}; totals[s] = 0; remaining[s] = 31; styles[s] = STYLE_DIALS[0]; habitN[s] = 0; }
   kingdomsLeft = 4;
   for (int i = 0; i < SNAP_SLOTS; i++) snapUsed[i] = false;
 }
@@ -524,12 +530,13 @@ static void sampleWorld(const State& real, int me, State& out) {
 // ---------- Search ----------
 static int moveList[16];
 static float moveScore[16];
+static float moveOwn[16];  // the seat's own points per card, for the Lone wolf style
 
 static int evaluate(const State& st, int me, int sims) {
   u64 L = legalMask(st, me);
   int n = 0;
   for (u64 m = L; m; m &= m - 1) moveList[n++] = lowestBit(m);
-  for (int i = 0; i < n; i++) moveScore[i] = 0;
+  for (int i = 0; i < n; i++) moveScore[i] = moveOwn[i] = 0;
   if (sims < 1) sims = 1;
   if (sims > 4000) sims = 4000;
   State world, sim;
@@ -540,9 +547,10 @@ static int evaluate(const State& st, int me, int sims) {
       applyMove(sim, moveList[i]);
       playout(sim);
       moveScore[i] += valueFor(sim, me);
+      moveOwn[i] += (float)sim.pts[me];
     }
   }
-  for (int i = 0; i < n; i++) moveScore[i] /= sims;
+  for (int i = 0; i < n; i++) { moveScore[i] /= sims; moveOwn[i] /= sims; }
   return n;
 }
 
@@ -609,6 +617,81 @@ static void doubleValues(int me, int sims) {
   for (int i = 0; i < 5; i++) doubleGain[i] /= sims;
 }
 
+// ---------- Styles ----------
+// Every style plays to Steady's objective; a style's habit is played instead of the search's best when it is
+// within the style's tolerance of the best and a roll is below its rate (design: the Trex design spec).
+// Ids: 0 Steady, 1 Careful, 2 Gambler, 3 Team player, 4 Lone wolf.
+
+// Moods: in the last kingdom with the bot's side ahead, half the tolerance and rate; far behind before it,
+// more of both.
+static Style moodDials(int me) {
+  Style d = styles[me];
+  if (d.id == 0 || d.rate <= 0) return d;
+  float mine = partnership ? totals[me] + totals[me ^ 2] : totals[me], lead = -1e9f;
+  for (int s = 0; s < 4; s++) if (!sameTeam(s, me)) {
+    float t = partnership ? totals[s] + totals[s ^ 2] : totals[s];
+    if (t > lead) lead = t;
+  }
+  if (kingdomsLeft <= 1 && mine > lead) { d.cardTol *= 0.5f; d.dblTol *= 0.5f; d.rate *= 0.5f; }
+  else if (kingdomsLeft > 1 && lead - mine > 150) { d.cardTol *= 1.5f; d.dblTol *= 1.5f; d.rate += 0.1f; if (d.rate > 1) d.rate = 1; }
+  return d;
+}
+
+// The cards of L that cannot take the trick in play: off-suit cards and those under the winning card.
+static u64 cannotTake(const State& st, u64 L) {
+  int win = st.trick[trickWinIdx(st)];
+  return (L & ~suitMask(suitOf(win))) | (L & below(win));
+}
+
+// The set of legal cards the style's habit proposes now (0 for none).
+static u64 habitCards(const State& st, int me, int id) {
+  u64 L = legalMask(st, me);
+  if (st.phase != 2 || id == 0) return 0;
+  if ((id == 3 || id == 4) && !partnership) return 0;
+  if (id == 4) return 0;  // Lone wolf's card is the best for its own points, chosen in cardHabit
+  if (st.trickLen == 0) return 0;
+  u64 P = penaltyCards(st.contract), safe = cannotTake(st, L);
+  if (id == 1) {
+    if (safe & P) return safe & P;
+    int h = highestIn(safe);
+    return h >= 0 ? bit(h) : 0;
+  }
+  if (id == 2) return bit(lowestIn(L));
+  int wi = trickWinIdx(st), winSeat = (st.leader + wi) & 3;
+  if (winSeat == (me ^ 2)) return safe & ~P;
+  int d = costliest(st.contract, safe);
+  return d >= 0 ? bit(d) : 0;
+}
+
+// After evaluate (n cards, best at index bi): the index of the style's habit card when it is played, else bi.
+static int cardHabit(int me, int n, int bi) {
+  Style d = moodDials(me);
+  if (d.id == 0 || d.rate <= 0) return bi;
+  u64 H = habitCards(G, me, d.id);
+  int hi = -1;
+  for (int i = 0; i < n; i++) {
+    if (!(H >> moveList[i] & 1)) continue;
+    if (d.id == 4) { if (hi < 0 || moveOwn[i] > moveOwn[hi]) hi = i; }
+    else if (hi < 0 || moveScore[i] > moveScore[hi]) hi = i;
+  }
+  if (d.id == 4 && partnership) for (int i = 0; i < n; i++) if (hi < 0 || moveOwn[i] > moveOwn[hi]) hi = i;
+  if (hi < 0 || hi == bi || moveScore[bi] - moveScore[hi] > d.cardTol) return bi;
+  if (rndF() >= d.rate) return bi;
+  habitN[me]++;
+  return hi;
+}
+
+EXPORT(set_style) void set_style(int seat, int id) {
+  if (id < 0 || id > 4) id = 0;
+  styles[seat & 3] = STYLE_DIALS[id];
+}
+EXPORT(set_style_dials) void set_style_dials(int seat, float cardTol, float dblTol, float rate) {
+  Style& d = styles[seat & 3];
+  d.cardTol = cardTol; d.dblTol = dblTol; d.rate = rate;
+}
+EXPORT(get_style) int get_style(int seat) { return styles[seat & 3].id; }
+EXPORT(habit_count) int habit_count(int seat) { return habitN[seat & 3]; }
+
 // ---------- Exports: computer players ----------
 EXPORT(set_persona) void set_persona(int seat, int sims, float noise) { personas[seat & 3] = {sims, noise}; }
 EXPORT(set_totals) void set_totals(float a, float b, float c, float d) { totals[0] = a; totals[1] = b; totals[2] = c; totals[3] = d; }
@@ -636,6 +719,11 @@ EXPORT(ai_double) int ai_double(int seat) {
   doubleValues(seat, P.sims);
   int r = 0;
   for (int i = 0; i < 5; i++) if ((m >> i & 1) && doubleGain[i] > 0) r |= 1 << i;
+  // Gambler: doubles a card that loses a little too.
+  Style d = moodDials(seat);
+  if (d.id == 2 && d.rate > 0)
+    for (int i = 0; i < 5; i++)
+      if ((m >> i & 1) && !(r >> i & 1) && doubleGain[i] > -d.dblTol && rndF() < d.rate) { r |= 1 << i; habitN[seat]++; }
   return r;
 }
 
@@ -649,7 +737,7 @@ EXPORT(ai_move) int ai_move(int seat) {
   int n = evaluate(G, seat, P.sims);
   int best = 0;
   for (int i = 1; i < n; i++) if (moveScore[i] > moveScore[best]) best = i;
-  return moveList[best];
+  return moveList[cardHabit(seat, n, best)];
 }
 
 // Writes (card, value*100) pairs for every legal card of `seat`. Restores the random state.
@@ -995,6 +1083,8 @@ struct Snapshot {
   float totals[4];
   int remaining[4], kingdomsLeft, pendingDbl[4];
   int lastTrick[4], lastLeader, histLen, history[256];
+  Style styles[4];
+  int habitN[4];
 };
 static Snapshot snaps[SNAP_SLOTS];
 
@@ -1005,6 +1095,7 @@ EXPORT(save_state) int save_state(int slot) {
   for (int i = 0; i < 4; i++) {
     s.dealt[i] = dealt[i]; s.totals[i] = totals[i]; s.remaining[i] = remaining[i];
     s.pendingDbl[i] = pendingDbl[i]; s.lastTrick[i] = lastTrick[i];
+    s.styles[i] = styles[i]; s.habitN[i] = habitN[i];
   }
   s.rng = rngS; s.kingdomsLeft = kingdomsLeft; s.lastLeader = lastLeader; s.histLen = histLen;
   for (int i = 0; i < 256; i++) s.history[i] = history[i];
@@ -1019,6 +1110,7 @@ EXPORT(load_state) int load_state(int slot) {
   for (int i = 0; i < 4; i++) {
     dealt[i] = s.dealt[i]; totals[i] = s.totals[i]; remaining[i] = s.remaining[i];
     pendingDbl[i] = s.pendingDbl[i]; lastTrick[i] = s.lastTrick[i];
+    styles[i] = s.styles[i]; habitN[i] = s.habitN[i];
   }
   rngS = s.rng; kingdomsLeft = s.kingdomsLeft; lastLeader = s.lastLeader; histLen = s.histLen;
   for (int i = 0; i < 256; i++) history[i] = s.history[i];
