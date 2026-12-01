@@ -365,6 +365,295 @@ EXPORT(deal_result) int deal_result() {
 EXPORT(history_len) int history_len() { return histLen; }
 EXPORT(history_card) int history_card(int i) { return i >= 0 && i < histLen ? history[i] : -1; }
 
+// ---------- Playout policy ----------
+// A fast rule-of-thumb player used inside the search's imagined deals. In a playout every hand is known
+// (the sampled world), so the rules may look at the other hands.
+
+static int highestIn(u64 m) { int b = -1; for (; m; m &= m - 1) { int c = lowestBit(m); if (b < 0 || rankOf(c) > rankOf(b)) b = c; } return b; }
+static int lowestIn(u64 m) { int b = -1; for (; m; m &= m - 1) { int c = lowestBit(m); if (b < 0 || rankOf(c) < rankOf(b)) b = c; } return b; }
+static inline u64 below(int c) { return ((1ull << rankOf(c)) - 1) << (13 * suitOf(c)); }
+static inline u64 above(int c) { return suitMask(suitOf(c)) & ~below(c) & ~bit(c); }
+static inline u64 others(const State& st, int me) { return (st.hand[0] | st.hand[1] | st.hand[2] | st.hand[3]) & ~st.hand[me]; }
+
+// The card with the largest penalty in m (ties to the higher rank), or -1.
+static int costliest(int contract, u64 m) {
+  int b = -1, bv = 0;
+  for (; m; m &= m - 1) {
+    int c = lowestBit(m), v = cardBase(contract, c) * 16 + rankOf(c);
+    if (cardBase(contract, c) > 0 && v > bv) { bv = v; b = c; }
+  }
+  return b;
+}
+
+static int layoutPolicy(const State& st, int me, u64 L) {
+  u64 oth = others(st, me), mine = st.hand[me];
+  int best = -1, bestV = -1000000;
+  for (u64 m = L; m; m &= m - 1) {
+    int c = lowestBit(m), s = suitOf(c), r = rankOf(c);
+    u64 beyond;
+    if (st.lo[s] < 0) beyond = suitMask(s) & ~bit(c);
+    else if (r < st.lo[s]) beyond = below(c);
+    else beyond = above(c);
+    int v = 3 * popc(mine & beyond) - popc(oth & beyond);
+    if (st.lo[s] < 0 ? (mine & (bit(c - 1) | bit(c + 1))) : (r < st.lo[s] ? (r > 0 && (mine & bit(c - 1))) : (r < 12 && (mine & bit(c + 1))))) v += 2;
+    v = v * 8 + rndInt(8);
+    if (v > bestV) { bestV = v; best = c; }
+  }
+  return best;
+}
+
+static int trickPolicy(const State& st, int me, u64 L) {
+  int k = st.contract;
+  u64 P = penaltyCards(k), oth = others(st, me);
+  if (st.trickLen == 0) {
+    int best = -1, bestV = 1 << 30;
+    for (u64 m = L; m; m &= m - 1) {
+      int c = lowestBit(m);
+      u64 hi = oth & above(c), lo = oth & below(c);
+      int v;
+      if (!hi) v = 1000 + cardBase(k, c);
+      else {
+        v = popc(lo) * 10;
+        if (!lo) v -= cardBase(k, c);
+      }
+      v = v * 4 + rndInt(4);
+      if (v < bestV) { bestV = v; best = c; }
+    }
+    return best;
+  }
+  int led = suitOf(st.trick[0]), wi = trickWinIdx(st);
+  int winCard = st.trick[wi], winSeat = (st.leader + wi) & 3;
+  bool partnerWins = partnership && winSeat == (me ^ 2);
+  if (L & suitMask(led)) {
+    u64 under = L & below(winCard), safe;
+    if (under) {
+      safe = under & ~P;
+      if (partnerWins) return highestIn(safe ? safe : under);
+      int d = costliest(k, under);
+      return d >= 0 ? d : highestIn(under);
+    }
+    if (st.trickLen == 3) { safe = L & ~P; return highestIn(safe ? safe : L); }
+    return lowestIn(L);
+  }
+  if (partnerWins) {
+    u64 safe = L & ~P;
+    if (safe) return highestIn(safe);
+    return lowestIn(L);
+  }
+  int d = costliest(k, L);
+  return d >= 0 ? d : highestIn(L);
+}
+
+static int policyMove(const State& st, int me) {
+  u64 L = legalMask(st, me);
+  if (!L) return -1;
+  if ((rnd() & 15) == 0) return randomFromMask(L);
+  return st.phase == 3 ? layoutPolicy(st, me, L) : trickPolicy(st, me, L);
+}
+
+static void playout(State& st) {
+  int guard = 0;
+  while ((st.phase == 2 || st.phase == 3) && guard++ < 300) {
+    int c = policyMove(st, st.turn);
+    if (c < 0) applyPass(st); else applyMove(st, c);
+  }
+}
+
+// The objective: the seat's own score change, or its team's in partnership.
+static inline float valueFor(const State& st, int me) {
+  return partnership ? (float)(st.pts[me] + st.pts[me ^ 2]) : (float)st.pts[me];
+}
+
+// ---------- Sampling worlds ----------
+// Deals the cards `me` cannot see to the other seats, respecting what each seat has shown it does not hold
+// (voids, layout passes, cards doubled by someone else). Falls back to ignoring that after 30 failed tries.
+static void sampleWorld(const State& real, int me, State& out) {
+  out = real;
+  u64 unknown = ALL & ~real.played & ~real.hand[me];
+  int need[4];
+  for (int s = 0; s < 4; s++) need[s] = popc(real.hand[s]);
+  need[me] = 0;
+  int cards[52], n = 0;
+  for (u64 m = unknown; m; m &= m - 1) cards[n++] = lowestBit(m);
+  int order[52], cnt[52];
+  for (int attempt = 0; attempt < 40; attempt++) {
+    bool useExcl = attempt < 30;
+    for (int i = n - 1; i > 0; i--) { int j = rndInt(i + 1); int t = cards[i]; cards[i] = cards[j]; cards[j] = t; }
+    for (int i = 0; i < n; i++) {
+      int k = 0;
+      for (int s = 0; s < 4; s++)
+        if (s != me && need[s] > 0 && !(useExcl && (real.excl[s] & bit(cards[i])))) k++;
+      cnt[i] = k; order[i] = i;
+    }
+    for (int i = 1; i < n; i++) {  // most constrained cards first
+      int x = order[i], j = i - 1;
+      while (j >= 0 && cnt[order[j]] > cnt[x]) { order[j + 1] = order[j]; j--; }
+      order[j + 1] = x;
+    }
+    int cap[4] = {need[0], need[1], need[2], need[3]};
+    u64 a[4] = {0, 0, 0, 0};
+    a[me] = real.hand[me];
+    bool ok = true;
+    for (int i = 0; i < n && ok; i++) {
+      int c = cards[order[i]];
+      int tot = 0;
+      for (int s = 0; s < 4; s++)
+        if (s != me && cap[s] > 0 && !(useExcl && (real.excl[s] & bit(c)))) tot += cap[s];
+      if (tot == 0) { ok = false; break; }
+      int r = rndInt(tot);
+      for (int s = 0; s < 4; s++) {
+        if (s == me || cap[s] <= 0 || (useExcl && (real.excl[s] & bit(c)))) continue;
+        if (r < cap[s]) { a[s] |= bit(c); cap[s]--; break; }
+        r -= cap[s];
+      }
+    }
+    if (ok) { for (int s = 0; s < 4; s++) out.hand[s] = a[s]; return; }
+  }
+}
+
+// ---------- Search ----------
+static int moveList[16];
+static float moveScore[16];
+
+static int evaluate(const State& st, int me, int sims) {
+  u64 L = legalMask(st, me);
+  int n = 0;
+  for (u64 m = L; m; m &= m - 1) moveList[n++] = lowestBit(m);
+  for (int i = 0; i < n; i++) moveScore[i] = 0;
+  if (sims < 1) sims = 1;
+  if (sims > 4000) sims = 4000;
+  State world, sim;
+  for (int w = 0; w < sims; w++) {
+    sampleWorld(st, me, world);
+    for (int i = 0; i < n; i++) {
+      sim = world;
+      applyMove(sim, moveList[i]);
+      playout(sim);
+      moveScore[i] += valueFor(sim, me);
+    }
+  }
+  for (int i = 0; i < n; i++) moveScore[i] /= sims;
+  return n;
+}
+
+// A share of a contract's total that an average hand takes: a quarter for a player, half for a team.
+static inline float fairShare(int contract) { return TOTAL[contract] / (partnership ? 2.0f : 4.0f); }
+
+// Puts a world in play for contract k: no doubles unless dmask (seat me's), owner leads.
+static void startContract(State& w, int k, int me, int dmask) {
+  w.contract = k;
+  w.phase = k == 4 ? 3 : 2;
+  w.dbl = 0;
+  for (int i = 0; i < 5; i++) w.doubler[i] = -1;
+  for (int i = 0; i < 5; i++) if (dmask >> i & 1) { w.dbl |= 1 << i; w.doubler[i] = me; }
+}
+
+static float contractValue[6];
+
+// Values each open contract for the owner: the playout result less the fair share, averaged over worlds.
+static void contractValues(int me, int sims) {
+  for (int k = 0; k < 6; k++) contractValue[k] = -1e9f;
+  int open = remaining[me] & 63;
+  if (!open) return;
+  if (sims < 8) sims = 8;
+  if (sims > 2000) sims = 2000;
+  float sum[6] = {0, 0, 0, 0, 0, 0};
+  State world, sim;
+  for (int w = 0; w < sims; w++) {
+    sampleWorld(G, me, world);
+    for (int k = 0; k < 6; k++) {
+      if (!(open >> k & 1)) continue;
+      sim = world;
+      startContract(sim, k, me, 0);
+      playout(sim);
+      sum[k] += valueFor(sim, me) - fairShare(k);
+    }
+  }
+  for (int k = 0; k < 6; k++) if (open >> k & 1) contractValue[k] = sum[k] / sims;
+}
+
+static float doubleGain[5];
+
+// Values each doublable card of seat me: playouts with that card doubled less playouts with no doubles.
+static void doubleValues(int me, int sims) {
+  int m = doublableMask(G, me);
+  for (int i = 0; i < 5; i++) doubleGain[i] = 0;
+  if (!m) return;
+  if (sims < 8) sims = 8;
+  if (sims > 2000) sims = 2000;
+  State world, sim;
+  for (int w = 0; w < sims; w++) {
+    sampleWorld(G, me, world);
+    sim = world;
+    startContract(sim, G.contract, me, 0);
+    playout(sim);
+    float base = valueFor(sim, me);
+    for (int i = 0; i < 5; i++) {
+      if (!(m >> i & 1)) continue;
+      sim = world;
+      startContract(sim, G.contract, me, 1 << i);
+      playout(sim);
+      doubleGain[i] += valueFor(sim, me) - base;
+    }
+  }
+  for (int i = 0; i < 5; i++) doubleGain[i] /= sims;
+}
+
+// ---------- Exports: computer players ----------
+EXPORT(set_persona) void set_persona(int seat, int sims, float noise) { personas[seat & 3] = {sims, noise}; }
+EXPORT(set_totals) void set_totals(float a, float b, float c, float d) { totals[0] = a; totals[1] = b; totals[2] = c; totals[3] = d; }
+EXPORT(set_remaining) void set_remaining(int seat, int mask) { remaining[seat & 3] = mask & 63; }
+EXPORT(set_kingdoms_left) void set_kingdoms_left(int n) { kingdomsLeft = n; }
+
+EXPORT(ai_contract) int ai_contract(int seat) {
+  seat &= 3;
+  int open = remaining[seat] & 63;
+  if (!open) return -1;
+  if (popc((u64)open) == 1) return lowestBit((u64)open);
+  const Persona& P = personas[seat];
+  if (P.noise > 0 && rndF() < P.noise) return randomFromMask((u64)open);
+  contractValues(seat, P.sims);
+  int best = -1;
+  for (int k = 0; k < 6; k++) if ((open >> k & 1) && (best < 0 || contractValue[k] > contractValue[best])) best = k;
+  return best;
+}
+
+EXPORT(ai_double) int ai_double(int seat) {
+  seat &= 3;
+  int m = doublableMask(G, seat);
+  if (!m) return 0;
+  const Persona& P = personas[seat];
+  doubleValues(seat, P.sims);
+  int r = 0;
+  for (int i = 0; i < 5; i++) if ((m >> i & 1) && doubleGain[i] > 0) r |= 1 << i;
+  return r;
+}
+
+EXPORT(ai_move) int ai_move(int seat) {
+  seat &= 3;
+  u64 L = legalMask(G, seat);
+  if (!L) return -1;
+  if (popc(L) == 1) return lowestBit(L);
+  const Persona& P = personas[seat];
+  if (P.noise > 0 && rndF() < P.noise) return randomFromMask(L);
+  int n = evaluate(G, seat, P.sims);
+  int best = 0;
+  for (int i = 1; i < n; i++) if (moveScore[i] > moveScore[best]) best = i;
+  return moveList[best];
+}
+
+// Writes (card, value*100) pairs for every legal card of `seat`. Restores the random state.
+EXPORT(analyze) int analyze(int seat, int sims) {
+  u64 keep = rngS;
+  int n = evaluate(G, seat & 3, sims);
+  for (int i = 0; i < n; i++) { OUT[2 * i] = moveList[i]; OUT[2 * i + 1] = (int)(moveScore[i] * 100.0f); }
+  rngS = keep;
+  return n;
+}
+
+// The rule-of-thumb player's card, for tests and the tuning scripts.
+EXPORT(policy_pick) int policy_pick(int seat) { return seat == G.turn ? policyMove(G, seat & 3) : -1; }
+
 // ---------- Save and restore (undo, replay) ----------
 struct Snapshot {
   State g;
