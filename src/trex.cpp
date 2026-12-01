@@ -69,6 +69,7 @@ static inline bool sameTeam(int a, int b) { return a == b || (partnership && ((a
 struct Persona { int sims; float noise; };
 
 static State G;
+static State startSt;  // the deal when play began (contract chosen, doubles applied), for the review
 static u64 dealt[4];
 static float totals[4];
 static int remaining[4] = {31, 31, 31, 31};
@@ -256,6 +257,7 @@ EXPORT(choose_contract) int choose_contract(int c) {
   if (G.phase != 0 || c < 0 || c > 5) return 0;
   G.contract = c;
   G.phase = (c == 0 || c == 1 || c == 5) ? 1 : (c == 4 ? 3 : 2);
+  if (G.phase >= 2) startSt = G;
   return 1;
 }
 
@@ -289,6 +291,7 @@ EXPORT(apply_doubles) int apply_doubles() {
   // A doubled card is public: everyone else knows they do not hold it.
   for (int i = 0; i < 5; i++) if (G.dbl >> i & 1) for (int s = 0; s < 4; s++) if (s != G.doubler[i]) G.excl[s] |= bit(DCARD[i]);
   G.phase = 2;
+  startSt = G;
   return 1;
 }
 
@@ -365,6 +368,7 @@ EXPORT(deal_result) int deal_result() {
 
 EXPORT(history_len) int history_len() { return histLen; }
 EXPORT(history_card) int history_card(int i) { return i >= 0 && i < histLen ? history[i] : -1; }
+EXPORT(history_list) int history_list() { for (int i = 0; i < histLen; i++) OUT[i] = history[i]; return histLen; }
 
 // ---------- Playout policy ----------
 // A fast rule-of-thumb player used inside the search's imagined deals. In a playout every hand is known
@@ -655,9 +659,279 @@ EXPORT(analyze) int analyze(int seat, int sims) {
 // The rule-of-thumb player's card, for tests and the tuning scripts.
 EXPORT(policy_pick) int policy_pick(int seat) { return seat == G.turn ? policyMove(G, seat & 3) : -1; }
 
+// ---------- Perfect-play solver (hand review) ----------
+// Values are the score change of seat ddMe's side (its team in partnership, the seat alone otherwise)
+// with all hands visible; that side maximises and everyone else minimises. Whole points, as ints.
+struct DDE { u64 key; short val; signed char flag, best; unsigned short gen; };
+static const int DD_BITS = 18;
+static DDE DT[1 << DD_BITS];
+static unsigned short ddGen = 1, ddGenCounter = 1;
+static long long ddNodes, ddLimit;
+static bool ddAborted, ddApprox;
+static int ddApproxRoot, ddApproxDepth, ddMe;
+static const int DD_LEAF_EXACT = 16;  // estimates play out to this many cards, then solve exactly
+static const int DD_INF = 100000;
+enum { DD_EXACT = 1, DD_LOWER = 2, DD_UPPER = 3 };
+static unsigned short ddNextGen() { if (++ddGenCounter == 0) ddGenCounter = 1; return ddGenCounter; }
+
+static inline bool ddSide(int p) { return sameTeam(p, ddMe); }
+static inline int ddVal(const State& st) { int v = 0; for (int p = 0; p < 4; p++) if (ddSide(p)) v += st.pts[p]; return v; }
+static int ddCardsLeft(const State& st) { return popc(st.hand[0] | st.hand[1] | st.hand[2] | st.hand[3]); }
+
+// Bounds on the side's final value from what is still to be given out.
+static void ddBounds(const State& st, int& lo, int& hi) {
+  lo = hi = ddVal(st);
+  if (st.phase == 4) return;
+  if (st.phase == 3) {
+    static const int FIN[4] = {200, 150, 100, 50};
+    int k = 0;
+    for (int p = 0; p < 4; p++) if (!(st.outMask >> p & 1) && ddSide(p)) k++;
+    for (int i = 0; i < k; i++) { lo += FIN[3 - i]; hi += FIN[st.nOut + i]; }
+    return;
+  }
+  u64 open = penaltyCards(st.contract) & ~st.taken;
+  for (; open; open &= open - 1) {
+    int c = lowestBit(open), b = cardBase(st.contract, c), di = dIndex(c), mn = 0, mx = 0;
+    for (int w = 0; w < 4; w++) {
+      int d = 0;
+      if (di >= 0 && (st.dbl >> di & 1)) {
+        int dd = st.doubler[di], dv = di == 0 ? 75 : 25;
+        if (sameTeam(dd, w)) d = ddSide(w) ? -b : 0;
+        else d = (ddSide(w) ? -(b + dv) : 0) + (ddSide(dd) ? dv : 0);
+      } else d = ddSide(w) ? -b : 0;
+      if (w == 0 || d < mn) mn = d;
+      if (w == 0 || d > mx) mx = d;
+    }
+    lo += mn; hi += mx;
+  }
+  if (st.contract == 3 || st.contract == 5) lo -= 15 * (13 - st.tricksDone);
+}
+
+static u64 mix64(u64 x) { x ^= x >> 33; x *= 0xff51afd7ed558ccdull; x ^= x >> 33; x *= 0xc4ceb9fe1a85ec53ull; x ^= x >> 33; return x; }
+// The hands decide what was taken (at a trick boundary) and who is out (in the layout); add the leader or
+// the seat on turn, the layout's ends and whose side is valued.
+static u64 ddKey(const State& st) {
+  u64 k = mix64(st.hand[0]) ^ mix64(st.hand[1] ^ 0x9E3779B97F4A7C15ull) ^ mix64(st.hand[2] ^ 0xC2B2AE3D27D4EB4Full) ^
+          mix64(st.hand[3] ^ 0x165667B19E3779F9ull);
+  u64 x = (u64)st.turn * 4 + (u64)(partnership ? (ddMe & 1) : ddMe);
+  if (st.phase == 3) for (int s = 0; s < 4; s++) x = x * 256 + (u64)((st.lo[s] + 1) * 14 + st.hi[s] + 1);
+  return k ^ mix64(x * 0x27D4EB2F165667C5ull + 0x51ED27);
+}
+
+// Cards of one suit in one hand with no card between them still out elsewhere win and lose the same
+// tricks; keep the lowest of each run, joining only cards with the same penalty and doubled state.
+static u64 ddReduce(const State& st, int p, u64 L) {
+  if (st.phase == 3) return L;
+  u64 trickCards = 0;
+  for (int i = 0; i < st.trickLen; i++) trickCards |= bit(st.trick[i]);
+  u64 transparent = (st.played & ~trickCards) | st.hand[p];
+  u64 res = 0;
+  for (int s = 0; s < 4; s++) {
+    int prev = -1;
+    for (u64 m = L & suitMask(s); m; m &= m - 1) {
+      int c = lowestBit(m);
+      if (prev >= 0 && cardBase(st.contract, c) == 0 && cardBase(st.contract, prev) == 0) {
+        u64 between = (bit(c) - 1) & ~((bit(prev) << 1) - 1);
+        if ((between & ~transparent) == 0) continue;
+      }
+      res |= bit(c);
+      prev = c;
+    }
+  }
+  return res;
+}
+
+// Moves most likely to be best first: the table's best move, ducking under the winner, dropping penalties.
+static int ddOrder(const State& st, int p, u64 L, int* mv, int ttBest) {
+  int key[13], n = 0;
+  int win = st.phase == 2 && st.trickLen ? st.trick[trickWinIdx(st)] : -1;
+  for (u64 m = L; m; m &= m - 1) {
+    int c = lowestBit(m), r = rankOf(c), k;
+    if (st.phase == 3) k = r;
+    else if (win < 0) k = -r;
+    else if (suitOf(c) == suitOf(win)) k = rankOf(c) < rankOf(win) ? 50 + r : -r;
+    else k = cardBase(st.contract, c) * 16 + r;
+    if (c == ttBest) k = 100000;
+    mv[n] = c; key[n] = k; n++;
+  }
+  for (int i = 1; i < n; i++) {
+    int c = mv[i], k = key[i], j = i - 1;
+    while (j >= 0 && key[j] < k) { mv[j + 1] = mv[j]; key[j + 1] = key[j]; j--; }
+    mv[j + 1] = c; key[j + 1] = k;
+  }
+  return n;
+}
+
+static int ddSearch(const State& st, int alpha, int beta);
+// Estimate: play on with the bots' playout policy, then solve the last cards exactly.
+static int ddLeaf(const State& st) {
+  State sim = st;
+  int guard = 0;
+  while ((sim.phase == 2 || sim.phase == 3) && ddCardsLeft(sim) > DD_LEAF_EXACT && guard++ < 300) {
+    int c = policyMove(sim, sim.turn);
+    if (c < 0) applyPass(sim); else applyMove(sim, c);
+  }
+  if (sim.phase == 4) return ddVal(sim);
+  ddApprox = false;
+  int v = ddSearch(sim, -DD_INF, DD_INF);
+  ddApprox = true;
+  return v;
+}
+
+static int ddSearch(const State& st, int alpha, int beta) {
+  int lo, hi;
+  ddBounds(st, lo, hi);
+  if (lo == hi) return lo;
+  if (hi <= alpha) return hi;
+  if (lo >= beta) return lo;
+  if (++ddNodes > ddLimit) { ddAborted = true; return 0; }
+  if (ddApprox && ddCardsLeft(st) > DD_LEAF_EXACT &&
+      (st.phase == 3 ? 52 - ddCardsLeft(st) - ddApproxRoot >= 4 * ddApproxDepth
+                     : st.trickLen == 0 && st.tricksDone - ddApproxRoot >= ddApproxDepth))
+    return ddLeaf(st);
+  int p = st.turn;
+  u64 L = legalMask(st, p);
+  if (!L) { State ch = st; applyPass(ch); return ddSearch(ch, alpha, beta); }
+  int cur = ddVal(st);
+  DDE* e = 0;
+  u64 key = 0;
+  int ttBest = -1;
+  if (st.trickLen == 0) {
+    key = ddKey(st);
+    e = &DT[key & ((1u << DD_BITS) - 1)];
+    if (e->key == key && e->gen == ddGen) {
+      int v = e->val + cur;
+      ttBest = e->best;
+      if (e->flag == DD_EXACT) return v;
+      if (e->flag == DD_LOWER && v > alpha) alpha = v;
+      else if (e->flag == DD_UPPER && v < beta) beta = v;
+      if (alpha >= beta) return v;
+    }
+  }
+  int a0 = alpha, b0 = beta;
+  bool isMax = ddSide(p);
+  int mv[13];
+  int n = ddOrder(st, p, ddReduce(st, p, L), mv, ttBest);
+  int best = isMax ? -DD_INF - 1 : DD_INF + 1, bestCard = mv[0];
+  for (int i = 0; i < n; i++) {
+    State ch = st;
+    applyMove(ch, mv[i]);
+    int v = ddSearch(ch, alpha, beta);
+    if (ddAborted) return 0;
+    if (isMax) { if (v > best) { best = v; bestCard = mv[i]; } if (best > alpha) alpha = best; }
+    else { if (v < best) { best = v; bestCard = mv[i]; } if (best < beta) beta = best; }
+    if (alpha >= beta) break;
+  }
+  if (e) {
+    e->key = key; e->val = (short)(best - cur); e->gen = ddGen; e->best = (signed char)bestCard;
+    e->flag = best <= a0 ? DD_UPPER : (best >= b0 ? DD_LOWER : DD_EXACT);
+  }
+  return best;
+}
+
+// Test helper: the exact value for the side of the seat on turn, from the live position, or -100000 over budget.
+EXPORT(dd_solve_current) int dd_solve_current(int nodeLimitK) {
+  if (G.phase != 2 && G.phase != 3) return -100000;
+  u64 keepRng = rngS;
+  ddMe = G.turn;
+  ddGen = ddNextGen(); ddNodes = 0; ddLimit = (long long)nodeLimitK * 1000; ddAborted = false; ddApprox = false;
+  int v = ddSearch(G, -DD_INF, DD_INF);
+  rngS = keepRng;
+  return ddAborted ? -100000 : v;
+}
+
+static unsigned short ddGenExact, ddGenApprox;
+static bool ddFresh = false;  // false after dd_done: the next analysis starts with fresh tables
+
+// Values every legal card of the seat on turn: seat me's side's score change with perfect play (x10), and
+// a status (0 exact, 1 estimated, 2 unknown).
+static int ddScore(const State& st, int me, int nodeLimitK, int approxDepth, int* cards, int* vals, int* stats) {
+  if (!ddFresh) { ddGenExact = ddNextGen(); ddGenApprox = ddNextGen(); ddFresh = true; }
+  u64 keepRng = rngS;
+  ddMe = me;
+  int n = 0, repVal[52], repStat[52];
+  u64 L = legalMask(st, st.turn), reps = ddReduce(st, st.turn, L);
+  for (u64 m = L; m; m &= m - 1) {
+    int c = lowestBit(m), rep = c;
+    if (!(reps & bit(c))) rep = highestBit(reps & suitMask(suitOf(c)) & (bit(c) - 1));
+    if (rep == c) {
+      State ch = st;
+      applyMove(ch, c);
+      ddGen = ddGenExact; ddNodes = 0; ddLimit = (long long)nodeLimitK * 1000; ddAborted = false; ddApprox = false;
+      // On the first trick of a trick contract the exact search almost never finishes inside the budget,
+      // so go straight to the estimate.
+      bool skipExact = approxDepth > 0 && ch.phase == 2 && ch.tricksDone == 0;
+      int f = skipExact ? 0 : ddSearch(ch, -DD_INF, DD_INF), status = 0;
+      if (skipExact) ddAborted = true;
+      if (ddAborted && approxDepth > 0) {
+        ddGen = ddGenApprox; ddApprox = true; ddApproxDepth = approxDepth;
+        ddApproxRoot = ch.phase == 3 ? 52 - ddCardsLeft(ch) : ch.tricksDone;
+        ddNodes = 0; ddAborted = false;
+        f = ddSearch(ch, -DD_INF, DD_INF);
+        ddApprox = false; status = 1;
+      }
+      if (ddAborted) status = 2;
+      repVal[c] = 10 * f;
+      repStat[c] = status;
+    } else { repVal[c] = repVal[rep]; repStat[c] = repStat[rep]; }
+    cards[n] = c; vals[n] = repVal[c]; stats[n] = repStat[c]; n++;
+  }
+  rngS = keepRng;
+  return n;
+}
+
+// The recorded deal after its first k history entries (passes included), with every hand visible.
+static void ddStart(State& st, int k) {
+  st = startSt;
+  if (k > histLen) k = histLen;
+  for (int i = 0; i < k && (st.phase == 2 || st.phase == 3); i++) {
+    if (history[i] == PASS) applyPass(st); else applyMove(st, history[i]);
+  }
+}
+
+EXPORT(dd_analyze) int dd_analyze(int k, int nodeLimitK, int approxDepth) {
+  if (G.phase < 2) return 0;
+  State st;
+  ddStart(st, k);
+  if (st.phase != 2 && st.phase != 3) return 0;
+  int cards[13], vals[13], stats[13];
+  int n = ddScore(st, st.turn, nodeLimitK, approxDepth, cards, vals, stats);
+  for (int i = 0; i < n; i++) { OUT[3 * i] = cards[i]; OUT[3 * i + 1] = vals[i]; OUT[3 * i + 2] = stats[i]; }
+  return n;
+}
+
+// Perfect-play line from position k for seat me's side against the rest, one card per call so the page
+// can stop it; passes happen inside. In partnership every side plays its best; in individual mode the
+// other three play against seat me, as in the review's values.
+static State lineSt;
+static bool lineApprox;
+static int lineMe;
+EXPORT(dd_line_start) void dd_line_start(int k, int me) {
+  lineMe = me & 3;
+  if (G.phase < 2) { lineSt = G; lineSt.phase = 4; } else ddStart(lineSt, k);
+  lineApprox = false;
+}
+EXPORT(dd_line_step) int dd_line_step(int nodeLimitK, int approxDepth) {
+  while (lineSt.phase == 3 && !legalMask(lineSt, lineSt.turn)) applyPass(lineSt);
+  if (lineSt.phase == 2 || lineSt.phase == 3) {
+    int cards[13], vals[13], stats[13];
+    int n = ddScore(lineSt, lineMe, nodeLimitK, approxDepth, cards, vals, stats), best = -1;
+    bool mx = sameTeam(lineSt.turn, lineMe);
+    for (int i = 0; i < n; i++)
+      if (stats[i] != 2 && (best < 0 || (mx ? vals[i] > vals[best] : vals[i] < vals[best]))) best = i;
+    if (best < 0) best = 0;
+    if (stats[best] != 0) lineApprox = true;
+    applyMove(lineSt, cards[best]);
+  }
+  for (int s = 0; s < 4; s++) OUT[s] = lineSt.pts[s];
+  OUT[4] = lineApprox ? 1 : 0;
+  return lineSt.phase == 2 || lineSt.phase == 3 ? ddCardsLeft(lineSt) : 0;
+}
+EXPORT(dd_done) void dd_done() { ddFresh = false; }
+
 // ---------- Save and restore (undo, replay) ----------
 struct Snapshot {
-  State g;
+  State g, start;
   u64 dealt[4], rng;
   float totals[4];
   int remaining[4], kingdomsLeft, pendingDbl[4];
@@ -668,7 +942,7 @@ static Snapshot snaps[SNAP_SLOTS];
 EXPORT(save_state) int save_state(int slot) {
   if (slot < 0 || slot >= SNAP_SLOTS) return 0;
   Snapshot& s = snaps[slot];
-  s.g = G;
+  s.g = G; s.start = startSt;
   for (int i = 0; i < 4; i++) {
     s.dealt[i] = dealt[i]; s.totals[i] = totals[i]; s.remaining[i] = remaining[i];
     s.pendingDbl[i] = pendingDbl[i]; s.lastTrick[i] = lastTrick[i];
@@ -682,7 +956,7 @@ EXPORT(save_state) int save_state(int slot) {
 EXPORT(load_state) int load_state(int slot) {
   if (slot < 0 || slot >= SNAP_SLOTS || !snapUsed[slot]) return 0;
   const Snapshot& s = snaps[slot];
-  G = s.g;
+  G = s.g; startSt = s.start;
   for (int i = 0; i < 4; i++) {
     dealt[i] = s.dealt[i]; totals[i] = s.totals[i]; remaining[i] = s.remaining[i];
     pendingDbl[i] = s.pendingDbl[i]; lastTrick[i] = s.lastTrick[i];
