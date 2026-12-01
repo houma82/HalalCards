@@ -8,8 +8,8 @@
   const CODE_RE = /^[BCDFGHJKLMNPQRSTVWXZ]{5}$/;
   const TOKEN_RE = /^[0-9a-f]{32}$/;
   const PING_MS = 25000, SILENT_MS = 60000, BACKOFF = [1000, 2000, 4000, 8000, 15000], MAX_TEXT = 65536;
-  const GAMES = { tarneeb: 'tarneeb.html', 400: 'four-hundred.html', leekha: 'leekha.html' };
-  const ONLINE = ['tarneeb', '400', 'leekha'];
+  const GAMES = { tarneeb: 'tarneeb.html', 400: 'four-hundred.html', leekha: 'leekha.html', trex: 'trex.html' };
+  const ONLINE = ['tarneeb', '400', 'leekha', 'trex'];
   const LEVELS = ['easy', 'normal', 'hard'], TIMERS = [0, 30, 60, 120], PHASES = ['lobby', 'hand', 'handOver', 'gameOver'];
   // Every text key the server sends; anything else is dropped.
   const KEYS = ['mp.admitted', 'mp.alone', 'mp.back', 'mp.badMessage', 'mp.badName', 'mp.botFor', 'mp.dropped', 'mp.ended', 'mp.endedAlone', 'mp.hostOnly',
@@ -96,7 +96,33 @@
     over: o => o === null || (shape(o, ['losers'], ['winner']) && ints(o.losers, 0, 3, 1, 4) && new Set(o.losers).size === o.losers.length &&
       (o.winner === undefined || isInt(o.winner, -1, 1))),
   };
-  const GAME_CHECKS = { tarneeb: TARNEEB, 400: FOUR, leekha: LEEKHA };
+  const TX_PHASES = ['choose', 'double', 'play', 'handOver'];
+  const DCARDS = [50, 10, 23, 36, 49]; // the king of hearts and the four queens
+  const pts = x => isInt(x, -5000, 5000);
+  const distinct = a => new Set(a).size === a.length;
+  const TREX = {
+    view: V => shape(V, ['phase', 'turn', 'owner', 'contract', 'leader', 'tricksDone', 'trick', 'counts', 'points', 'lastTrick', 'lastLeader',
+      'layout', 'out', 'doubled', 'dblDone', 'myDouble', 'doublable', 'open', 'used', 'results', 'kingdom', 'dealsDone', 'deals', 'hand', 'legal']) &&
+      TX_PHASES.includes(V.phase) && [V.turn, V.leader, V.lastLeader].every(seat) && isInt(V.owner, 0, 3) && isInt(V.contract, -1, 5) &&
+      isInt(V.tricksDone, 0, 13) && cards(V.trick, 4) && ints(V.counts, 0, 13, 4, 4) && Array.isArray(V.points) && V.points.length === 4 &&
+      V.points.every(pts) && ints(V.lastTrick, -1, 51, 4, 4) && ints(V.layout, -1, 12, 8, 8) && ints(V.out, 0, 3, 0, 4) && distinct(V.out) &&
+      ints(V.doubled, 0, 51, 0, 10) && V.doubled.length % 2 === 0 && V.doubled.every((x, i) => (i % 2 ? x <= 3 : DCARDS.includes(x))) &&
+      Array.isArray(V.dblDone) && V.dblDone.length === 4 && V.dblDone.every(bool) && isInt(V.myDouble, -1, 31) && isInt(V.doublable, 0, 31) &&
+      isInt(V.open, 0, 63) && ints(V.used, 0, 63, 4, 4) &&
+      Array.isArray(V.results) && V.results.length <= 20 && V.results.every(r => Array.isArray(r) && r.length === 6 && isInt(r[0], 0, 3) && isInt(r[1], 0, 5) && r.slice(2).every(pts)) &&
+      isInt(V.kingdom, 0, 4) && isInt(V.dealsDone, 0, 20) && [8, 20].includes(V.deals) && cards(V.hand, 13) && cards(V.legal, 13),
+    // Another player's doubles are only { double: true } until everyone has declared.
+    move: m => (shape(m, ['contract']) && isInt(m.contract, 0, 5)) || (shape(m, ['double']) && (m.double === true || isInt(m.double, 0, 31))) ||
+      (shape(m, ['play']) && isInt(m.play, 0, 51)) || (shape(m, ['pass']) && m.pass === 0),
+    record: r => shape(r, ['owner', 'contract', 'doubles', 'dealt', 'play', 'points', 'delta']) && isInt(r.owner, 0, 3) && isInt(r.contract, 0, 5) &&
+      Array.isArray(r.doubles) && r.doubles.length <= 5 && r.doubles.every(d => ints(d, 0, 51, 2, 2) && DCARDS.includes(d[0]) && d[1] <= 3) &&
+      distinct(r.doubles.map(d => d[0])) && deal(r.dealt) && ints(r.play, 0, 52, 0, 256) && distinct(r.play.filter(c => c < 52)) &&
+      Array.isArray(r.points) && r.points.length === 4 && r.points.every(pts) && Array.isArray(r.delta) && r.delta.length === 4 && r.delta.every(pts),
+    scores: s => Array.isArray(s) && s.length === 4 && s.every(score),
+    // Every seat on the top total; all four is a draw.
+    over: o => o === null || (shape(o, ['winners']) && ints(o.winners, 0, 3, 1, 4) && distinct(o.winners)),
+  };
+  const GAME_CHECKS = { tarneeb: TARNEEB, 400: FOUR, leekha: LEEKHA, trex: TREX };
 
   // Returns a cleaned name, or undefined when the value is not a usable name.
   const nameOf = s => (typeof s === 'string' ? cleanName(s) || undefined : undefined);

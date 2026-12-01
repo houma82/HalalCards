@@ -57,7 +57,8 @@ test('the reader accepts every message of a real game, its lobby and a late join
   for (const t of ['welcome', 'lobby', 'view', 'event', 'handOver', 'asks', 'notice', 'error']) assert.ok(seen.has(t), 'saw ' + t);
 });
 
-for (const [game, rules] of [['400', { target: 31, win13: true }], ['leekha', {}], ['leekha', { partnership: false }]]) {
+for (const [game, rules] of [['400', { target: 31, win13: true }], ['leekha', {}], ['leekha', { partnership: false }], ['trex', {}],
+  ['trex', { partnership: false, complex: true }]]) {
   test(`the reader accepts every message of a real ${game} game ${JSON.stringify(rules)}`, async () => {
     const seen = new Set();
     const env = H.newEnv({ seed: 11 });
@@ -79,7 +80,8 @@ for (const [game, rules] of [['400', { target: 31, win13: true }], ['leekha', {}
 }
 
 test('the 400 and Leekha readers refuse what does not fit the game', () => {
-  assert.deepStrictEqual(MP.ONLINE, ['tarneeb', '400', 'leekha']);
+  assert.deepStrictEqual(MP.ONLINE, ['tarneeb', '400', 'leekha', 'trex']);
+  assert.strictEqual(MP.GAMES.trex, 'trex.html');
   const ev = (game, move) => MP.read(JSON.stringify({ t: 'event', seat: 1, move }), game);
   assert.ok(ev('400', { bid: 13 }) && ev('400', { bid: 2 }) && ev('400', { play: 51 }));
   for (const m of [{ bid: 1 }, { bid: 14 }, { bid: 7, suit: 2 }, { bid: 0 }, { trump: 1 }, { pass: true }]) assert.strictEqual(ev('400', m), null, JSON.stringify(m));
@@ -299,6 +301,32 @@ function fakes({ lookup = 200, gate = false } = {}) {
     onMessage: m => f.msgs.push(m), onState: (s, k) => f.states.push(k === undefined ? [s] : [s, k]) });
   return f;
 }
+
+test('the Trex reader refuses what does not fit the game', () => {
+  const ev = move => MP.read(JSON.stringify({ t: 'event', seat: 1, move }), 'trex');
+  for (const m of [{ contract: 0 }, { contract: 5 }, { double: true }, { double: 0 }, { double: 31 }, { play: 51 }, { pass: 0 }]) assert.ok(ev(m), JSON.stringify(m));
+  for (const m of [{ contract: 6 }, { contract: -1 }, { double: false }, { double: 32 }, { double: [1] }, { pass: 1 }, { pass: true }, { bid: 7 },
+    { play: 52 }, { contract: 1, double: 0 }]) assert.strictEqual(ev(m), null, JSON.stringify(m));
+  const deal = [0, 1, 2, 3].map(s => Array.from({ length: 13 }, (_, i) => s * 13 + i));
+  const rec = { owner: 2, contract: 1, doubles: [[23, 1], [49, 3]], dealt: deal, play: [0, 13, 26, 39, 52], points: [-25, -50, 0, 0], delta: [-25, -50, -25, -50] };
+  const ho = (record, scores, over) => MP.read(JSON.stringify({ t: 'handOver', record, scores, over }), 'trex');
+  assert.ok(ho(rec, [-25, -50, -25, -50], null));
+  assert.ok(ho(rec, [100, 0, 100, 0], { winners: [0, 2] }) && ho(rec, [0, 0, 0, 0], { winners: [0, 1, 2, 3] }));
+  for (const over of [{ winners: [] }, { winners: [0, 0] }, { winners: [4] }, { winner: 0 }, { losers: [1] }, { winners: [1], x: 1 }])
+    assert.strictEqual(ho(rec, [0, 0, 0, 0], over), null, JSON.stringify(over));
+  for (const bad of [{ ...rec, owner: 4 }, { ...rec, contract: 6 }, { ...rec, doubles: [[22, 1]] }, { ...rec, doubles: [[23, 4]] },
+    { ...rec, play: [0, 0] }, { ...rec, play: [53] }, { ...rec, delta: [0, 0, 0] }, { ...rec, extra: 1 }, { ...rec, dealt: deal.slice(1) }])
+    assert.strictEqual(ho(bad, [0, 0, 0, 0], null), null, JSON.stringify(bad).slice(0, 80));
+  assert.strictEqual(ho(rec, [0, 0], null), null, 'four scores in Trex');
+  const view = { phase: 'double', turn: -1, owner: 1, contract: 1, leader: 1, tricksDone: 0, trick: [], counts: [13, 13, 13, 13], points: [0, 0, 0, 0],
+    lastTrick: [-1, -1, -1, -1], lastLeader: -1, layout: [-1, -1, -1, -1, -1, -1, -1, -1], out: [], doubled: [], dblDone: [true, false, false, true],
+    myDouble: -1, doublable: 2, open: 29, used: [0, 2, 0, 0], results: [[1, 1, -25, 0, -25, 0]], kingdom: 0, dealsDone: 1, deals: 20, hand: deal[0], legal: [] };
+  const V = v => MP.read(JSON.stringify({ t: 'view', V: v }), 'trex');
+  assert.ok(V(view));
+  for (const [k, x] of [['phase', 'pass'], ['contract', 6], ['doubled', [22, 1]], ['doubled', [23]], ['myDouble', 32], ['open', 64], ['dblDone', [true]],
+    ['results', [[1, 1, 0, 0, 0]]], ['layout', [13, -1, -1, -1, -1, -1, -1, -1]], ['out', [1, 1]], ['deals', 10], ['hand', [52]], ['x', 1]])
+    assert.strictEqual(V({ ...view, [k]: x }), null, k);
+});
 
 (async () => {
   let fails = 0;
