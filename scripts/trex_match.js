@@ -27,6 +27,7 @@ const HELP = `Usage: node scripts/trex_match.js [options]
   --kind kingdoms|complex      (default kingdoms)
   --games N                    whole game pairs (default 300)
   --deals N                    single deal pairs instead of games, each contract in turn (owner n % 4)
+  --contracts 0,3              with --deals: only these contracts (0 King, 1 Queens, 2 Diamonds, 3 Tricks, 4 Trex, 5 Complex)
   --set tune|confirm           deal set (default tune)
   --sprt [--h1 P] [--max N]    stop when a gain of P points per deal (default 3) is accepted or rejected
   --threads N                  (default: cores less 2)
@@ -36,7 +37,7 @@ class UsageError extends Error {}
 
 function parseArgs(argv) {
   const a = { cand: 'working', base: 'HEAD', level: 'normal', candLevel: null, baseLevel: null, candStyle: 0, tol: null, dtol: null, rate: null,
-    mode: 'team', kind: 'kingdoms', games: 300, deals: 0, set: 'tune', sprt: false, h1: 3, max: 20000, threads: Math.max(1, os.cpus().length - 2), json: null };
+    mode: 'team', kind: 'kingdoms', contracts: null, games: 300, deals: 0, set: 'tune', sprt: false, h1: 3, max: 20000, threads: Math.max(1, os.cpus().length - 2), json: null };
   const num = (k, v) => { const n = Number(v); if (!Number.isFinite(n)) throw new UsageError(`${k} needs a number`); return n; };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i], v = () => { if (i + 1 >= argv.length) throw new UsageError(`${k} needs a value`); return argv[++i]; };
@@ -53,6 +54,7 @@ function parseArgs(argv) {
       case '--rate': a.rate = num(k, v()); break;
       case '--mode': a.mode = v(); break;
       case '--kind': a.kind = v(); break;
+      case '--contracts': a.contracts = v().split(',').map(Number); break;
       case '--games': a.games = num(k, v()); a.deals = 0; break;
       case '--deals': a.deals = num(k, v()); break;
       case '--set': a.set = v(); break;
@@ -69,6 +71,7 @@ function parseArgs(argv) {
   for (const l of [a.candLevel, a.baseLevel]) if (!LEVELS[l]) throw new UsageError(`unknown level ${l}`);
   if (!['team', 'solo'].includes(a.mode)) throw new UsageError('--mode is team or solo');
   if (!KINDS[a.kind]) throw new UsageError('--kind is kingdoms or complex');
+  if (a.contracts && (!a.deals || !a.contracts.length || a.contracts.some(k => !(KINDS[a.kind].mask >> k & 1)))) throw new UsageError('--contracts needs --deals and contracts of the kind (0 to 4 Kingdoms, 4 and 5 Complex)');
   if (!['tune', 'confirm'].includes(a.set)) throw new UsageError('--set is tune or confirm');
   const dials = [a.tol, a.dtol, a.rate].filter(x => x !== null).length;
   if (dials && !a.candStyle) throw new UsageError('--tol, --dtol and --rate need --cand-style');
@@ -223,7 +226,7 @@ function makePlayer(d) {
   function playJob(n) {
     if (o.deals) {
       const seed = (first + n) >>> 0, open = [kind.mask, kind.mask, kind.mask, kind.mask];
-      const contracts = [0, 1, 2, 3, 4, 5].filter(k => kind.mask >> k & 1);
+      const contracts = o.contracts || [0, 1, 2, 3, 4, 5].filter(k => kind.mask >> k & 1);
       const k = contracts[Math.floor(n / 4) % contracts.length];
       const r = [0, 1].map(c => playDeal(c, seed, n % 4, [0, 0, 0, 0], 4, open, `deal ${n} copy ${c}`, k));
       return { deals: [{ c0: r[0].contract, c1: r[1].contract, gain: (sideDiff(0, r[0].pts) + sideDiff(1, r[1].pts)) / 2 }],
