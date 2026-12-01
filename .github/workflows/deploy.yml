@@ -53,6 +53,7 @@ jobs:
           node tests/tarneeb_claim.js
           node tests/tarneeb_coach.js
           node tests/tarneeb_styles.js
+          node tests/tarneeb_endmade.js
           node tests/400_rules.js
           node tests/400_ai.js
           node tests/400_bidding.js
@@ -60,8 +61,13 @@ jobs:
           node tests/400_claim.js
           node tests/400_coach.js
           node tests/400_styles.js
+          node tests/trex_rules.js
+          node tests/trex_ai.js
           node tests/stats.js
           node tests/i18n.js
+          node tests/ui.js
+          node tests/csp.js
+          node tests/stats_online.js
           node tests/mp_protocol.js
           node tests/mp_contract.js
           node tests/mp_games.js
