@@ -172,6 +172,7 @@ function makePlayer(d) {
     if (base.get_owner() !== own) fail('owner');
     for (const W of both) W.set_remaining(own, open[own]);
     const choice = forced >= 0 ? forced : E(own).ai_contract(own);
+    if (forced < 0 && !(open[own] >> choice & 1)) fail(`contract ${choice} not open (already played)`);
     for (const W of both) W.choose_contract(choice);
     if (cand.get_phase() !== base.get_phase()) fail('phase after the contract');
     if (cand.get_phase() === 1) {

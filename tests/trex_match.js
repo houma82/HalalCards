@@ -46,6 +46,15 @@ try {
   r = run(['--cand', WASM, '--base', drift, '--games', '1', '--threads', '1']);
   assert.notStrictEqual(r.status, 0, 'a drifting engine must stop the run');
   assert(/engines disagree/.test(r.stderr), r.stderr);
+
+  // An engine that chooses a contract its owner has already played stops the run.
+  const repeat = path.join(tmp, 'repeat.wasm');
+  execFileSync(process.env.CLANG || 'clang', ['--target=wasm32', '-O3', '-std=c++17', '-nostdlib', '-fno-exceptions', '-fno-rtti',
+    '-mbulk-memory', '-Wl,--no-entry', '-Wl,-z,stack-size=1048576', '-fuse-ld=lld', '-DTREX_TEST_REPEAT', '-o', repeat,
+    path.join(ROOT, 'src', 'trex.cpp')]);
+  r = run(['--cand', repeat, '--base', WASM, '--games', '1', '--threads', '1']);
+  assert.notStrictEqual(r.status, 0, 'a repeated contract must stop the run');
+  assert(/contract \d+ not open/.test(r.stderr), r.stderr);
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
 }

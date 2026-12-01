@@ -627,11 +627,9 @@ static void doubleValues(int me, int sims) {
 static Style moodDials(int me) {
   Style d = styles[me];
   if (d.id == 0 || d.rate <= 0) return d;
-  float mine = partnership ? totals[me] + totals[me ^ 2] : totals[me], lead = -1e9f;
-  for (int s = 0; s < 4; s++) if (!sameTeam(s, me)) {
-    float t = partnership ? totals[s] + totals[s ^ 2] : totals[s];
-    if (t > lead) lead = t;
-  }
+  // In partnership both partners' seats hold the team's total.
+  float mine = totals[me], lead = -1e9f;
+  for (int s = 0; s < 4; s++) if (!sameTeam(s, me) && totals[s] > lead) lead = totals[s];
   if (kingdomsLeft <= 1 && mine > lead) { d.cardTol *= 0.5f; d.dblTol *= 0.5f; d.rate *= 0.5f; }
   else if (kingdomsLeft > 1 && lead - mine > 150) { d.cardTol *= 1.5f; d.dblTol *= 1.5f; d.rate += 0.1f; if (d.rate > 1) d.rate = 1; }
   return d;
@@ -702,6 +700,9 @@ EXPORT(ai_contract) int ai_contract(int seat) {
   seat &= 3;
   int open = remaining[seat] & 63;
   if (!open) return -1;
+#ifdef TREX_TEST_REPEAT
+  return 0; // tests/trex_match.js builds an engine that repeats a played contract, to check the script stops
+#endif
   if (popc((u64)open) == 1) return lowestBit((u64)open);
   const Persona& P = personas[seat];
   if (P.noise > 0 && rndF() < P.noise) return randomFromMask((u64)open);

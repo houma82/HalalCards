@@ -75,4 +75,22 @@ assert.strictEqual(B.get_style(1), 2, 'load_state restores the style');
 B.set_style(2, 9); assert.strictEqual(B.get_style(2), 0);
 B.set_style(2, -1); assert.strictEqual(B.get_style(2), 0);
 B.init(2); assert.strictEqual(B.get_style(1), 0, 'init clears styles');
+// (f) Moods in partnership read the team totals as the page sends them (the team's total in both partners'
+// seats): 100 behind is not the "more than 150 behind" mood, 200 behind is. At rate 0.0001 a habit almost
+// never fires without the mood, and the mood's +0.1 makes it fire often.
+function moodHabits(totals) {
+  let n = 0;
+  for (let d = 0; d < 30; d++) {
+    B.init(80000 + d); B.set_options(1);
+    for (let s = 0; s < 4; s++) { B.set_persona(s, 20, 0.05); B.set_style(s, 1); B.set_style_dials(s, 3, 0, 0.0001); }
+    B.set_totals(...totals); B.set_kingdoms_left(3);
+    B.start_deal(d % 4); B.choose_contract([1, 2, 3][d % 3]);
+    if (B.get_phase() === 1) { for (let s = 0; s < 4; s++) B.set_doubles(s, 0); B.apply_doubles(); }
+    while (B.get_phase() === 2) { const t = B.get_turn(); B.play(B.ai_move(t)); }
+    for (let s = 0; s < 4; s++) n += B.habit_count(s);
+  }
+  return n;
+}
+assert(moodHabits([-200, 0, -200, 0]) > 5, 'a team 200 behind is in the behind mood');
+assert.strictEqual(moodHabits([-100, 0, -100, 0]), 0, 'a team 100 behind is not in the behind mood');
 console.log('trex_styles: all passed');

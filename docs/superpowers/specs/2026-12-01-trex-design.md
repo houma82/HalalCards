@@ -44,8 +44,8 @@ Phases (`get_phase`): 0 choosing the contract, 1 doubling, 2 trick play, 3 layou
 Contracts: 0 King of hearts, 1 Queens, 2 Diamonds, 3 Tricks, 4 Trex, 5 Complex.
 
 Main exports (names follow the other engines where the job is the same):
-- `init`, `set_options(partnership)`, `set_persona(seat, sims, noise)`, `set_totals(a, b, c, d)` (per player,
-  or the two team totals in seats 0 and 1 in partnership), `set_remaining(seat, mask)` (contracts the owner may
+- `init`, `set_options(partnership)`, `set_persona(seat, sims, noise)`, `set_totals(a, b, c, d)` (per player;
+  in partnership each seat holds its team's total), `set_remaining(seat, mask)` (contracts the owner may
   still pick, so bots and the coach choose among them), `set_kingdoms_left(n)`.
 - `start_deal(owner)` deals and enters phase 0; `ai_contract(seat)`, `choose_contract(c)`.
 - Doubling: `doublable(seat)` (the seat's king of hearts and queens, by contract), `ai_double(seat)` (a mask),
@@ -69,7 +69,7 @@ contract, with random doubles, and checks every deal sums to its fixed total.
 - Trex layout playouts get their own policy: release cards that open a suit for yourself, hold cards that block
   opponents, and play out a run you own. Measured, not guessed (step 3).
 - Contract choice: for each contract left, play the deal out on sampled worlds (the owner sees only their own
-  hand) and pick the best value for the owner, weighed by the scores as the game nears its end.
+  hand) and pick the best value for the owner (not weighed by the scores: the owner plays every contract anyway).
 - Doubling: compare playouts with and without each double; double when it gains.
 - Levels per bot (Easy, Normal, Hard), set as in the other games and measured in step 3 to the same gaps.
 - Styles, as in the other games (each style plays the search's choice unless its habit is within tolerance of
