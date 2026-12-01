@@ -1,4 +1,4 @@
-// A Trex deal as five lines of compact text (Copy hand), and back. Seats are 0 to 3 (0 is you);
+// A Trex deal as four lines of compact text (Copy hand), and back. Seats are 0 to 3 (0 is you);
 // cards are g/y/b/r (clubs, diamonds, spades, hearts) plus the shown rank (2 to 10, 11 to 13, 1 the ace);
 // a pass in the layout is '-'.
 (function (root) {
