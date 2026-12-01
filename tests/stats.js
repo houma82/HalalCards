@@ -159,6 +159,15 @@ const row = (sum, key) => sum.rows.find(r => r.key === key);
   ok(row(sum, 'stats.trexContract4').overall === '200.0', 'Trex layout per deal');
   ok(!row(sum, 'stats.trexContract0'), 'a contract never played has no row');
   ok(row(sum, 'stats.trexContract3').label === 'Tricks: your score per deal', 'Trex contract label');
+  ok(row(sum, 'stats.coachMistakes') && row(sum, 'stats.coachLost'), 'Trex coach rows');
+  ok(row(sum, 'stats.perfectPts').overall === '-', 'Trex no perfect figure yet');
+  const f = Stats.recordHand(s, game('x'), { ...tx(4, 2, -40), coach: coach(4, 2, 12) });
+  ok(Stats.setPerfect(s, 'x', 4, f, 15), 'Trex perfect accepted');
+  const sum2 = Stats.summarize(s, 'trex', tr);
+  ok(row(sum2, 'stats.perfectPts').overall === '15.0', 'Trex perfect figure');
+  ok(row(sum2, 'stats.coachMistakes').overall === (2 / 4).toFixed(2), 'Trex coach mistakes per deal');
+  const keys = sum2.rows.map(r => r.key);
+  ok(keys.indexOf('stats.perfectPts') === keys.indexOf('stats.undo') - 1, 'Trex perfect row just before undo');
 }
 
 // loadFallback: corrupt, wrong version, and round trip

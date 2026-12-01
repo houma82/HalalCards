@@ -149,6 +149,57 @@ function apiFor(W, size, widths) {
     ok(done === 4, '400 played four deals');
   }
 
+  // Trex: the perfect-play driver rebuilds the contract, the doubles and the play (layout passes too).
+  {
+    const TrexText = require('../web/trex-handtext.js');
+    const A = wasm('trex.wasm'), OUTA = outOf(A, 256);
+    let n = 0, zero = 0;
+    for (let g = 0; g < 60; g++) {
+      const contract = g % 6, part = (g >> 1) & 1;
+      A.init(300 + g); A.set_options(part);
+      for (let s = 0; s < 4; s++) A.set_persona(s, 20, 0);
+      A.start_deal(g % 4); A.choose_contract(contract);
+      const owner = A.get_owner();
+      if (A.get_phase() === 1) { for (let s = 0; s < 4; s++) A.set_doubles(s, A.ai_double(s)); A.apply_doubles(); }
+      const best = g % 3 === 0;  // seat 0 plays the solver's own best card at every position
+      while (A.get_phase() === 2 || A.get_phase() === 3) {
+        const t = A.get_turn(), L = OUTA(A.legal_list(t));
+        if (!L.length) { A.pass_turn(); continue; }
+        if (t === 0 && best && L.length > 1) {
+          A.set_seed(9);  // the driver's engine below starts from init(9): same estimates
+          const o = OUTA(3 * A.dd_analyze(A.history_len(), 200, 1));
+          let b = 0;
+          for (let i = 3; i < o.length; i += 3) if (o[i + 1] > o[b + 1]) b = i;
+          A.play(o[b]);
+        } else A.play(A.ai_move(t));
+      }
+      A.dd_done();
+      const dl = OUTA(A.doubled_list()), doubles = [];
+      for (let i = 0; i < dl.length; i += 2) doubles.push([dl[i], dl[i + 1]]);
+      const rec = {
+        rules: { partnership: part }, owner, contract, doubles,
+        dealt: [0, 1, 2, 3].map(s => OUTA(A.dealt_list(s))), hist: OUTA(A.history_list()), claimAt: null,
+      };
+      const C = wasm('trex.wasm'); C.init(9);
+      const lost = await Stats.perfectTrex(apiFor(C, 256, { dd_analyze: 3, doubled_list: 1 }), rec, { nodeLimitK: 200 });
+      ok(typeof lost === 'number' && lost >= 0, `perfectTrex gives a cost, deal ${g}`);
+      ok(same(OUTA(A.history_list()), outOf(C, 256)(C.history_list())), `Trex rebuilt play matches, deal ${g}`);
+      ok(same([0, 1, 2, 3].map(s => C.get_pts(s)), [0, 1, 2, 3].map(s => A.get_pts(s))), `Trex rebuilt points match, deal ${g}`);
+      if (best) { ok(lost === 0, `Trex best line costs nothing, deal ${g} (${lost})`); zero++; }
+      if (g < 6) {
+        const bad = { ...rec, hist: [...rec.hist.slice(0, 5), 99, ...rec.hist.slice(6)] };
+        const D = wasm('trex.wasm'); D.init(9);
+        ok(await Stats.perfectTrex(apiFor(D, 256, { dd_analyze: 3 }), bad, { nodeLimitK: 200 }) === null, `Trex illegal card gives null, deal ${g}`);
+        const r = { rules: { mode: part ? 'team' : 'solo', kind: contract === 5 ? 'complex' : 'kingdoms' }, levels: ['hard', 'normal', 'easy'],
+          totals: [10, -20, 30, -40], owner, contract, doubles, dealt: rec.dealt, hist: rec.hist };
+        const back = TrexText.parseHandText(TrexText.handText(r));
+        ok(same(back, { ...r, dealt: r.dealt.map(h => h.slice().sort((a, b) => a - b)) }), `Trex hand text round trip, deal ${g}`);
+      }
+      n++;
+    }
+    ok(n === 60 && zero === 20, 'Trex played 60 deals');
+  }
+
   console.log(fails ? `${fails} failures` : 'stats_engine: all passed');
   process.exit(fails ? 1 : 0);
 })();

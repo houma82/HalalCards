@@ -237,6 +237,8 @@
     trex: [...TOP,
       { key: 'stats.scorePerDeal', fmt: t => num(avg(t, 'score')) },
       ...[0, 1, 2, 3, 4, 5].map(i => ({ key: `stats.trexContract${i}`, when: t => !!t.sums['c' + i], fmt: t => num(avg(t, 'c' + i)) })),
+      ...COACH,
+      { key: 'stats.perfectPts', fmt: t => num(avg(t, 'perfect')) },
       UNDO],
   };
   // Online play has no coach and no undo, so those rows are left out.
@@ -323,7 +325,34 @@
     return lost;
   }
 
-  const api = { emptyStats, load, dump, store, newId, recordHand, recordOnline, onlineHand, onlineResult, setPerfect, finishGame, summarize, perfectLeekha, perfectTarneeb, perfect400 };
+  // Trex: the contract and the doubles are restored before the play; a layout pass (52) is replayed with
+  // pass_turn. Your side's points, as the review values them.
+  const TREX_DBIT = c => (c === 50 ? 0 : 1 + Math.floor(c / 13));
+  async function perfectTrex(api, rec, { nodeLimitK = 1500, approxDepth = 1, stale = () => false } = {}) {
+    await api.call('set_options', rec.rules.partnership);
+    await api.setOut(seatsOf(rec.dealt));
+    if (!(await api.call('load_deal', rec.owner))) return null;
+    if (!(await api.call('choose_contract', rec.contract))) return null;
+    if ((await api.call('get_phase')) === 1) {
+      const masks = [0, 0, 0, 0];
+      for (const [c, seat] of rec.doubles) masks[seat] |= 1 << TREX_DBIT(c);
+      for (let s = 0; s < 4; s++) if (!(await api.call('set_doubles', s, masks[s]))) return null;
+      await api.call('apply_doubles');
+    }
+    const end = rec.claimAt === null || rec.claimAt === undefined ? rec.hist.length : rec.claimAt;
+    const mine = [];
+    for (let k = 0; k < rec.hist.length; k++) {
+      if (rec.hist[k] === 52) { if (!(await api.call('pass_turn'))) return null; continue; }
+      if (k < end && (await api.call('get_turn')) === 0 && (await api.list('legal_list', 0)).length > 1) mine.push(k);
+      if ((await api.call('play', rec.hist[k])) === -2) return null;
+    }
+    mine.cards = rec.hist;
+    const lost = await sumCosts(api, mine, [nodeLimitK, approxDepth], (vals, v) => Math.max(...vals) - v, stale);
+    await api.call('dd_done');
+    return lost;
+  }
+
+  const api = { emptyStats, load, dump, store, newId, recordHand, recordOnline, onlineHand, onlineResult, setPerfect, finishGame, summarize, perfectLeekha, perfectTarneeb, perfect400, perfectTrex };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Stats = api;
 })(this);
