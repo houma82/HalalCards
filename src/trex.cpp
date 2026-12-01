@@ -77,7 +77,7 @@ static int kingdomsLeft = 4;
 static Persona personas[4];
 struct Style { int id; float cardTol, dblTol, rate; };
 static const Style STYLE_DIALS[5] = {
-  {0, 0, 0, 0}, {1, 3, 0, 0.8f}, {2, 3, 5, 0.8f}, {3, 4, 0, 0.9f}, {4, 4, 0, 1.0f},
+  {0, 0, 0, 0}, {1, 3, 0, 0.8f}, {2, 2, 3, 0.8f}, {3, 6, 0, 1.0f}, {4, 4, 0, 1.0f},
 };
 static Style styles[4];
 static int habitN[4];
