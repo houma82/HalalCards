@@ -10,7 +10,7 @@ Confirmed by Ali on 2026-12-01, starting from three Jawaker blog posts
 - Individual or partnership (partners sit across). In partnership the score is kept per team only, never per player.
 - Settings: Individual or Partnership, and Kingdoms or Complex. The default is Partnership Kingdoms.
 - The player dealt the 7 of hearts owns the first kingdom; each kingdom then passes to the player on the right, the next player in play order.
-- The owner picks the contracts of their kingdom in any order, each once. A new deal for each contract.
+- The owner picks the contracts of their kingdom in any order, each once. A new deal for each contract: the cards are dealt first, then the owner looks at their hand and picks. The owner chooses alone, also in partnership.
 - The owner plays first in every contract.
 - After four kingdoms the highest total wins (in partnership, the highest team total). A tie at the top is a draw.
 - Every contract has a fixed total, whatever happens: doubling moves points between players but never changes the total.
