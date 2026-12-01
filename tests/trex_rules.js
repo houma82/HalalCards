@@ -140,6 +140,32 @@ assert.deepStrictEqual(kingCase(1, 1, 1), [-150, 75, 0, 0], 'partnership, oppone
 assert.deepStrictEqual(kingCase(1, 2, 2), [-75, 0, 0, 0], 'partnership, the partner takes it: single');
 assert.deepStrictEqual(kingCase(0, 2, 2), [-150, 0, 75, 0], 'individual: the player across is not a partner');
 
+// Complex: a doubled queen of diamonds doubles only its queen penalty; its diamond penalty stays single.
+// Seat 0 leads the ace of diamonds; `holder` has the queen of diamonds as its only diamond and doubled it.
+function complexQueen(partnership, holder) {
+  W.init(5); W.set_options(partnership);
+  const others = [1, 2, 3].filter(s => s !== holder);
+  build({ 25: 0, 23: holder, 0: others[0], 1: others[1] },
+    (s, c) => Math.floor(c / 13) !== 1 || s === 0);
+  assert.strictEqual(W.load_deal(0), 1);
+  W.choose_contract(5);
+  W.set_doubles(holder, cardsMask([23]));
+  W.apply_doubles();
+  W.play(25);
+  for (let i = 0; i < 3; i++) W.play(list('legal_list', W.get_turn())[0]);
+  assert.strictEqual(W.get_tricks_done(), 1);
+  return [0, 1, 2, 3].map(s => W.get_pts(s));
+}
+// Taker: trick 15, two diamonds 20, the doubled queen 50; the doubler gains the queen's 25.
+assert.deepStrictEqual(complexQueen(0, 1), [-85, 25, 0, 0], 'complex: doubled queen of diamonds');
+assert.deepStrictEqual(complexQueen(1, 1), [-85, 25, 0, 0], 'complex partnership: opponent doubled');
+assert.deepStrictEqual(complexQueen(1, 2), [-60, 0, 0, 0], 'complex partnership: partner doubled, single');
+{
+  const st = R.create([[], [], [], []], 0, 5, 0);
+  st.doubles.set(23, 1); R.take(st, 0, 23);
+  assert.deepStrictEqual(st.pts, [-60, 25, 0, 0], 'reference: doubled queen of diamonds');
+}
+
 // The doubler takes their own king.
 {
   W.init(2); W.set_options(0);

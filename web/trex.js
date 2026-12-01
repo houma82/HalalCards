@@ -565,7 +565,7 @@ function seatMeta(s) {
     if (i >= 0) return `<div class="meta"><span class="out">${t('tx.outTag', { pts: [200, 150, 100, 50][i] })}</span></div>`;
     return `<div class="meta">${tn('tx.cardsLeft', V.counts[s], { n: V.counts[s] })}</div>`;
   }
-  return `<div class="meta">${t('tx.takenPts', { pts: V.pts[s] })}</div>`;
+  return `<div class="meta">${t('tx.takenPts', { pts: team() ? V.pts[s] + V.pts[s ^ 2] : V.pts[s] })}</div>`;
 }
 
 function render(status) {

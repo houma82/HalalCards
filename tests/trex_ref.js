@@ -60,8 +60,9 @@ function take(st, w, c) {
   const b = base(st.contract, c);
   if (!b) return;
   const d = st.doubles.get(c);
-  if (d === undefined || d === w || (st.partnership && (d % 2) === (w % 2))) st.pts[w] -= b;
-  else { st.pts[w] -= 2 * b; st.pts[d] += b; }
+  if (d === undefined || d === w || (st.partnership && (d % 2) === (w % 2))) { st.pts[w] -= b; return; }
+  const dv = c === KH ? 75 : 25;
+  st.pts[w] -= b + dv; st.pts[d] += dv;
 }
 
 function finished(st) {
@@ -109,4 +110,4 @@ function pass(st) {
   st.turn = nextIn(st, st.turn);
 }
 
-module.exports = { KH, TOTAL, base, create, doublable, double, legal, play, pass };
+module.exports = { KH, TOTAL, base, create, doublable, double, legal, play, pass, take };

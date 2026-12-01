@@ -126,9 +126,9 @@ static inline void takeCard(State& st, int w, int c) {
   if (!b) return;
   int di = dIndex(c);
   if (di >= 0 && (st.dbl >> di & 1)) {
-    int d = st.doubler[di];
+    int d = st.doubler[di], dv = di == 0 ? 75 : 25;  // only the doubled card's own penalty doubles
     if (sameTeam(d, w)) st.pts[w] -= b;
-    else { st.pts[w] -= 2 * b; st.pts[d] += b; }
+    else { st.pts[w] -= b + dv; st.pts[d] += dv; }
   } else st.pts[w] -= b;
 }
 
