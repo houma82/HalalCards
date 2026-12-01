@@ -79,6 +79,7 @@ static int pendingDbl[4];
 static int lastTrick[4];
 static int lastLeader;
 static int history[256], histLen;
+static int claimer = -1;  // the seat whose claim is being played out, or -1
 static int OUT[256];
 
 // ---------- RNG ----------
@@ -228,6 +229,7 @@ static void beginDeal(const u64 h[4], int owner) {
   st.outMask = 0; st.nOut = 0;
   lastLeader = -1;
   histLen = 0;
+  claimer = -1;
 }
 
 EXPORT(start_deal) void start_deal(int owner) {
@@ -658,6 +660,60 @@ EXPORT(analyze) int analyze(int seat, int sims) {
 
 // The rule-of-thumb player's card, for tests and the tuning scripts.
 EXPORT(policy_pick) int policy_pick(int seat) { return seat == G.turn ? policyMove(G, seat & 3) : -1; }
+
+// ---------- Coach ----------
+// (doubling bit, gain x100) for each card the seat may double. Restores the random state.
+EXPORT(double_analyze) int double_analyze(int seat, int sims) {
+  seat &= 3;
+  int m = doublableMask(G, seat), n = 0;
+  if (!m) return 0;
+  u64 keep = rngS;
+  doubleValues(seat, sims);
+  rngS = keep;
+  for (int i = 0; i < 5; i++) if (m >> i & 1) { OUT[n++] = i; OUT[n++] = (int)(doubleGain[i] * 100.0f); }
+  return n;
+}
+
+// (contract, value x100) for each open contract of the seat, each value less the contract's fair share so
+// contracts compare. Restores the random state.
+EXPORT(contract_analyze) int contract_analyze(int seat, int sims) {
+  seat &= 3;
+  int open = remaining[seat] & 63, n = 0;
+  if (!open || G.phase != 0) return 0;
+  u64 keep = rngS;
+  contractValues(seat, sims);
+  rngS = keep;
+  for (int k = 0; k < 6; k++) if (open >> k & 1) { OUT[n++] = k; OUT[n++] = (int)(contractValue[k] * 100.0f); }
+  return n;
+}
+
+// ---------- Claim ----------
+// At a trick boundary of a trick contract with 2 or more tricks left: the leader, when each of its cards is
+// higher than every card of that suit in the other hands (no trumps, so it takes every trick); else -1.
+EXPORT(claim_seat) int claim_seat() {
+  claimer = -1;
+  if (G.phase != 2 || G.trickLen != 0 || 13 - G.tricksDone < 2) return -1;
+  int s = G.leader;
+  u64 oth = others(G, s);
+  for (u64 m = G.hand[s]; m; m &= m - 1) if (oth & above(lowestBit(m))) return -1;
+  claimer = s;
+  return s;
+}
+
+// Plays the next card of the claim: the claimer its highest card, the others their lowest card of the
+// suit led, else their lowest card. Returns play's result, -2 without a claim in progress.
+EXPORT(claim_move) int claim_move() {
+  if (G.phase != 2 || claimer < 0) return -2;
+  int t = G.turn;
+  u64 h = G.hand[t];
+  int c;
+  if (t == claimer) c = highestIn(h);
+  else {
+    u64 f = h & suitMask(suitOf(G.trick[0]));
+    c = lowestIn(f ? f : h);
+  }
+  return play(c);
+}
 
 // ---------- Perfect-play solver (hand review) ----------
 // Values are the score change of seat ddMe's side (its team in partnership, the seat alone otherwise)
