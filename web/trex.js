@@ -15,7 +15,7 @@ const cName = c => t('tx.c' + c), cShort = c => t('tx.short' + c);
 const KINDS = { kingdoms: { contracts: [KING, QUEENS, DIAMONDS, TRICKS, LAYOUT], deals: 20 }, complex: { contracts: [LAYOUT, COMPLEX], deals: 8 } };
 const maskOf = cs => cs.reduce((m, c) => m | 1 << c, 0);
 // First values, measured in step 3 of the plan (see CLAUDE.md).
-const LEVELS = { easy: { sims: 40, noise: 0.22 }, normal: { sims: 60, noise: 0.1 }, hard: { sims: 300, noise: 0 } };
+const LEVELS = { easy: { sims: 40, noise: 0.22 }, normal: { sims: 90, noise: 0.07 }, hard: { sims: 300, noise: 0 } };
 const KH = 50, QUEEN_OF = s => s * 13 + 10;
 // The doubling mask: bit 0 the king of hearts, bit 1 + s the queen of suit s.
 const DCARDS = [KH, QUEEN_OF(0), QUEEN_OF(1), QUEEN_OF(2), QUEEN_OF(3)];

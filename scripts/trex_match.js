@@ -13,7 +13,7 @@ const ROOT = path.join(__dirname, '..');
 const CACHE = path.join(ROOT, '.tournament');
 const CONFIRM_START = 10000000;
 // Kept equal to LEVELS in web/trex.js. policy: rule-of-thumb cards, an 8-sample contract choice, no doubles.
-const LEVELS = { easy: { sims: 40, noise: 0.22 }, normal: { sims: 60, noise: 0.1 }, hard: { sims: 300, noise: 0 }, policy: { sims: 8, noise: 0 } };
+const LEVELS = { easy: { sims: 40, noise: 0.22 }, normal: { sims: 90, noise: 0.07 }, hard: { sims: 300, noise: 0 }, policy: { sims: 8, noise: 0 } };
 const KINDS = { kingdoms: { mask: 31, perKingdom: 5 }, complex: { mask: 48, perKingdom: 2 } };
 
 const HELP = `Usage: node scripts/trex_match.js [options]
@@ -21,6 +21,7 @@ const HELP = `Usage: node scripts/trex_match.js [options]
   --base <ref|working|file>    baseline engine (default HEAD)
   --level L                    both sides' level: easy, normal, hard or policy (default normal)
   --cand-level L, --base-level L
+  --cand-persona S,N           candidate samples and random-move rate instead of a level (also --base-persona)
   --cand-style N               candidate bots' style (1 Careful, 2 Gambler, 3 Team player, 4 Lone wolf)
   --tol T --dtol D --rate R    override that style's dials, all three together (card tolerance, double tolerance, habit rate)
   --mode team|solo             partnership or each for themselves (default team)
@@ -36,7 +37,7 @@ const HELP = `Usage: node scripts/trex_match.js [options]
 class UsageError extends Error {}
 
 function parseArgs(argv) {
-  const a = { cand: 'working', base: 'HEAD', level: 'normal', candLevel: null, baseLevel: null, candStyle: 0, tol: null, dtol: null, rate: null,
+  const a = { cand: 'working', base: 'HEAD', level: 'normal', candLevel: null, baseLevel: null, candPersona: null, basePersona: null, candStyle: 0, tol: null, dtol: null, rate: null,
     mode: 'team', kind: 'kingdoms', contracts: null, games: 300, deals: 0, set: 'tune', sprt: false, h1: 3, max: 20000, threads: Math.max(1, os.cpus().length - 2), json: null };
   const num = (k, v) => { const n = Number(v); if (!Number.isFinite(n)) throw new UsageError(`${k} needs a number`); return n; };
   for (let i = 0; i < argv.length; i++) {
@@ -48,6 +49,8 @@ function parseArgs(argv) {
       case '--level': a.level = v(); break;
       case '--cand-level': a.candLevel = v(); break;
       case '--base-level': a.baseLevel = v(); break;
+      case '--cand-persona': a.candPersona = v().split(',').map(Number); break;
+      case '--base-persona': a.basePersona = v().split(',').map(Number); break;
       case '--cand-style': a.candStyle = num(k, v()); break;
       case '--tol': a.tol = num(k, v()); break;
       case '--dtol': a.dtol = num(k, v()); break;
@@ -147,7 +150,8 @@ function makePlayer(d) {
   function playDeal(c, seed, owner, totals, kingdomsLeft, open, where, forced = -1) {
     const isCand = s => (s & 1) === c;
     const E = s => (isCand(s) ? cand : base);
-    const lvl = s => LEVELS[isCand(s) ? o.candLevel : o.baseLevel];
+    const persona = p => (p ? { sims: p[0], noise: p[1] } : null);
+    const lvl = s => (isCand(s) ? persona(o.candPersona) || LEVELS[o.candLevel] : persona(o.basePersona) || LEVELS[o.baseLevel]);
     const fail = what => { throw new Disagree(`engines disagree: ${where}: ${what}`); };
     for (const W of both) {
       W.init(seed);
@@ -181,7 +185,7 @@ function makePlayer(d) {
       const t = cand.get_turn();
       if (base.get_turn() !== t) fail(`turn at step ${step}`);
       const W = E(t);
-      const card = lvl(t) === LEVELS.policy ? W.policy_pick(t) : W.ai_move(t);
+      const card = !(isCand(t) ? o.candPersona : o.basePersona) && (isCand(t) ? o.candLevel : o.baseLevel) === 'policy' ? W.policy_pick(t) : W.ai_move(t);
       let r1, r2;
       if (card < 0) { r1 = cand.pass_turn(); r2 = base.pass_turn(); if (r1 !== 1) fail(`pass refused at step ${step}`); }
       else { r1 = cand.play(card); r2 = base.play(card); if (r1 === -2) fail(`illegal card ${card} at step ${step}`); }
