@@ -228,6 +228,15 @@ assert.deepStrictEqual(kingCase(0, 2, 2), [-150, 0, 75, 0], 'individual: the pla
   assert.strictEqual(W.load_deal(0), 0);
 }
 
+// start_deal(-1): the first deal of a game is owned by whoever holds the 7 of hearts.
+for (let k = 0; k < 40; k++) {
+  W.init(20 + k); W.start_deal(-1);
+  const h7 = hands().findIndex(x => x.includes(44));
+  assert.strictEqual(W.get_owner(), h7, 'the 7 of hearts owns the first kingdom');
+  W.choose_contract(3);
+  assert.strictEqual(W.get_turn(), h7, 'and plays first');
+}
+
 // Bad arguments do nothing.
 {
   W.init(13); W.set_options(0); W.start_deal(0);

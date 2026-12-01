@@ -77,6 +77,8 @@
     myBids: h => (val(h.bid) === null ? null : h.bid === 1 ? 1 : 0),
     myMade: h => (val(h.bid) === null ? null : h.bid === 1 && h.made ? 1 : 0),
   };
+  // Trex: your score in each contract (c0 King of hearts to c5 Complex).
+  for (let i = 0; i < 6; i++) METRICS['c' + i] = h => (h.contract === i ? val(h.score) : null);
   function addGame(t, g) {
     t.games++;
     if (g.result) { t.finished++; t.wins += g.result === 'win' ? 1 : g.result === 'draw' ? 0.5 : 0; }
@@ -230,6 +232,11 @@
       ...COACH,
       { key: 'stats.bidLost', fmt: t => { const x = perHand(t, 'bidLost'); return x === null ? '-' : (x * 100).toFixed(1) + '%'; } },
       { key: 'stats.perfectPts', fmt: t => num(avg(t, 'perfect')) },
+      UNDO],
+    // i18n-keys: stats.trexContract0 stats.trexContract1 stats.trexContract2 stats.trexContract3 stats.trexContract4 stats.trexContract5
+    trex: [...TOP,
+      { key: 'stats.scorePerDeal', fmt: t => num(avg(t, 'score')) },
+      ...[0, 1, 2, 3, 4, 5].map(i => ({ key: `stats.trexContract${i}`, when: t => !!t.sums['c' + i], fmt: t => num(avg(t, 'c' + i)) })),
       UNDO],
   };
   // Online play has no coach and no undo, so those rows are left out.

@@ -146,6 +146,21 @@ const row = (sum, key) => sum.rows.find(r => r.key === key);
   ok(row(Stats.summarize(Stats.emptyStats(), '400', tr), 'stats.bidsMade').overall === '-', '400 no bids yet');
 }
 
+// Trex figures: your score per deal, and per contract once that contract was played
+{
+  const s = Stats.emptyStats();
+  const tx = (n, contract, score) => ({ n, undo: 0, coach: coach(0, 0, 0), score, contract });
+  Stats.recordHand(s, game('x'), tx(1, 3, -60));
+  Stats.recordHand(s, game('x'), tx(2, 4, 200));
+  Stats.recordHand(s, game('x'), tx(3, 3, -30));
+  const sum = Stats.summarize(s, 'trex', tr);
+  ok(row(sum, 'stats.scorePerDeal').overall === (110 / 3).toFixed(1), 'Trex score per deal');
+  ok(row(sum, 'stats.trexContract3').overall === '-45.0', 'Trex Tricks per deal');
+  ok(row(sum, 'stats.trexContract4').overall === '200.0', 'Trex layout per deal');
+  ok(!row(sum, 'stats.trexContract0'), 'a contract never played has no row');
+  ok(row(sum, 'stats.trexContract3').label === 'Tricks: your score per deal', 'Trex contract label');
+}
+
 // loadFallback: corrupt, wrong version, and round trip
 {
   ok(Stats.load('not json').v === 2, 'corrupt text loads empty');

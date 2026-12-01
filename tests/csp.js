@@ -8,7 +8,7 @@ const read = f => fs.readFileSync(path.join(WEB, f), 'utf8');
 const POLICY = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self'; " +
   'connect-src \'self\' https://halalcards-rooms.houma.workers.dev wss://halalcards-rooms.houma.workers.dev http://127.0.0.1:8787 ws://127.0.0.1:8787; ' +
   "worker-src 'self'; child-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'";
-const PAGES = ['index.html', 'leekha.html', 'tarneeb.html', 'four-hundred.html'];
+const PAGES = ['index.html', 'leekha.html', 'tarneeb.html', 'four-hundred.html', 'trex.html'];
 
 let fails = 0;
 const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL ' + msg); } };

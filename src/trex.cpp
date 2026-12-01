@@ -221,6 +221,7 @@ static void beginDeal(const u64 h[4], int owner) {
   for (int i = 0; i < 5; i++) st.doubler[i] = -1;
   st.taken = st.played = 0;
   st.trickLen = st.tricksDone = 0;
+  if (owner < 0) for (int i = 0; i < 4; i++) if (h[i] & bit(H7)) owner = i;  // the first deal of a game
   st.owner = st.leader = st.turn = owner & 3;
   st.contract = -1; st.phase = 0; st.dbl = 0;
   st.outMask = 0; st.nOut = 0;

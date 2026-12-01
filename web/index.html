@@ -71,7 +71,8 @@ h1 { font-family: "Reem Kufi", "Rubik", sans-serif; font-weight: 700; font-size:
 .banner { display: flex; gap: 10px; align-items: center; justify-content: space-between; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; margin-bottom: 12px; font-size: 14px; }
 .banner[hidden] { display: none; }
 .banner-btns { display: flex; gap: 8px; flex: none; }
-.games { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.games { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+@media (max-width: 1100px) { .games { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 900px) { .games { grid-template-columns: 1fr 1fr; } }
 .game {
   display: flex; flex-direction: column; gap: 10px; text-decoration: none; color: var(--table-ink);
@@ -138,6 +139,12 @@ dialog h3 { margin: 0 0 10px; font-size: 22px; }
       <div class="minis" aria-hidden="true"><span class="mini s3">1</span><span class="mini s3">13</span><span class="mini s0">1</span></div>
       <h2>400</h2>
       <p data-t="pk.400Desc">Bid your own tricks, hearts always trump. Partners win together.</p>
+      <span class="play" data-t="pk.play">Play</span>
+    </a>
+    <a class="game" href="trex.html" id="playTrex">
+      <div class="minis" aria-hidden="true"><span class="mini s3">13</span><span class="mini s2">12</span><span class="mini s1">11</span></div>
+      <h2 data-t="pk.trex">Trex</h2>
+      <p data-t="pk.trexDesc">Four kingdoms of five contracts: dodge the king, the queens, the diamonds and the tricks, then race to empty your hand.</p>
       <span class="play" data-t="pk.play">Play</span>
     </a>
   </div>
