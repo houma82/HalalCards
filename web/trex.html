@@ -363,6 +363,16 @@ body:not(.online) .online-only { display: none !important; }
 .kgrid td:first-child { text-align: start; white-space: nowrap; }
 .kgrid tr.cur td:first-child { font-weight: 700; }
 .kgrid td.now { color: var(--glow); font-weight: 700; }
+.btn.contract-btn.hint { box-shadow: 0 0 0 3px var(--glow); }
+.claim-panel { width: min(420px, calc(100vw - 40px)); max-width: none; }
+.claim-why { font-size: 13px; color: var(--muted); margin: 4px 0 8px; }
+.claim-hands { display: grid; gap: 4px; text-align: start; margin-bottom: 10px; font-size: 13.5px; }
+.claim-hands .who { font-weight: 600; margin-inline-end: 4px; }
+.claim-hands .claimer { box-shadow: 0 0 0 2px var(--glow); border-radius: 8px; padding: 2px 4px; }
+.rv-lay { display: grid; gap: 3px; justify-content: center; align-content: center; font-size: 14px; }
+.rv-lay div { display: flex; gap: 4px; align-items: center; }
+.rv-bids { margin-top: 6px; font-size: 13.5px; }
+.rv-pts { font-weight: 400; font-size: 12.5px; opacity: .85; }
 @media (max-width: 600px) {
   .choose-list { grid-template-columns: 1fr; }
   .board { inset: 18% 8%; }
@@ -402,6 +412,12 @@ body:not(.online) .online-only { display: none !important; }
             <div class="dbl-why" data-t="tx.dblWhy">Tap the cards you want to double, then confirm.</div>
             <button class="btn primary" id="dblGo"></button>
           </div>
+          <div class="recv-panel claim-panel" id="claimPanel" hidden>
+            <div class="recv-title" id="claimTitle"></div>
+            <div class="claim-why" id="claimWhy"></div>
+            <div class="claim-hands" id="claimHands"></div>
+            <button class="btn primary" id="btnClaimGo" data-t="c.continue">Continue</button>
+          </div>
         </div>
       </div></div>
       <div class="handwrap">
@@ -410,6 +426,8 @@ body:not(.online) .online-only { display: none !important; }
           <span class="msg" id="msg" role="status" aria-live="polite"></span>
           <button class="btn" id="btnUndo" hidden data-t="c.undo">Undo</button>
           <button class="btn" id="btnReplay" hidden data-t="tx.replayDeal">Replay deal</button>
+          <button class="btn m-only" id="btnHintM" data-t-title="c.hint" data-t-aria="c.hint"></button>
+          <div class="coach-msg m-only" id="coachMsgM"></div>
         </div>
       </div>
     </section>
@@ -421,6 +439,14 @@ body:not(.online) .online-only { display: none !important; }
       <div class="panel">
         <h2 data-t="c.scores">Scores</h2>
         <table class="scores" id="scores"></table>
+      </div>
+      <div class="panel coach" id="coachPanel">
+        <div class="coach-row">
+          <button class="icon-btn" id="btnHint" data-t-title="c.showBest" data-t-aria="c.showBest"></button>
+          <label class="toggle"><input type="checkbox" id="chkFlag"> <span data-t="c.flagMistakes">Flag my mistakes</span></label>
+        </div>
+        <div class="coach-msg" id="coachMsg"></div>
+        <ul class="alts" id="alts"></ul>
       </div>
       <div class="panel">
         <h2 data-t="tx.kingdomsTitle">Kingdoms</h2>
@@ -454,6 +480,8 @@ body:not(.online) .online-only { display: none !important; }
       <div class="row"><span data-t="c.animSpeed">Animation speed</span> <select name="speed" id="selSpeed"></select></div>
       <label class="opt"><input type="checkbox" name="autoForced" id="chkAutoForced"><span data-t="c.autoForced">Play forced cards automatically</span>
         <small data-t="c.autoForcedDesc">When only one of your cards can be played, it plays itself.</small></label>
+      <label class="opt solo-only"><input type="checkbox" name="claimEnd" id="chkClaimEnd"><span data-t="tx.claimEnd">End the deal when one player holds all winners</span>
+        <small data-t="tx.claimEndDesc">When the player on lead is sure to take every remaining trick, play stops, all hands are shown, and the rest plays out at once.</small></label>
       <small class="hint" data-t="c.speedNote">Speed and this option change right away; the other settings start a new game.</small>
       <div class="row"><button type="button" class="btn" id="btnInstall" hidden data-t="c.installApp">Install app</button></div>
     </fieldset>
@@ -487,8 +515,37 @@ body:not(.online) .online-only { display: none !important; }
   <div class="dlg-actions wrap">
     <button class="btn" id="btnHandUndo" data-t="c.undoLast">Undo last card</button>
     <button class="btn" id="btnHandReplay" data-t="tx.replayDeal">Replay deal</button>
+    <button class="btn" id="btnReview" data-t="tx.reviewDeal">Review deal</button>
     <button class="btn" id="btnHandHome" data-t="c.home" hidden>Main menu</button>
     <button class="btn primary" id="btnNext"></button>
+  </div>
+</dialog>
+
+<dialog id="dlgReview">
+  <div class="rv-top">
+    <h3 data-t="tx.dealReview">Deal review</h3>
+    <button class="btn" id="rvFirst" aria-label="Start of deal" data-t-aria="tx.rvStart">⏮</button>
+    <button class="btn" id="rvPrev" aria-label="Previous card" data-t-aria="c.rvPrev">◀</button>
+    <span class="rv-step" id="rvStep"></span>
+    <button class="btn" id="rvNext" aria-label="Next card" data-t-aria="c.rvNext">▶</button>
+    <button class="btn" id="rvLast" aria-label="End of deal" data-t-aria="tx.rvEnd">⏭</button>
+  </div>
+  <div class="rv-board" dir="ltr">
+    <div class="rv-seat" id="rvSeat2" style="grid-area: top"></div>
+    <div class="rv-seat" id="rvSeat3" style="grid-area: left"></div>
+    <div class="rv-mid" id="rvMid"></div>
+    <div class="rv-seat" id="rvSeat1" style="grid-area: right"></div>
+    <div class="rv-seat" id="rvSeat0" style="grid-area: bottom"></div>
+  </div>
+  <div class="rv-scroll">
+    <div class="rv-info" id="rvInfo"></div>
+    <ul class="rv-alts" id="rvAlts"></ul>
+    <div class="rv-mistakes" id="rvMistakes"></div>
+  </div>
+  <div class="dlg-actions wrap">
+    <button class="btn" id="rvScan" data-t="c.findCostly">Find my costly plays</button>
+    <button class="btn" id="rvCopy" data-t="tx.copyDeal">Copy deal</button>
+    <button class="btn primary" id="rvClose" data-t="c.backToScores">Back to scores</button>
   </div>
 </dialog>
 
@@ -497,6 +554,8 @@ body:not(.online) .online-only { display: none !important; }
 <script src="text-common.js"></script>
 <script src="text-trex.js"></script>
 <script src="stats.js"></script>
+<script src="trex-rules.js"></script>
+<script src="trex-handtext.js"></script>
 <script src="trex.js"></script>
 </body>
 </html>

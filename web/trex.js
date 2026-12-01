@@ -74,12 +74,13 @@ const call = async (fn, ...args) => (await eng(fn, ...args)).r;
 const list = async (fn, ...args) => (await eng(fn, ...args)).list;
 
 const S = {
-  settings: { mode: 'team', kind: 'kingdoms', levels: [null, 'normal', 'normal', 'normal'], speed: 'normal', autoForced: false },
+  settings: { mode: 'team', kind: 'kingdoms', levels: [null, 'normal', 'normal', 'normal'], speed: 'normal', autoForced: false, claimEnd: true, flag: true },
   rules: null, restartPending: false, // rules: the settings in force for the current game
   totals: [0, 0, 0, 0], lastDelta: [0, 0, 0, 0], // in partnership both partners hold their team's figure
   firstOwner: -1, kingdom: 0, used: [0, 0, 0, 0], dealsDone: 0, results: [[], [], [], []], // results[owner]: [contract, deltas]
   phase: 'idle', busy: false, raised: null, dblSel: new Set(), undo: [], log: [], shownTrick: null, boardNew: -1, gameOver: null,
   dealNo: 0, gameId: null, gameInfo: null, coachRun: { checked: 0, mistakes: 0, lost: 0 }, undoUsed: false,
+  hintCard: null, hintContract: null, alts: null, claimAt: null, claimer: -1, claimHands: null, dealTotals: [0, 0, 0, 0], dealInfo: null, bestLine: null,
 };
 const team = () => S.rules && S.rules.mode === 'team';
 const kind = () => KINDS[S.rules ? S.rules.kind : 'kingdoms'];
@@ -124,6 +125,7 @@ async function newGame() {
   S.lastDelta = [0, 0, 0, 0];
   S.firstOwner = -1; S.kingdom = 0; S.used = [0, 0, 0, 0]; S.dealsDone = 0; S.results = [[], [], [], []];
   S.gameOver = null;
+  clearHints(); setCoach('');
   S.gameId = Stats.newId();
   S.gameInfo = { id: S.gameId, levels: S.rules.levels.slice(1), rules: { mode, kind: k } };
   await startDeal();
@@ -138,8 +140,11 @@ function restartIfPending() {
 
 async function startDeal() {
   S.busy = true;
+  await stopBestLine();
   S.dealNo++;
-  S.coachRun = { checked: 0, mistakes: 0, lost: 0 }; S.undoUsed = false;
+  S.coachRun = { checked: 0, mistakes: 0, lost: 0 }; S.undoUsed = false; S.claimAt = null;
+  S.dealTotals = S.totals.slice();
+  clearHints(); setCoach('');
   S.log = []; S.shownTrick = null; S.raised = null; S.dblSel = new Set(); S.boardNew = -1;
   S.undo = [];
   await call('set_totals', ...S.totals);
@@ -167,6 +172,8 @@ async function humanChoose(c) {
   if (S.phase !== 'choose' || S.busy || V.owner !== 0) return;
   if (!((maskOf(kind().contracts) & ~S.used[0]) >> c & 1)) return;
   S.busy = true;
+  await flagContract(c);
+  clearHints();
   await chooseContract(c);
 }
 
@@ -202,6 +209,8 @@ async function humanDouble() {
   S.busy = true;
   let m = 0;
   DCARDS.forEach((c, i) => { if (S.dblSel.has(c)) m |= 1 << i; });
+  await flagDouble(m & V.doublable);
+  clearHints();
   await finishDoubling(m & V.doublable);
 }
 
@@ -231,6 +240,10 @@ async function runBots() {
   if (S.busy) return;
   S.busy = true;
   while (S.phase === 'play' && playing()) {
+    if (S.settings.claimEnd && V.phase === 2 && V.trick.length === 0 && V.tricksDone <= 11) { // a last trick plays itself anyway
+      const p = await call('claim_seat');
+      if (p >= 0) { showClaim(p); return; }
+    }
     const t = V.turn;
     if (t === 0) {
       if (!(isLayout() && V.legal.length === 0)) break;
@@ -257,6 +270,38 @@ async function runBots() {
     render(V.turn === 0 ? E('c.yourTurn') : '');
     maybeAutoPlay();
   }
+}
+
+// End the deal early: the player on lead holds only winners. Show every hand, then play out at once.
+async function showClaim(p) {
+  S.phase = 'claim';
+  S.claimer = p;
+  const hands = [];
+  for (let s = 0; s < 4; s++) hands.push(await list('hand_list', s));
+  S.claimHands = hands;
+  drawClaim();
+  S.busy = false;
+  render(E('c.holdsAll', {}, { s: p }));
+}
+function drawClaim() {
+  const p = S.claimer, hands = S.claimHands;
+  $('claimTitle').textContent = tSeat('tx.claimTitle', p);
+  $('claimWhy').textContent = tSeat('c.claimWhy', p);
+  const order = [p, 0, 1, 2, 3].filter((s, i, a) => a.indexOf(s) === i);
+  $('claimHands').innerHTML = order.map(s => {
+    const cs = hands[s].slice().sort((a, b) => sortKey(a) - sortKey(b));
+    return `<div class="${s === p ? 'claimer' : ''}"><span class="who">${name(s)}</span>${cs.length ? cs.map(c => chip(c)).join('') : t('c.noCards')}</div>`;
+  }).join('');
+}
+async function finishClaim() {
+  if (S.phase !== 'claim' || S.busy) return;
+  S.busy = true;
+  S.claimAt = V.hist;
+  while (V.phase === 2) if ((await call('claim_move')) === -2) break;
+  S.log.push(E('tx.claimTook', {}, { s: S.claimer }));
+  S.phase = 'play';
+  S.busy = false;
+  endDeal();
 }
 
 async function maybeAutoPlay() {
@@ -305,6 +350,8 @@ async function humanPlay(card) {
   const slot = 1 + S.undo.length; // slot 1 is the deal after the choice, then one per card of yours
   await call('save_state', slot);
   S.undo.push({ ...undoPoint('play', slot), forced: V.legal.length === 1 });
+  await flagCard(card);
+  clearHints();
   setMsg('');
   await doPlay(card);
   S.busy = false;
@@ -320,6 +367,7 @@ async function endDeal() {
   S.lastDelta = delta;
   S.totals = S.totals.map((x, s) => x + delta[s]);
   const o = V.owner, c = V.contract;
+  S.dealInfo = { owner: o, contract: c, doubles: pairsOf(V.doubled) };
   S.used[o] |= 1 << c;
   S.results[o].push([c, delta.slice()]);
   S.dealsDone++;
@@ -327,10 +375,12 @@ async function endDeal() {
   S.gameOver = S.kingdom === 4 ? outcome() : null;
   try { recordStats(delta, c); } catch (e) {} // statistics must never stop the game
   S.dealResult = { contract: c, pts };
+  S.bestLine = null;
   fillDealDialog();
   S.busy = false;
   render('');
   $('dlgHand').showModal();
+  computeBestLine();
 }
 
 // The highest total wins (the highest team total in partnership); a tie at the top is a draw.
@@ -363,10 +413,13 @@ const rowName = s => (team() ? t(s ? 'c.them' : 'c.us') : name(s));
 function renderDealTable() {
   const r = S.dealResult;
   const taken = s => (team() ? r.pts[s] + r.pts[s ^ 2] : r.pts[s]);
-  $('handTable').innerHTML = `<tr><td></td><td>${t('c.handCol')}</td><td>${t('c.total')}</td></tr>` +
-    scoreRows().map(s => `<tr${S.gameOver && S.gameOver.winners.includes(s) ? ' class="win"' : ''}><td>${rowName(s)}</td><td>${signed(taken(s))}</td><td>${S.totals[s]}</td></tr>`).join('');
+  const b = S.bestLine;
+  const best = s => (b ? (b.approx ? '≈' : '') + signed(team() ? b.pts[s] + b.pts[s ^ 2] : b.pts[s]) : '…');
+  $('handTable').innerHTML = `<tr><td></td><td>${t('c.handCol')}</td><td title="${t('tx.bestTitle')}">${t('c.bestPlay')}</td><td>${t('c.total')}</td></tr>` +
+    scoreRows().map(s => `<tr${S.gameOver && S.gameOver.winners.includes(s) ? ' class="win"' : ''}><td>${rowName(s)}</td><td>${signed(taken(s))}</td><td class="best">${best(s)}</td><td>${S.totals[s]}</td></tr>`).join('');
   $('handGrid').innerHTML = kingdomGrid();
-  $('handNote').textContent = S.gameOver ? '' : tn('tx.dealsLeft', kind().deals - S.dealsDone, { n: kind().deals - S.dealsDone });
+  $('handNote').textContent = [S.gameOver ? '' : tn('tx.dealsLeft', kind().deals - S.dealsDone, { n: kind().deals - S.dealsDone }),
+    b ? '' : t('c.workingOut'), t(team() ? 'tx.bestNoteTeam' : 'tx.bestNoteSolo'), b && b.approx ? t('c.approxNote') : ''].filter(Boolean).join(' ');
 }
 
 // The kingdoms so far: a row per owner, a column per contract, each played cell with your (team's) result.
@@ -387,11 +440,359 @@ function kingdomGrid() {
 // ---------- Statistics ----------
 function recordStats(delta, contract) {
   const hand = { n: S.dealsDone, undo: S.undoUsed ? 1 : 0, coach: { ...S.coachRun }, score: delta[0], contract };
-  STORE.change(st => {
+  const finishId = STORE.change(st => {
     const f = Stats.recordHand(st, S.gameInfo, hand);
     if (S.gameOver) Stats.finishGame(st, S.gameId, S.gameOver.result);
     return f;
   });
+  runPerfect(S.gameId, S.dealsDone, finishId);
+}
+
+// A second engine copy works out the perfect-play figure for statistics, so play never waits for it.
+let pworker = null, pseq = 0, perfectToken = 0;
+const ppending = new Map();
+function peng(fn, args, out) {
+  return new Promise((resolve, reject) => {
+    const id = ++pseq;
+    ppending.set(id, { resolve, reject });
+    pworker.postMessage({ id, fn, args, out });
+  });
+}
+// setOut's values ride with the next call: the worker writes OUT after each call (its table
+// snapshot), so values sent ahead in a call of their own would be overwritten.
+let nextOut = null;
+const papi = {
+  call: async (fn, ...a) => { const o = nextOut; nextOut = null; return (await peng(fn, a, o)).r; },
+  list: async (fn, ...a) => (await peng(fn, a)).list,
+  setOut: async v => { nextOut = v; },
+};
+async function runPerfect(gameId, n, finishId) {
+  if (!pworker) return;
+  const token = ++perfectToken;
+  const info = S.dealInfo, claimAt = S.claimAt, partnership = team() ? 1 : 0;
+  try {
+    // Queued together, so a new deal started meanwhile cannot slip between these reads.
+    const [dealt, hist] = await Promise.all([Promise.all([0, 1, 2, 3].map(s => list('dealt_list', s))), list('history_list')]);
+    const rec = { rules: { partnership }, owner: info.owner, contract: info.contract, doubles: info.doubles, dealt, hist, claimAt };
+    const lost = await Stats.perfectTrex(papi, rec, { stale: () => token !== perfectToken });
+    if (token === perfectToken && lost !== null) STORE.change(st => Stats.setPerfect(st, gameId, n, finishId, lost));
+  } catch (e) {} // the figure stays missing
+}
+
+// ---------- Coach ----------
+// Reasons as a Hard bot in your seat from what you can see; asking it never changes the bots' play.
+// 1000 samples take a few milliseconds here. Flag thresholds are twice the coach's own run-to-run spread
+// at 1000 samples (cards 1.17, doubles 1.87, contracts 2.57 points; tests/trex_coach.js), rounded up.
+const COACH_SIMS = 1000, FLAG_CARD = 3, FLAG_DOUBLE = 4, FLAG_CONTRACT = 6;
+const pairsOf = a => { const r = []; for (let i = 0; i < a.length; i += 2) r.push([a[i], a[i + 1]]); return r; };
+function clearHints() { S.hintCard = null; S.hintContract = null; S.alts = null; $('alts').innerHTML = ''; }
+const openCount = () => { const m = maskOf(kind().contracts) & ~S.used[0]; return kind().contracts.filter(c => m >> c & 1).length; };
+async function coachList(kindOf) {
+  const fn = { card: 'analyze', contract: 'contract_analyze', double: 'double_analyze' }[kindOf];
+  const items = pairsOf(await list(fn, 0, COACH_SIMS)).map(([x, v]) => ({ x, v: v / 100 }));
+  if (kindOf !== 'double') items.sort((a, b) => b.v - a.v);
+  return { kind: kindOf, list: items };
+}
+// The coach's view of your current choice, worked out once per position and shared by the hint,
+// the flag and statistics. It starts as soon as the decision is yours.
+let check = null;
+const checkKey = () => `${S.dealNo}:${S.phase}:${V.hist}`;
+function coachKind() {
+  if (S.phase === 'choose' && V.phase === 0 && V.owner === 0) return 'contract';
+  if (S.phase === 'double' && V.phase === 1 && V.doublable) return 'double';
+  if (S.phase === 'play' && playing() && V.turn === 0 && V.legal.length) return 'card';
+  return null;
+}
+function wantsCheck() {
+  const k = coachKind();
+  return k === 'contract' ? openCount() > 1 : k === 'card' ? V.legal.length > 1 : k === 'double';
+}
+function coachCheck() {
+  const key = checkKey();
+  if (check && check.key === key) return check.promise;
+  const promise = coachList(coachKind()).catch(() => null);
+  check = { key, promise };
+  return promise;
+}
+
+const fmtPts = v => (v >= 0 ? '+' : '') + v.toFixed(1);
+// The coach's list is kept as data and drawn again after a language switch.
+function renderAlts() {
+  const a = S.alts;
+  if (!a) { $('alts').innerHTML = ''; return; }
+  const rows = a.list.map(x => a.kind === 'contract' ? { label: cName(x.x), text: t('tx.altPts', { v: fmtPts(x.v) }) }
+    : a.kind === 'double' ? { label: chip(DCARDS[x.x]), text: t('tx.altGain', { v: fmtPts(x.v) }) }
+    : { label: chip(x.x), text: t('tx.altPts', { v: fmtPts(x.v) }) });
+  const top = a.kind === 'double' ? -1 : 0;
+  $('alts').innerHTML = rows.map((r, i) => `<li><span class="lbl">${r.label}</span><span>${r.text}</span><span class="tag">${i === top ? t('c.bestTag') : ''}</span></li>`).join('');
+}
+const dblBest = alts => alts.list.filter(x => x.v > 0).map(x => DCARDS[x.x]);
+async function showHint() {
+  if (S.busy) { setCoach(E('c.waitTurn')); return; }
+  const k = coachKind();
+  if (!k) { setCoach(E('c.waitTurn')); return; }
+  S.busy = true; setCoach(E('c.coachThinking')); render();
+  let alts;
+  try { alts = await coachCheck(); if (!alts) throw new Error('no check'); } catch (e) { setCoach(E('c.coachFailed')); return; } finally { S.busy = false; } // i18n-ok
+  if (restartIfPending()) return;
+  if (k === 'contract') {
+    S.hintContract = alts.list[0].x;
+    setCoach(E('tx.suggestContract', { contract: alts.list[0].x }));
+  } else if (k === 'double') {
+    const best = dblBest(alts);
+    S.dblSel = new Set(best);
+    setCoach(best.length ? E('tx.suggestDoubles', { cards: best }) : E('tx.suggestNoDouble'));
+  } else {
+    S.hintCard = alts.list[0].x;
+    setCoach(alts.list.length === 1 ? E('c.onlyLegal', { card: alts.list[0].x }) : E('c.bestPlayIs', { card: alts.list[0].x }));
+  }
+  S.alts = alts;
+  renderAlts();
+  render();
+  maybeAutoPlay(); // a hint pressed during a forced card's pause must not stop it playing
+}
+// Every choice of yours with an alternative is added to the deal's coach figures; with Flag my
+// mistakes on, a clearly weaker choice also shows a warning.
+function noteChoice(loss, mistake, warning) {
+  S.coachRun.checked++; S.coachRun.lost += Math.max(0, loss);
+  if (mistake) S.coachRun.mistakes++;
+  if (mistake && $('chkFlag').checked) setCoach(warning, true);
+  else setCoach('');
+}
+async function flagCard(card) {
+  if (V.legal.length < 2) { setCoach(''); return; }
+  const alts = await coachCheck(), best = alts && alts.list[0], mine = alts && alts.list.find(a => a.x === card);
+  if (!mine) { setCoach(''); return; }
+  const d = best.v - mine.v;
+  noteChoice(d, best.x !== card && d >= FLAG_CARD, E('c.strongerCard', { card: best.x, d: d.toFixed(1) }));
+}
+async function flagContract(c) {
+  if (openCount() < 2) { setCoach(''); return; }
+  const alts = await coachCheck(), best = alts && alts.list[0], mine = alts && alts.list.find(a => a.x === c);
+  if (!mine) { setCoach(''); return; }
+  const d = best.v - mine.v;
+  noteChoice(d, best.x !== c && d >= FLAG_CONTRACT, E('tx.contractStronger', { contract: best.x, d: d.toFixed(1) }));
+}
+// Each doublable card is valued on its own: doubling it gains its value. The best set doubles every card
+// with a gain above 0, so the loss is what the chosen set misses of that.
+async function flagDouble(mask) {
+  const alts = await coachCheck();
+  if (!alts || alts.kind !== 'double') { setCoach(''); return; }
+  const best = alts.list.reduce((a, x) => a + Math.max(0, x.v), 0);
+  const got = alts.list.reduce((a, x) => a + (mask >> x.x & 1 ? x.v : 0), 0);
+  const d = best - got, cards = dblBest(alts);
+  noteChoice(d, d >= FLAG_DOUBLE, cards.length ? E('tx.dblStronger', { cards, d: d.toFixed(1) }) : E('tx.noDblStronger', { d: d.toFixed(1) }));
+}
+
+// ---------- Best play column ----------
+// Points each side takes if all four play perfectly with every card visible, from the start of play.
+// Computed one card at a time, so a new deal, undo or replay can stop it.
+let lineToken = 0;
+async function computeBestLine() {
+  const token = ++lineToken;
+  await call('dd_line_start', 0, 0);
+  let step;
+  do {
+    step = await eng('dd_line_step', 1500, 1); // r: cards left; list: each player's points and an estimate flag
+    if (token !== lineToken) return;
+  } while (step.r > 0);
+  S.bestLine = { pts: step.list.slice(0, 4), approx: step.list[4] === 1 };
+  if ($('dlgHand').open) renderDealTable();
+}
+async function stopBestLine() {
+  lineToken++;
+  await call('dd_done');
+}
+
+// ---------- Deal review (perfect play) ----------
+// The deal is replayed with TrexRules (web/trex-rules.js); each card's value comes from the engine's solver.
+const R = { k: 0, hist: [], dealt: [], info: null, team: false, cache: new Map(), scanning: false, scanToken: 0, token: 0, found: null };
+const PASS = 52;
+
+async function openReview() {
+  // The scores dialog stays open (and input blocked) until the record is read, so Undo, Replay or a new
+  // game cannot change the deal underneath; the reads may wait behind a Best play step.
+  if (S.busy || !S.dealInfo) return;
+  S.busy = true;
+  R.dealt = [];
+  for (let s = 0; s < 4; s++) R.dealt.push(await list('dealt_list', s));
+  R.hist = await list('history_list');
+  R.info = S.dealInfo;
+  R.team = team();
+  R.cache = new Map();
+  R.scanning = false;
+  R.found = null;
+  $('rvMistakes').innerHTML = '';
+  $('rvScan').disabled = false;
+  $('dlgHand').close();
+  $('dlgReview').showModal();
+  S.busy = false;
+  reviewGo(0);
+}
+
+function replayTo(k) {
+  const st = TrexRules.create(R.dealt, R.info.owner, R.info.contract, R.team);
+  for (const [c, s] of R.info.doubles) TrexRules.double(st, s, c);
+  for (let i = 0; i < k; i++) { if (R.hist[i] === PASS) TrexRules.pass(st); else TrexRules.play(st, R.hist[i]); }
+  return st;
+}
+
+async function ddAt(k) {
+  if (R.cache.has(k)) return R.cache.get(k);
+  const o = await list('dd_analyze', k, 1500, 1);
+  const a = [];
+  for (let i = 0; i < o.length; i += 3) a.push({ c: o[i], v: o[i + 1] / 10, st: o[i + 2] });
+  R.cache.set(k, a);
+  return a;
+}
+
+// Values are the mover's side's points for the deal (its team's in partnership), so the mover wants the highest.
+function lossOf(alts, card) {
+  const known = alts.filter(a => a.st !== 2), mine = alts.find(a => a.c === card);
+  if (!known.length || !mine || mine.st === 2) return null;
+  const best = Math.max(...known.map(a => a.v));
+  return { best, loss: best - mine.v, approx: known.some(a => a.st === 1) };
+}
+const fmtV = a => (a.st === 2 ? '?' : (a.st === 1 ? '≈' : '') + signed(a.v));
+// A loss counts as costly when exact and above 0, or estimated and at least 10 points.
+const costly = res => res && res.loss >= (res.approx ? 10 : 0.5);
+const sideName = s => (R.team ? t(s % 2 ? 'c.theirTeam' : 'c.yourTeam') : s === 0 ? t('tx.youSide') : name(s));
+const stepLabel = k => (R.info.contract === LAYOUT ? t('tx.rvMove', { n: k + 1 }) : t('c.trickCard', { t: Math.floor(k / 4) + 1, c: (k % 4) + 1 }));
+const sidePts = (st, s) => (R.team ? st.pts[s] + st.pts[s ^ 2] : st.pts[s]);
+
+function reviewGo(k) {
+  k = Math.max(0, Math.min(R.hist.length, k));
+  R.k = k;
+  const token = ++R.token;
+  const st = replayTo(k), done = k >= R.hist.length;
+  const next = done ? -1 : R.hist[k], layout = R.info.contract === LAYOUT;
+  for (let s = 0; s < 4; s++) {
+    let rows = '';
+    for (const su of DISPLAY_SUIT_ORDER) {
+      const cs = [...st.hands[s]].filter(c => suitOf(c) === su).sort((a, b) => rankOf(b) - rankOf(a));
+      rows += `<div>${dot(su)} ${cs.length ? cs.map(c => chip(c, c === next ? ' next' : '')).join('') : t('c.none')}</div>`;
+    }
+    const el = $('rvSeat' + s);
+    el.className = 'rv-seat' + (!done && st.turn === s ? ' mover' : '');
+    const i = st.out.indexOf(s);
+    const tag = layout && i >= 0 ? t('tx.outTag', { pts: [200, 150, 100, 50][i] }) : t('tx.takenPts', { pts: st.pts[s] });
+    el.innerHTML = `<b>${name(s)}${R.team && s === 2 ? ' ' + t('c.partnerTag') : ''}</b> <span class="rv-pts">${tag}</span>${rows}`;
+  }
+  if (layout) {
+    $('rvMid').innerHTML = `<div class="rv-lay" style="grid-area: 1 / 1 / 4 / 4">${DISPLAY_SUIT_ORDER.map(su => {
+      const lo = st.lo[su], hi = st.hi[su];
+      return `<div>${dot(su)} ${lo < 0 ? '·' : chip(su * 13 + lo) + (hi > lo ? ' … ' + chip(su * 13 + hi) : '')}</div>`; // i18n-ok
+    }).join('')}</div>`;
+  } else {
+    const areas = ['b', 'r', 't', 'l'];
+    $('rvMid').innerHTML = st.trick.map((c, i) => `<span style="grid-area:${areas[(st.leader + i) % 4]}">${chip(c)}</span>`).join('');
+  }
+  $('rvStep').textContent = done ? t('tx.rvEnd') : stepLabel(k);
+  $('rvFirst').disabled = $('rvPrev').disabled = k === 0;
+  $('rvNext').disabled = $('rvLast').disabled = done;
+  $('rvAlts').innerHTML = '';
+  const start = k === 0 ? `<div class="rv-bids">${dealHeader()}</div>` : '';
+  if (done) {
+    $('rvInfo').innerHTML = t('tx.rvFinal', { list: scoreRows().map(s => `${R.team ? t(s ? 'c.them' : 'c.us') : name(s)} ${signed(sidePts(st, s))}`).join(t('c.listSep')) });
+    return;
+  }
+  if (next === PASS) { $('rvInfo').innerHTML = tSeat('tx.passes', st.turn) + start; return; }
+  if (!R.cache.has(k)) $('rvInfo').innerHTML = tSeat('c.solving', st.turn, { seat: name(st.turn) }) + start;
+  setTimeout(async () => {
+    if (token !== R.token) return;
+    const alts = await ddAt(k);
+    if (token !== R.token) return;
+    const res = lossOf(alts, next), side = sideName(st.turn), about = res && res.approx ? t('c.about') : '';
+    let info = tSeat('c.toPlay', st.turn, { seat: name(st.turn) });
+    if (res) info += ' ' + t('tx.rvPerfect', { side, about, v: signed(res.best) });
+    if (costly(res)) info += ` <span class="cost">${t('tx.rvCost', { card: chip(next), side, about, n: res.loss })}</span>`;
+    if (alts.some(a => a.st === 1)) info += `<div class="note">${t('tx.estNote')}</div>`;
+    if (alts.some(a => a.st === 2)) info += `<div class="note">${t('c.unknownNote')}</div>`;
+    $('rvInfo').innerHTML = info + start;
+    const sorted = alts.slice().sort((a, b) => (a.st === 2) - (b.st === 2) || b.v - a.v);
+    $('rvAlts').innerHTML = sorted.map(a => {
+      const tags = [];
+      if (a.c === next) tags.push(t('c.playedTag'));
+      if (res && a.st !== 2 && a.v === res.best) tags.push(t('c.bestTag'));
+      return `<li class="${a.c === next ? 'played' : ''}">${chip(a.c)}<span>${t('tx.rvAlt', { side, v: fmtV(a) })}</span><span class="tag">${tags.join(t('c.listSep'))}</span></li>`;
+    }).join('');
+  }, 30);
+}
+// The contract, whose kingdom, and the doubles, shown at the start of the review.
+function dealHeader() {
+  const { owner, contract, doubles } = R.info;
+  const by = [0, 1, 2, 3].map(s => doubles.filter(d => d[1] === s).map(d => d[0]));
+  const lines = [0, 1, 2, 3].filter(s => by[s].length).map(s => tSeat('tx.doubles', s, { cards: by[s].map(c => chip(c)).join(' ') }));
+  return [tSeat('tx.dealOf', owner, { contract: cName(contract) }), ...lines].join(' ');
+}
+
+async function scanMistakes() {
+  if (R.scanning) return;
+  R.scanning = true;
+  const tok = ++R.scanToken; // a scan from before the review was closed and reopened stops itself
+  $('rvScan').disabled = true;
+  // Cards played out after a claim were the page's, not yours, so the scan stops there.
+  const end = S.claimAt != null ? Math.min(S.claimAt, R.hist.length) : R.hist.length;
+  const ks = [], st = replayTo(0);
+  for (let k = 0; k < end; k++) {
+    if (st.turn === 0 && R.hist[k] !== PASS && TrexRules.legal(st).length > 1) ks.push(k);
+    if (R.hist[k] === PASS) TrexRules.pass(st); else TrexRules.play(st, R.hist[k]);
+  }
+  ks.reverse(); // late positions solve fastest
+  const found = [], box = $('rvMistakes');
+  for (let i = 0; i < ks.length; i++) {
+    if (!R.scanning || tok !== R.scanToken) return;
+    box.innerHTML = `<div class="msg">${t('c.checking', { i: i + 1, n: ks.length })}</div>`;
+    await sleep(20);
+    if (!R.scanning || tok !== R.scanToken) return;
+    const k = ks[i], res = lossOf(await ddAt(k), R.hist[k]);
+    if (costly(res)) found.push({ k, loss: res.loss, approx: res.approx });
+  }
+  if (tok !== R.scanToken) return;
+  R.scanning = false;
+  found.sort((a, b) => a.k - b.k);
+  R.found = found;
+  drawScan();
+}
+function drawScan() {
+  const box = $('rvMistakes'), found = R.found;
+  if (!found) return;
+  box.innerHTML = found.length
+    ? `<div>${t('tx.scanFound', { n: found.length })}</div>` + found.map(f =>
+        `<button type="button" data-k="${f.k}">${t('tx.scanItem', { step: stepLabel(f.k), card: chip(R.hist[f.k]), about: f.approx ? t('c.about') : '', n: f.loss })}</button>`).join('')
+    : `<div>${t('tx.scanNone')}</div>`;
+  box.querySelectorAll('button').forEach(b => { b.onclick = () => reviewGo(+b.dataset.k); });
+}
+
+function handTextNow() {
+  return TrexText.handText({
+    rules: { mode: S.rules.mode, kind: S.rules.kind }, levels: S.rules.levels.slice(1), totals: S.dealTotals,
+    owner: R.info.owner, contract: R.info.contract, doubles: R.info.doubles, dealt: R.dealt, hist: R.hist,
+  });
+}
+async function copyHand() {
+  const text = handTextNow(), b = $('rvCopy');
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    $('dlgReview').appendChild(ta);
+    ta.select();
+    try { ok = document.execCommand('copy'); } catch (e2) {}
+    ta.remove();
+  }
+  b.textContent = t(ok ? 'c.copied' : 'c.copyFailed');
+  setTimeout(() => { b.textContent = t('tx.copyDeal'); }, 2000);
+}
+
+function closeReview() {
+  R.scanning = false;
+  R.scanToken++;
+  R.token++;
+  $('dlgReview').close();
+  call('dd_done');
+  renderDealTable();
+  $('dlgHand').showModal();
 }
 
 // ---------- Animations ----------
@@ -467,14 +868,14 @@ function lowerCard() {
 function undoPoint(phase, slot) {
   return {
     phase, slot, totals: S.totals.slice(), lastDelta: S.lastDelta.slice(), used: S.used.slice(), kingdom: S.kingdom,
-    dealsDone: S.dealsDone, results: S.results.map(r => r.slice()), log: S.log.slice(), coachRun: { ...S.coachRun },
+    dealsDone: S.dealsDone, results: S.results.map(r => r.slice()), log: S.log.slice(), coachRun: { ...S.coachRun }, claimAt: S.claimAt,
   };
 }
 async function restorePoint(p) {
   await call('load_state', p.slot);
   Object.assign(S, {
     phase: p.phase, totals: p.totals.slice(), lastDelta: p.lastDelta.slice(), used: p.used.slice(), kingdom: p.kingdom,
-    dealsDone: p.dealsDone, results: p.results.map(r => r.slice()), log: p.log.slice(), coachRun: { ...p.coachRun },
+    dealsDone: p.dealsDone, results: p.results.map(r => r.slice()), log: p.log.slice(), coachRun: { ...p.coachRun }, claimAt: p.claimAt,
     gameOver: null, shownTrick: null, raised: null, boardNew: -1, dblSel: new Set(),
   });
 }
@@ -488,6 +889,8 @@ async function undo() {
   while (p.forced) p = S.undo.length > 1 ? S.undo.pop() : S.undo[0];
   S.busy = true;
   $('dlgHand').close();
+  await stopBestLine();
+  clearHints(); setCoach('');
   await restorePoint(p);
   S.undoUsed = true;
   S.busy = false;
@@ -501,6 +904,8 @@ async function replayDeal() {
   S.busy = true;
   $('dlgHand').close();
   S.undo.length = 1;
+  await stopBestLine();
+  clearHints(); setCoach('');
   await restorePoint(S.undo[0]);
   S.undoUsed = true;
   S.busy = false;
@@ -509,10 +914,14 @@ async function replayDeal() {
 }
 
 // ---------- Rendering ----------
-const shown = { msg: '', err: false, status: '' };
+const shown = { msg: '', err: false, status: '', coach: '', warn: false };
 function setMsg(e, err) { shown.msg = e; shown.err = !!err; drawTexts(); }
+function setCoach(e, warn) { shown.coach = e; shown.warn = !!warn; drawTexts(); }
 function drawTexts() {
   const m = $('msg'); m.innerHTML = logLine(shown.msg); m.className = 'msg' + (shown.err ? ' err' : '');
+  const c = logLine(shown.coach);
+  const cm = $('coachMsg'); cm.innerHTML = c; cm.className = 'coach-msg' + (shown.warn ? ' warn' : '');
+  const mm = $('coachMsgM'); mm.innerHTML = c; mm.className = 'coach-msg m-only' + (shown.warn ? ' warn' : '');
   $('status').innerHTML = logLine(shown.status);
 }
 
@@ -570,6 +979,7 @@ function seatMeta(s) {
 
 function render(status) {
   if (!V) return;
+  $('claimPanel').hidden = S.phase !== 'claim';
   const play = S.phase === 'play';
   const turn = play && playing() ? V.turn : S.phase === 'choose' || S.phase === 'botChoose' ? V.owner : -1;
   for (let s = 0; s < 4; s++) {
@@ -603,6 +1013,7 @@ function render(status) {
       b.className = 'btn contract-btn'; // i18n-ok
       b.innerHTML = `<b>${cName(c)}</b><small>${t('tx.cDesc' + c)}</small>`;
       b.disabled = !(open >> c & 1);
+      if (S.hintContract === c) b.classList.add('hint');
       b.onclick = () => humanChoose(c);
       $('chooseList').appendChild(b);
     }
@@ -634,6 +1045,7 @@ function render(status) {
       if (!legal.has(c)) b.disabled = true;
       b.onclick = e => tapCard(c, e);
       if (S.raised === c) { b.classList.add('raised'); b.setAttribute('aria-pressed', 'true'); }
+      else if (S.hintCard === c) b.classList.add('hinted');
     } else { b.disabled = true; b.classList.add('idle'); }
     b.dataset.card = c;
     handEl.appendChild(b);
@@ -656,6 +1068,7 @@ function render(status) {
   $('kingdoms').innerHTML = kingdomGrid();
   $('log').innerHTML = S.log.map(l => `<div>${logLine(l)}</div>`).join('');
   $('log').scrollTop = 1e6;
+  if (!S.busy && wantsCheck()) coachCheck();
 }
 
 function openSettings() {
@@ -663,6 +1076,7 @@ function openSettings() {
   f.mode.value = st.mode;
   f.kind.value = st.kind;
   f.autoForced.checked = !!st.autoForced;
+  f.claimEnd.checked = !!st.claimEnd;
   for (let s = 1; s < 4; s++) f['level' + s].value = st.levels[s];
   f.speed.value = SPEEDS[st.speed] ? st.speed : 'normal';
   $('dlgSettings').showModal();
@@ -677,13 +1091,18 @@ function fillSettingsText() {
 
 function relang() {
   $('btnLang').textContent = I18n.lang() === 'ar' ? 'EN' : 'ع'; // i18n-ok: the other language's own name
+  const ar = I18n.lang() === 'ar';
+  [['rvFirst', '⏮', '⏭'], ['rvPrev', '◀', '▶'], ['rvNext', '▶', '◀'], ['rvLast', '⏭', '⏮']].forEach(([id, en, rtl]) => { $(id).textContent = ar ? rtl : en; });
   if (bannerArgs) showBanner(...bannerArgs);
   if ($('fatal').firstChild) $('fatal').innerHTML = `<p class="fatal">${t('c.engineFail', { err: S.fatal })}</p>`;
   fillSettingsText();
   if (!V || !S.rules) return;
   render();
+  renderAlts();
+  if (S.phase === 'claim') drawClaim();
   if ($('dlgStats').open) renderStats();
   if ($('dlgHand').open) fillDealDialog();
+  if ($('dlgReview').open) { reviewGo(R.k); drawScan(); }
 }
 
 // ---------- Statistics dialog ----------
@@ -718,6 +1137,27 @@ function wire() {
   document.addEventListener('keydown', e => { if (e.key === 'Escape') lowerCard(); });
   $('selSpeed').onchange = e => { S.settings.speed = e.target.value; saveSettings(); };
   $('chkAutoForced').onchange = e => { S.settings.autoForced = e.target.checked; saveSettings(); maybeAutoPlay(); };
+  $('chkClaimEnd').onchange = e => { S.settings.claimEnd = e.target.checked; saveSettings(); };
+  $('btnClaimGo').onclick = finishClaim;
+  $('btnReview').onclick = openReview;
+  $('btnHint').onclick = showHint;
+  $('btnHintM').onclick = showHint;
+  $('chkFlag').checked = S.settings.flag !== false;
+  $('chkFlag').onchange = e => { S.settings.flag = e.target.checked; saveSettings(); };
+  $('rvFirst').onclick = () => reviewGo(0);
+  $('rvPrev').onclick = () => reviewGo(R.k - 1);
+  $('rvNext').onclick = () => reviewGo(R.k + 1);
+  $('rvLast').onclick = () => reviewGo(R.hist.length);
+  document.addEventListener('keydown', e => {
+    if (!$('dlgReview').open) return;
+    const fwd = I18n.lang() === 'ar' ? 'ArrowLeft' : 'ArrowRight', back = fwd === 'ArrowLeft' ? 'ArrowRight' : 'ArrowLeft';
+    if (e.key === back) reviewGo(R.k - 1);
+    if (e.key === fwd) reviewGo(R.k + 1);
+  });
+  $('rvScan').onclick = scanMistakes;
+  $('rvCopy').onclick = copyHand;
+  $('rvClose').onclick = closeReview;
+  $('dlgReview').addEventListener('cancel', e => { e.preventDefault(); closeReview(); });
   $('btnUndo').onclick = undo;
   $('btnReplay').onclick = replayDeal;
   $('btnHandUndo').onclick = undo;
@@ -847,7 +1287,7 @@ function setupPwa() {
 }
 
 async function boot() {
-  for (const [id, ic] of [['btnGames', 'home'], ['btnStats', 'stats'], ['btnSettings', 'gear'], ['btnNew', 'restart']]) $(id).innerHTML = UI.icon(ic);
+  for (const [id, ic] of [['btnGames', 'home'], ['btnStats', 'stats'], ['btnSettings', 'gear'], ['btnNew', 'restart'], ['btnHint', 'bulb'], ['btnHintM', 'bulb']]) $(id).innerHTML = UI.icon(ic);
   setupPwa();
   try {
     worker = new Worker('trex-worker.js');
@@ -859,6 +1299,11 @@ async function boot() {
     $('fatal').innerHTML = `<p class="fatal">${t('c.engineFail', { err: S.fatal })}</p>`;
     return;
   }
+  try {
+    pworker = new Worker('trex-worker.js');
+    pworker.onmessage = e => { const { id, error, r, list } = e.data, p = ppending.get(id); ppending.delete(id); if (p) (error ? p.reject(new Error(error)) : p.resolve({ r, list })); };
+    await peng('init', [1]);
+  } catch (e) { pworker = null; }
   loadSettings();
   wire();
   relang();

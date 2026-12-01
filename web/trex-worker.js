@@ -9,14 +9,14 @@ const ready = fetch('trex.wasm')
 
 const out = n => Array.from(new Int32Array(W.memory.buffer, W.out_ptr(), 256).slice(0, n));
 // How many ints each list-writing export leaves in OUT per returned item.
-const WIDTH = { hand_list: 1, legal_list: 1, dealt_list: 1, layout_list: 1, finish_order: 1, doubled_list: 1, analyze: 2 };
+const WIDTH = { hand_list: 1, legal_list: 1, dealt_list: 1, layout_list: 1, finish_order: 1, doubled_list: 1, history_list: 1, analyze: 2, contract_analyze: 1, double_analyze: 1, dd_analyze: 3 };
 // Exports that write a fixed number of ints to OUT whatever they return.
-const FIXED = { deal_result: 4 };
+const FIXED = { deal_result: 4, dd_line_step: 5 };
 
 function view() {
   const phase = W.get_phase(), turn = W.get_turn();
   const v = {
-    phase, turn, contract: W.get_contract(), owner: W.get_owner(), leader: W.get_leader(), tricksDone: W.get_tricks_done(),
+    phase, turn, contract: W.get_contract(), owner: W.get_owner(), leader: W.get_leader(), tricksDone: W.get_tricks_done(), hist: W.history_len(),
     pts: [0, 1, 2, 3].map(s => W.get_pts(s)), trick: [], counts: [],
     lastTrick: [0, 1, 2, 3].map(i => W.last_trick_card(i)), lastLeader: W.last_trick_leader(),
   };
