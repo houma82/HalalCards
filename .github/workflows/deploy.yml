@@ -66,6 +66,8 @@ jobs:
           node tests/trex_review.js
           node tests/trex_coach.js
           node tests/trex_claim.js
+          node tests/trex_styles.js
+          node tests/trex_match.js
           node tests/stats.js
           node tests/i18n.js
           node tests/ui.js
