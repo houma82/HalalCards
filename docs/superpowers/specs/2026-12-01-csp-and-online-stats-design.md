@@ -9,7 +9,7 @@ Goal: even if markup reaches a page through some future bug, the browser refuses
 GitHub Pages cannot send headers, so each of the four pages (`index.html`, `leekha.html`, `tarneeb.html`, `four-hundred.html`) carries the same policy in a `<meta http-equiv="Content-Security-Policy">` tag, placed before any script or style:
 
 ```
-default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self' https://halalcards-rooms.houma.workers.dev wss://halalcards-rooms.houma.workers.dev http://127.0.0.1:8787 ws://127.0.0.1:8787; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'
+default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self' https://halalcards-rooms.houma.workers.dev wss://halalcards-rooms.houma.workers.dev http://127.0.0.1:8787 ws://127.0.0.1:8787; worker-src 'self'; child-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'
 ```
 
 - Scripts: only the site's own files. Inline script, inline handlers and `eval` are refused. `'wasm-unsafe-eval'` lets WebAssembly compile; the engines compile in workers, but some browsers apply the page's policy to its workers.

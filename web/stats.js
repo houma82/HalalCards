@@ -47,6 +47,19 @@
     return emptyStats();
   }
   const dump = s => JSON.stringify(s);
+  // A store kept in the browser's storage under key (storage is a function, since reading localStorage itself
+  // can throw). Every change reads the stored copy first and writes only this key, so two tabs never write a
+  // stale copy over each other's hands. Blocked or failing storage keeps the store in memory.
+  function store(storage, key) {
+    let mem = emptyStats();
+    const read = () => { try { return load(storage().getItem(key)); } catch (e) { return null; } };
+    const write = () => { try { storage().setItem(key, dump(mem)); } catch (e) {} };
+    return {
+      get: () => (mem = read() || mem),
+      change(fn) { mem = read() || mem; const r = fn(mem); write(); return r; },
+      clear() { mem = emptyStats(); write(); },
+    };
+  }
   const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
   // Per-hand figures: each gives a number, or null when the hand has no value for it.
@@ -109,11 +122,77 @@
   function recordOnline(stats, o) {
     const c = validCur(stats.cur) ? stats.cur : null;
     if (c && c.code === o.code && c.sig === o.sig) return null;
-    const id = c && c.code === o.code && !c.over && o.n > c.last ? c.id : newId();
+    const id = c && c.code === o.code && !c.over && o.n > c.last && !o.fresh ? c.id : newId();
     const finishId = recordHand(stats, { ...o.game, id }, { ...o.hand, n: o.n });
     if (o.result) finishGame(stats, id, o.result);
     stats.cur = { code: o.code, id, last: o.n, sig: o.sig, over: !!o.result };
     return { id, finishId };
+  }
+
+  // An online hand from the server's handOver message (seats turned so you are 0) and the room's rules, in the
+  // page's settings shape: the deal's sig, whether the game started at this hand (scores before it all 0, so a
+  // missed final hand cannot merge a rematch into the old game), the game and hand records, the result and the
+  // record perfect play replays.
+  const sigOf = rec => rec.dealt.map(h => h.join('.')).join('/');
+  const zeroBefore = (after, change) => after.every((x, i) => x - change[i] === 0);
+  const NO_COACH = () => ({ checked: 0, mistakes: 0, lost: 0 });
+  function onlineResult(kind, m, isTeam) {
+    const o = m.over;
+    if (!o) return null;
+    if (kind !== 'leekha') return o.winner === 0 ? 'win' : 'loss';
+    if (!isTeam) return o.losers.length > 1 ? 'draw' : o.losers[0] === 0 ? 'loss' : 'win';
+    const teams = new Set(o.losers.map(s => s % 2));
+    return teams.size > 1 ? 'draw' : teams.has(0) ? 'loss' : 'win';
+  }
+  const ONLINE = {
+    leekha(m, ru) {
+      const rec = m.record, isTeam = ru.mode === 'team';
+      return {
+        fresh: zeroBefore(m.scores, rec.points),
+        rules: { mode: ru.mode, passRestrict: ru.passRestrict, queenFirst: ru.queenFirst, avoid: ru.avoid },
+        hand: { pts: rec.points[0], team: isTeam ? rec.points[0] + rec.points[2] : null },
+        result: onlineResult('leekha', m, isTeam),
+        perfect: {
+          rules: { partnership: isTeam ? 1 : 0, passRestrict: ru.passRestrict ? 1 : 0, queenFirst: ru.queenFirst ? 1 : 0, avoid: ru.avoid ? 1 : 0 },
+          solo: !isTeam, dealt: rec.dealt, leader: rec.leader, hist: rec.play,
+        },
+      };
+    },
+    tarneeb(m, ru) {
+      const rec = m.record, c = rec.contract;
+      return {
+        fresh: zeroBefore(m.scores, rec.delta),
+        rules: { scoring: ru.scoring, kaboot: ru.kaboot, suitLimit: ru.suitLimit, endMade: !!ru.endMade, target: ru.target },
+        // Made or failed, the bidding team's score moves up only when it made its bid.
+        hand: { score: rec.delta[0], bid: c.bidder === 0 ? 1 : c.bidder === 2 ? 2 : 0, made: rec.delta[c.bidder % 2] > 0 },
+        result: onlineResult('tarneeb', m),
+        perfect: {
+          rules: { scoring: ru.scoring, kaboot: ru.kaboot ? 1 : 0, suitLimit: ru.suitLimit ? 1 : 0 },
+          dealer: rec.dealer, dealt: rec.dealt, bids: rec.bids, suits: rec.suits, trump: c.trump, hist: rec.play,
+          claimAt: rec.endedAt < 13 ? rec.endedAt * 4 : null,
+        },
+      };
+    },
+    400(m, ru) {
+      const rec = m.record, bid = (rec.bids.find(b => b[0] === 0) || [0, 0])[1];
+      return {
+        fresh: zeroBefore(m.scores, rec.delta),
+        rules: { win13: !!ru.win13, target: ru.target },
+        hand: { score: rec.delta[0], team: rec.delta[0] + rec.delta[2], bid: 1, made: rec.tricks[0] >= bid },
+        result: onlineResult('400', m),
+        perfect: {
+          rules: { win13: 0 }, dealer: rec.dealer, totals: m.scores.map((x, i) => x - rec.delta[i]),
+          dealt: rec.dealt, bids: rec.bids, hist: rec.play, claimAt: null,
+        },
+      };
+    },
+  };
+  function onlineHand(kind, m, rules) {
+    const x = ONLINE[kind](m, rules);
+    return {
+      sig: sigOf(m.record), fresh: x.fresh, game: { levels: null, rules: x.rules },
+      hand: { undo: 0, coach: NO_COACH(), ...x.hand }, result: x.result, perfect: x.perfect,
+    };
   }
 
   const avg = (t, k) => { const s = t.sums[k]; return s && s[1] ? s[0] / s[1] : null; };
@@ -237,7 +316,7 @@
     return lost;
   }
 
-  const api = { emptyStats, load, dump, newId, recordHand, recordOnline, setPerfect, finishGame, summarize, perfectLeekha, perfectTarneeb, perfect400 };
+  const api = { emptyStats, load, dump, store, newId, recordHand, recordOnline, onlineHand, onlineResult, setPerfect, finishGame, summarize, perfectLeekha, perfectTarneeb, perfect400 };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Stats = api;
 })(this);

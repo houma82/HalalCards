@@ -197,6 +197,42 @@ const row = (sum, key) => sum.rows.find(r => r.key === key);
   ok(u.games.length === 4 && !u.cur, 'a malformed room game loads as none, keeping the games');
 }
 
+// A hand that starts from all-zero scores starts a new game, even in the same room: the final hand of the
+// last game was missed (a reconnect during the rematch), so the old game is not still in progress.
+{
+  const s = Stats.emptyStats();
+  const info = { levels: null, rules: { mode: 'team' } };
+  const on = (n, sig, fresh) => Stats.recordOnline(s, { code: 'BCDFG', n, sig, fresh, game: info, hand: lk(n, 5), result: null });
+  const a = on(1, 'x1', true);
+  const b = on(2, 'x2', false);
+  ok(a && b && b.id === a.id, 'a hand from non-zero scores joins the game');
+  const c = on(3, 'y1', true);
+  ok(c && c.id !== a.id && s.games.length === 2, 'a hand from zero scores starts a new game');
+}
+
+// Two tabs share the browser's storage: each change reads the stored copy first and writes only its own key,
+// so neither tab writes back a stale copy over the other's hands. Blocked storage keeps the store in memory.
+{
+  const data = new Map();
+  const storage = { getItem: k => (data.has(k) ? data.get(k) : null), setItem: (k, v) => data.set(k, v) };
+  const tabA = Stats.store(() => storage, 'x-stats'), tabB = Stats.store(() => storage, 'x-stats');
+  const tabAOnline = Stats.store(() => storage, 'x-stats-online');
+  tabA.get(); tabB.get(); tabAOnline.get();
+  tabA.change(st => Stats.recordHand(st, game('a'), lk(1, 4)));
+  tabB.change(st => Stats.recordHand(st, game('b'), lk(1, 6)));
+  tabAOnline.change(st => Stats.recordHand(st, game('c'), lk(1, 8)));
+  const saved = Stats.load(data.get('x-stats'));
+  ok(saved.games.map(g => g.id).join() === 'a,b', 'both tabs\' hands are kept');
+  ok(tabA.get().games.length === 2, 'a tab reads the other tab\'s hands');
+  ok(Stats.load(data.get('x-stats-online')).games.length === 1, 'the online store is written on its own');
+  tabB.clear();
+  ok(Stats.load(data.get('x-stats')).games.length === 0 && tabA.get().games.length === 0, 'clearing empties the stored copy');
+  const blocked = Stats.store(() => { throw new Error('blocked'); }, 'x-stats');
+  blocked.change(st => Stats.recordHand(st, game('d'), lk(1, 4)));
+  blocked.change(st => Stats.recordHand(st, game('e'), lk(1, 4)));
+  ok(blocked.get().games.length === 2, 'blocked storage keeps hands in memory');
+}
+
 // Online summaries leave out the coach, bid cost and undo rows
 {
   const s = Stats.emptyStats();

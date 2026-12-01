@@ -106,13 +106,9 @@ function loadSettings() {
   const st = S.settings.styles;
   S.settings.styles = NO_STYLES.map((d, i) => (i && Array.isArray(st) && Object.hasOwn(STYLES, st[i]) ? st[i] : d));
 }
-let ST = Stats.emptyStats();
-// Online hands go to a store of their own (STO), grouped by room game.
-let STO = Stats.emptyStats();
-const loadStore = key => { try { return Stats.load(localStorage.getItem(key)); } catch (e) { return Stats.emptyStats(); } };
-const saveStore = (key, st) => { try { localStorage.setItem(key, Stats.dump(st)); } catch (e) {} };
-function loadStats() { ST = loadStore('400-stats'); STO = loadStore('400-stats-online'); }
-function saveStats() { saveStore('400-stats', ST); saveStore('400-stats-online', STO); }
+// Solo and online hands are kept apart; each change rereads its store, so two open tabs keep each other's hands.
+const STORE = Stats.store(() => localStorage, '400-stats');
+const STORE_ONLINE = Stats.store(() => localStorage, '400-stats-online');
 function saveSettings() {
   try { localStorage.setItem('400-settings', JSON.stringify(S.settings)); } catch (e) {}
 }
@@ -495,7 +491,7 @@ async function onlineHandOver(m) {
   S.handResult = { parts: [made.length === 4 ? E('fh.allMade') : made.length === 0 ? E('fh.noneMade')
     : E('fh.madeFailed', { seatsMade: made, seatsFailed: [0, 1, 2, 3].filter(p => !made.includes(p)) }),
   ...(S.gameOver ? [S.gameOver.how] : S.tiedTop ? [E('fh.tiedTop')] : [])] };
-  try { recordOnlineStats(m); } catch (e) {} // statistics never hold up the game
+  try { recordOnlineStats(m); } catch (e) { console.error('online statistics', e); } // statistics never hold up the game
   S.bestLine = null;
   await stopBestLine();
   const loaded = await loadRecord(rec).catch(() => false);
@@ -629,7 +625,7 @@ async function runPerfect(gameId, n, finishId) {
     for (let i = 0; i < log.length; i += 3) bids.push(log.slice(i, i + 3));
     const rec = { rules: { win13 }, dealer, totals, dealt, bids, hist, claimAt };
     const lost = await Stats.perfect400(papi, rec, { stale: () => token !== perfectToken });
-    if (token === perfectToken && Stats.setPerfect(ST, gameId, n, finishId, lost)) saveStats();
+    if (token === perfectToken) STORE.change(st => Stats.setPerfect(st, gameId, n, finishId, lost));
   } catch (e) {} // the figure stays missing
 }
 function recordStats(delta) {
@@ -637,36 +633,25 @@ function recordStats(delta) {
     n: S.handNo, undo: S.undoUsed ? 1 : 0, coach: { ...S.coachRun }, score: delta[0], team: delta[0] + delta[2],
     bid: 1, made: V.tricks[0] >= V.bids[0],
   };
-  const finishId = Stats.recordHand(ST, S.gameInfo, hand);
-  if (S.gameOver) Stats.finishGame(ST, S.gameId, S.gameOver.winner === 0 ? 'win' : 'loss');
-  saveStats();
+  const finishId = STORE.change(st => {
+    const f = Stats.recordHand(st, S.gameInfo, hand);
+    if (S.gameOver) Stats.finishGame(st, S.gameId, S.gameOver.winner === 0 ? 'win' : 'loss');
+    return f;
+  });
   runPerfect(S.gameId, S.handNo, finishId);
 }
 
 // Online: the server's record of the hand goes to the online store, and its perfect-play figure is worked out
 // from the same record. A watcher (not seated, or waiting for a seat) has no hand of their own.
-const dealSig = rec => rec.dealt.map(h => h.join('.')).join('/');
-function perfectOnline(run, r, n) {
-  if (!r || !pworker) return;
-  const token = ++perfectToken;
-  run(token).then(lost => { if (token === perfectToken && Stats.setPerfect(STO, r.id, n, r.finishId, lost)) saveStats(); }).catch(() => {});
-}
 function recordOnlineStats(m) {
   if (!M.lobby || !M.lobby.seated || M.lobby.waiting) return;
-  const rec = m.record, n = S.handNo, bids = [0, 0, 0, 0];
-  rec.bids.forEach(([p, b]) => { bids[p] = b; });
-  const rules = { win13: !!S.rules.win13, target: S.rules.target };
-  const hand = {
-    undo: 0, coach: { checked: 0, mistakes: 0, lost: 0 }, score: rec.delta[0], team: rec.delta[0] + rec.delta[2],
-    bid: 1, made: rec.tricks[0] >= bids[0],
-  };
-  const r = Stats.recordOnline(STO, { code: M.code, n, sig: dealSig(rec), game: { levels: null, rules }, hand, result: m.over ? (m.over.winner === 0 ? 'win' : 'loss') : null });
-  if (r) saveStats();
-  const prec = {
-    rules: { win13: 0 }, dealer: rec.dealer, totals: m.scores.map((x, i) => x - rec.delta[i]),
-    dealt: rec.dealt, bids: rec.bids, hist: rec.play, claimAt: null,
-  };
-  perfectOnline(token => Stats.perfect400(papi, prec, { stale: () => token !== perfectToken }), r, n);
+  const o = Stats.onlineHand('400', m, S.rules), n = S.handNo;
+  const r = STORE_ONLINE.change(st => Stats.recordOnline(st, { code: M.code, n, ...o }));
+  if (!r || !pworker) return;
+  const token = ++perfectToken;
+  Stats.perfect400(papi, o.perfect, { stale: () => token !== perfectToken })
+    .then(lost => { if (token === perfectToken) STORE_ONLINE.change(st => Stats.setPerfect(st, r.id, n, r.finishId, lost)); })
+    .catch(e => console.error('online perfect play', e));
 }
 
 // ---------- Best play column ----------
@@ -1202,7 +1187,7 @@ function statsRows(sum) {
   return head + sum.rows.map(r => `<tr><td>${r.label}</td>${sum.oneColumn ? '' : `<td>${r.recent}</td>`}<td>${r.overall}</td></tr>`).join('');
 }
 function renderStats() {
-  const solo = Stats.summarize(ST, GAME, I18n.t), on = Stats.summarize(STO, GAME, I18n.t, { online: true });
+  const solo = Stats.summarize(STORE.get(), GAME, I18n.t), on = Stats.summarize(STORE_ONLINE.get(), GAME, I18n.t, { online: true });
   const sum = { games: solo.games + on.games };
   $('statsClear').textContent = t(clearArmed ? 'c.tapClear' : 'c.clearStats');
   $('statsTable').innerHTML = statsRows(solo);
@@ -1251,7 +1236,7 @@ function wire() {
   $('statsClose').onclick = () => $('dlgStats').close();
   $('statsClear').onclick = () => {
     if (!clearArmed) { clearArmed = true; $('statsClear').textContent = t('c.tapClear'); return; }
-    ST = Stats.emptyStats(); STO = Stats.emptyStats(); saveStats();
+    STORE.clear(); STORE_ONLINE.clear();
     clearArmed = false;
     renderStats();
   };
@@ -1392,7 +1377,6 @@ async function boot() {
     await peng('init', [1]);
   } catch (e) { pworker = null; }
   loadSettings();
-  loadStats();
   wire();
   relang();
   if (new URLSearchParams(location.search).get('friends') === '1') { createOnline(); return; }
