@@ -233,6 +233,9 @@ static void beginDeal(const u64 h[4], int owner) {
 }
 
 EXPORT(start_deal) void start_deal(int owner) {
+#ifdef TREX_TEST_DRIFT
+  rnd(); // tests/trex_match.js builds an engine that deals differently, to check the match script stops
+#endif
   int deck[52];
   for (int i = 0; i < 52; i++) deck[i] = i;
   for (int i = 51; i > 0; i--) { int j = rndInt(i + 1); int t = deck[i]; deck[i] = deck[j]; deck[j] = t; }
