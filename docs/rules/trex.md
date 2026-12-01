@@ -2,13 +2,14 @@
 
 Confirmed by Ali on 2026-12-01, starting from three Jawaker blog posts
 ([Trix Rules](https://blog.jawaker.com/en/trix-rules-en/), [Trix Complex](https://blog.jawaker.com/en/trix-complex-en/),
-[Complex CC Rules](https://blog.jawaker.com/en/complex-cc-rules-en/)). Points still open are listed at the end.
+[Complex CC Rules](https://blog.jawaker.com/en/complex-cc-rules-en/)).
 
 ## Common to every mode
 
 - 4 players, 52 cards, 13 each, ace high. Play goes counterclockwise.
-- Individual or partnership (partners sit across; a team's score is the sum of its players').
-- The player dealt the 7 of hearts owns the first kingdom; each kingdom then passes to the player on the right.
+- Individual or partnership (partners sit across). In partnership the score is kept per team only, never per player.
+- Settings: Individual or Partnership, and Kingdoms or Complex. The default is Partnership Kingdoms.
+- The player dealt the 7 of hearts owns the first kingdom; each kingdom then passes to the player on the right, the next player in play order.
 - The owner picks the contracts of their kingdom in any order, each once. A new deal for each contract.
 - The owner plays first in every contract.
 - After four kingdoms the highest total wins (in partnership, the highest team total). A tie at the top is a draw.
@@ -30,28 +31,32 @@ Nothing is ever forced: a penalty card may be kept or thrown whenever the rules 
 ### Trex (layout)
 
 - Each suit starts with its jack and builds up from it to the ace and down from it to the 2, one card at a time.
-- The owner plays first. On your turn you play a playable card if you have one, otherwise you pass.
+- The owner plays first. On your turn you must play a playable card if you have one; you pass only when you have none.
+- Once three players are out, the last player takes 50 at once.
 - Partnership: finishing points are added per team (a team can take 200 and 150).
 
 ## Doubling (King of hearts and Queens, and the king and queens inside Complex)
 
-- Before play starts, every holder decides at the same time, as with passing in Leekha, whether to double the king of hearts or any of their queens; the doubles are then shown together.
+- Before play starts, every holder decides at the same time, as with passing in Leekha, whether to double the king of hearts or any of their queens; the doubles are then shown together. Each queen is doubled on its own, so a player with three queens may double one, two or all three.
 - A doubled card taken by someone else: the taker loses double (150 or 50) and the doubler gains the single value (75 or 25). The total stays -75 or -25.
 - The doubler takes their own doubled card: they lose the single value only.
-- Partnership, the doubler's partner takes it: the team loses the single value (see open point 1).
+- Partnership, the doubler's partner takes it: the team loses the single value (only team scores are kept).
 
 ## Complex: 2 contracts per kingdom, 8 deals
 
 - Each kingdom has Trex and Complex; the owner picks the order.
 - Complex is one trick deal with every penalty at once: 75 for the king of hearts, 25 per queen, 10 per diamond and 15 per trick, added together (-500 per deal), so each kingdom sums to zero. All 13 tricks are played. Nothing is forced.
 
-## Open points
+## Names
 
-1. Partnership, the doubler's partner takes the doubled card: in the players' own columns, does the partner lose double and the doubler gain the single value (team -75 for the king), or does the partner lose the single value and the doubler gain nothing? The team total is the same.
-2. Trex: must you play when you have a playable card (no passing by choice)?
-3. Trex: once three players are out, does the last player take 50 at once?
-4. Doubling queens: each queen is doubled on its own, so a player holding three queens may double one, two or all three?
-5. "The player on the right" for the next kingdom: the next player in play order (the same way the deal moves in our other games)?
-6. Settings: two choices, Individual or Partnership and Kingdoms or Complex, so four games. Which is the default?
-7. Arabic names: the game (تركس?) and each contract, in the words Lebanese players use.
-8. Online play: build it in the same way as the other games, after solo play, review and coach?
+| English | Arabic |
+|---|---|
+| Trex (the game and the layout contract) | تريكس |
+| King of hearts | ختيار |
+| Queens | بنات |
+| Diamonds | ديناري |
+| Tricks | لطوش |
+
+## Plan
+
+Built like the other games: solo play with computer players first, then the review and the coach, then online play.
