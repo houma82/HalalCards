@@ -1,5 +1,5 @@
 // Tarneeb's "end the hand when the bid is made" option: with Bid only scoring the hand stops at the
-// trick that makes the bid (unless all 13 can still win), the rest is played out for the record,
+// trick that makes the bid, the rest is played out for the record,
 // and the score is the same as playing every trick.
 const fs = require('fs');
 const path = require('path');
@@ -10,7 +10,7 @@ let failed = 0;
 const ok = (cond, name) => { if (!cond) { failed++; console.log('FAIL', name); } };
 
 // Plays the hand from slot 0 with the given options. Records the first trick at which the bidding
-// team's tricks reach the bid while not holding every trick so far (kaboot on), for the checks.
+// team's tricks reach the bid, for the checks (only a bid of 13 wins the game, and it ends at 13 anyway).
 function playHand(endMade, scoring, kaboot) {
   W.load_state(0);
   W.set_options(scoring, kaboot, 1, endMade);
@@ -23,7 +23,7 @@ function playHand(endMade, scoring, kaboot) {
     const done = W.get_tricks_done();
     if (expect === 13 && done > before) {
       const tb = W.team_tricks(bt);
-      if (tb >= bid && !(kaboot && tb === done)) expect = done;
+      if (tb >= bid) expect = done;
     }
   }
   W.hand_result();
@@ -79,5 +79,19 @@ for (let k = 0; k < 200; k++) {
 }
 ok(played > 150, `enough deals played (${played})`);
 ok(early > 50, `enough early ends (${early})`);
+{ // a sweep on a bid of 7 ends at the bid and wins nothing more
+  const o = new Int32Array(W.memory.buffer, W.out_ptr(), 52); // seat 0 holds every heart, the others share the rest
+  for (let c = 0; c < 52; c++) o[c] = c >= 39 ? 0 : 1 + (c % 3);
+  const counts = [0, 0, 0, 0]; for (let c = 0; c < 52; c++) counts[o[c]]++;
+  ok(counts.every(n => n === 13), 'fixed deal: 13 cards each');
+  W.init(5); for (let s = 0; s < 4; s++) W.set_persona(s, 10, 0); W.set_options(0, 1, 0, 1); W.load_deal(3); // no suit limit: 13 hearts may bid 7
+  W.make_bid(0, 7, 3); W.make_bid(1, 0, 0); W.make_bid(2, 0, 0); W.make_bid(3, 0, 0);
+  if (W.get_phase() === 1) W.set_trump(3);
+  let sweep = true;
+  while (W.get_phase() === 2) { W.play(W.ai_move(W.get_turn())); if (W.team_tricks(1)) sweep = false; }
+  W.hand_result();
+  ok(sweep && W.ended_at() === 7, `fixed deal: a sweep ends at the bid (ended at ${W.ended_at()})`);
+  ok(out(3).join() === '7,0,-1', `fixed deal: scores the bid, no game win (${out(3)})`);
+}
 if (failed) { console.log(`tarneeb_endmade: ${failed} failed`); process.exit(1); }
 console.log(`tarneeb_endmade: all passed (${played} deals, ${early} ended early)`);

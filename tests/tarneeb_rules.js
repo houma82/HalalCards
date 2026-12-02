@@ -101,7 +101,7 @@ for (let combo = 0; combo < 8; combo++) {
     const bt = highBidder % 2, d = [0, 0];
     if (tricks[bt] >= high) d[bt] = scoring ? tricks[bt] : high;
     else { d[bt] = -high; d[1 - bt] = tricks[1 - bt]; }
-    const kTeam = tricks[0] === 13 ? 0 : tricks[1] === 13 ? 1 : -1;
+    const kTeam = high === 13 && tricks[bt] === 13 ? bt : -1; // only a made 13 wins the game
     assert.deepStrictEqual(out(W.hand_result()), [d[0], d[1], kaboot && kTeam >= 0 ? kTeam : -1]);
     hands++;
   }

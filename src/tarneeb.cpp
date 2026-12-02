@@ -93,7 +93,7 @@ static int scoreHand(const int tricks[2], int bidder, int bid, int d[2]) {
   d[0] = d[1] = 0;
   if (tricks[bt] >= bid) d[bt] = optScoring ? tricks[bt] : bid;
   else { d[bt] = -bid; d[1 - bt] = tricks[1 - bt]; }
-  return tricks[0] == 13 ? 0 : tricks[1] == 13 ? 1 : -1;
+  return bid == 13 && tricks[bt] == 13 ? bt : -1; // only a made bid of 13 wins the game
 }
 
 // ---------- Computer players ----------
@@ -368,7 +368,7 @@ EXPORT(dd_line_step) int dd_line_step(int nodeLimitK, int approxDepth) {
 }
 EXPORT(dd_done) void dd_done() { ddFresh = false; }
 
-// The hand's value for team t: its score change minus the opponents', with all 13 tricks worth a win.
+// The hand's value for team t: its score change minus the opponents', with a made 13 worth a win.
 static float handValue(const State& st, int t, int bidder, int bid) {
   int d[2];
   int k = scoreHand(st.tricks, bidder, bid, d);
@@ -715,7 +715,7 @@ static float scoreValue(int us, int them) {
 }
 // Game value for team t after a hand where team bt held a contract of `bid` and took `tb` tricks.
 static float contractValue(int t, int bt, int bid, int tb) {
-  if (optKaboot && (tb == 13 || tb == 0)) return ((tb == 13) == (bt == t)) ? 1.f : 0.f;
+  if (optKaboot && bid == 13 && tb == 13) return bt == t ? 1.f : 0.f;
   int d[2] = {0, 0};
   if (tb >= bid) d[bt] = optScoring ? tb : bid;
   else { d[bt] = -bid; d[1 - bt] = 13 - tb; }
@@ -879,12 +879,10 @@ static int optEndMade = 0, endAt = 13;
 EXPORT(set_options) void set_options(int scoring, int kabootWins, int suitLimit, int endMade) {
   optScoring = scoring ? 1 : 0; optKaboot = kabootWins ? 1 : 0; optSuitLimit = suitLimit ? 1 : 0; optEndMade = endMade ? 1 : 0;
 }
-// With Bid only scoring, nothing after the bid is made changes the score, unless all 13 can still win the game.
+// With Bid only scoring, nothing after the bid is made changes the score (a made 13 has taken every trick).
 static bool madeAndDone() {
   if (!optEndMade || optScoring || highBidder < 0) return false;
-  int tb = G.tricks[highBidder & 1];
-  if (tb < highBid) return false;
-  return !(optKaboot && tb == G.tricksDone);
+  return G.tricks[highBidder & 1] >= highBid;
 }
 
 static void resetHand(int dealer) {
