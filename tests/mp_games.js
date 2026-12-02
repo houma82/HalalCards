@@ -9,7 +9,8 @@ const test = (name, fn) => tests.push([name, fn]);
 async function make(id, rules = {}, seed = 1) {
   const mod = H.games[id];
   const full = Object.fromEntries(Object.entries(mod.rules).map(([k, v]) => [k, Object.hasOwn(rules, k) ? rules[k] : v[0]]));
-  return { mod, g: mod.create(await H.instantiate(mod), full, seed) };
+  const W = await H.instantiate(mod);
+  return { mod, W, g: mod.create(W, full, seed) };
 }
 // Easy bots play the rest of the hand.
 function finish(g) {
@@ -20,6 +21,28 @@ function finish(g) {
   assert.ok(['handOver', 'thrown'].includes(g.phase()), 'hand does not end');
 }
 const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+
+test('every game: auto(seat) is the engine\'s auto_card for the seat to play, -1 for the others and outside play', async () => {
+  for (const id of ['tarneeb', '400', 'leekha', 'trex']) {
+    let hits = 0, checks = 0;
+    for (let seed = 1; seed <= 6; seed++) {
+      const { g, W } = await make(id, {}, seed);
+      const { scores, carry } = g.newGame();
+      g.startHand(seed % 4, scores, carry);
+      for (let i = 0; i < 400 && !['handOver', 'thrown'].includes(g.phase()); i++) {
+        const who = g.toAct();
+        for (let s = 0; s < 4; s++) {
+          const want = g.phase() === 'play' && who.includes(s) ? W.auto_card(s) : -1;
+          assert.strictEqual(g.auto(s), want, `${id} seed ${seed} seat ${s} in ${g.phase()}`);
+          checks++; if (want >= 0) hits++;
+        }
+        const s = who[0];
+        assert.strictEqual(g.apply(s, g.bot(s, 'easy', 0)), true);
+      }
+    }
+    assert.ok(hits > 0, `${id}: auto never fired in ${checks} checks`);
+  }
+});
 
 test('Tarneeb: the early end is a room rule, on by default; the record keeps all 52 cards and the same score', async () => {
   const { mod } = await make('tarneeb');

@@ -60,6 +60,7 @@ function create(W, rules, seed) {
       return W.load_prepass(d) === 1;
     },
     phase,
+    auto: seat => (phase() === 'play' ? W.auto_card(seat) : -1), // the highest legal card when all are interchangeable
     toAct() {
       if (!passed) return [0, 1, 2, 3].filter(s => !passes[s]);
       return over() ? [] : [W.get_turn()];

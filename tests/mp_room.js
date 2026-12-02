@@ -280,6 +280,59 @@ test('leekha: the turn timer passes for everyone who runs out of time', async ()
   assert.deepStrictEqual(env.errors, []);
 });
 
+test('views say why the table waits: passes, doubles, next, rematch and a dropped player', async () => {
+  { // Leekha: a seat that passed waits for the others' passes; one still to pass is not waiting
+    const { env, a, b } = await started({ game: 'leekha', rules: {}, seed: 3 });
+    await a.send({ t: 'move', m: { pass: H.leekhaPass(a.last('view').V.hand) } });
+    assert.strictEqual(a.last('view').V.wait, 'pass');
+    assert.strictEqual(b.last('view').V.wait, null);
+    assert.strictEqual(a.last('view').V.auto, -1);
+    assert.deepStrictEqual(env.errors, []);
+  }
+  { // Trex: a seat not declaring sees 'double'
+    let found = false;
+    for (let seed = 1; seed <= 12 && !found; seed++) {
+      const { env, a, b } = await started({ game: 'trex', rules: { complex: true }, seed });
+      await H.drive(env, [a, b], () => (env.room.st.phase === 'hand' && env.room.game.phase() === 'double') || env.room.st.phase === 'gameOver');
+      if (env.room.st.phase !== 'hand' || env.room.game.phase() !== 'double') continue;
+      for (const [c, seat] of [[a, 0], [b, 1]]) {
+        const acting = env.room.game.toAct().includes(seat);
+        assert.strictEqual(c.last('view').V.wait, acting ? null : 'double');
+        if (!acting) found = true;
+      }
+      assert.deepStrictEqual(env.errors, []);
+    }
+    assert.ok(found, 'no deal with a player who had nothing to double');
+  }
+  { // next, rematch, and auto only for the mover
+    const { env, a, b } = await started({ seed: 4 });
+    const autoOk = () => {
+      for (const c of [a, b]) {
+        const V = c.last('view').V;
+        if (V.auto !== -1) { assert.strictEqual(V.turn, 0, 'auto only for the mover'); assert.ok(V.legal.includes(V.auto)); }
+      }
+      return env.room.st.phase === 'handOver';
+    };
+    await H.drive(env, [a, b], autoOk);
+    await a.send({ t: 'next' });
+    assert.strictEqual(a.last('view').V.wait, 'next');
+    assert.ok(await H.drive(env, [a, b], () => env.room.st.phase === 'gameOver'));
+    assert.strictEqual(b.last('view').V.wait, 'rematch');
+    assert.strictEqual(a.last('view').V.wait, null, 'the host is the one to act');
+    assert.deepStrictEqual(env.errors, []);
+  }
+  { // with no timer, a dropped player whose turn it is holds the table
+    const { env, a, b } = await started({ seed: 2 });
+    await H.drive(env, [a, b], () => env.room.game.phase() === 'play' && env.room.game.toAct().includes(1));
+    await env.room.disconnect(b.id);
+    assert.strictEqual(a.last('view').V.wait, 'hold');
+    const b2 = await env.join('Badr', b.token);
+    assert.strictEqual(a.last('view').V.wait, null);
+    assert.strictEqual(b2.last('view').V.wait, null);
+    assert.deepStrictEqual(env.errors, []);
+  }
+});
+
 test('trex: doubles share one deadline, and the timer declares for whoever runs out', async () => {
   let found = false;
   for (let seed = 1; seed <= 12 && !found; seed++) {

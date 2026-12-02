@@ -36,6 +36,7 @@ function create(W, rules, seed) {
       return W.load_deal(d) === 1;
     },
     phase: () => PHASES[W.get_phase()],
+    auto: seat => (W.get_phase() === 2 ? W.auto_card(seat) : -1), // the highest legal card when all are interchangeable
     toAct() {
       const p = W.get_phase();
       return p === 0 ? [W.bid_turn()] : p === 2 ? [W.get_turn()] : [];

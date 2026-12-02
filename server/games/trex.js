@@ -55,6 +55,7 @@ function create(W, rules, seed) {
       return true;
     },
     phase,
+    auto: seat => W.auto_card(seat), // tricks only: the export refuses the layout and every other phase
     toAct() {
       const ph = phase();
       if (ph === 'choose') return [W.get_owner()];

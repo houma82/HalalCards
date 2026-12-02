@@ -164,6 +164,7 @@ class Room {
     }
     this.stop('hello:' + cid);
     this.bind(cid, p);
+    if (this.st.phase === 'hand') for (const [c, q] of this.bound()) if (q !== p) this.sendView(c, q); // a held turn is free again
     if (!p.waiting && !this.connOf.has(this.st.host) && this.st.host !== p.id) { // after a restart the host may never return
       const had = this.st.host !== null;
       this.st.host = p.id;
@@ -211,6 +212,7 @@ class Room {
       if (this.st.phase !== 'lobby') this.noticeAll('mp.dropped', p);
     }
     if (this.st.host === pid) this.passHost(p.seat >= 0 ? p.seat : 0);
+    if (this.st.phase === 'hand') this.sendViews(); // a held turn shows as a wait
     await this.changed();
   }
   async holdOver(pid) {
@@ -218,6 +220,7 @@ class Room {
     if (!p || this.connOf.has(pid) || p.seat < 0) return;
     if (this.st.phase === 'lobby') this.removePerson(p);
     else { p.away = true; this.noticeAll('mp.botFor', p); this.schedule(); }
+    if (this.st.phase === 'hand') this.sendViews();
     await this.changed();
   }
   // The next connected player after the old host's seat, then unseated players by arrival.
@@ -226,6 +229,7 @@ class Room {
     const next = this.live().filter(p => p.id !== this.st.host).sort((a, b) => order(a) - order(b))[0];
     this.st.host = next ? next.id : null;
     if (next) this.noticeAll('mp.newHost', next);
+    if (this.st.phase === 'gameOver') this.sendViews(); // the new host no longer waits for a rematch
   }
   freeSeats() { return [0, 1, 2, 3].filter(s => this.st.seats[s] === null && !this.st.people.some(p => p.wantSeat === s)); }
   removePerson(p) {
@@ -290,7 +294,24 @@ class Room {
       host: this.st.host === p.id, phase: this.st.phase, waiting: p.waiting, seated: p.seat >= 0, hand: this.st.handNo,
       scores: this.st.scores && this.mod.turnScores(this.st.scores, e), people });
   }
-  sendView(cid, p) { this.send(cid, { t: 'view', V: this.game.view(this.eye(p), p.waiting) }); }
+  // Why the table waits for this viewer, without saying who: their own passes or doubles are in and others'
+  // are not, they asked for the next hand, the host has to start a rematch, or a dropped player holds the turn.
+  waitFor(p) {
+    const ph = this.st.phase;
+    if (ph === 'handOver') return p.seat >= 0 && this.st.ready.includes(p.id) ? 'next' : null;
+    if (ph === 'gameOver') return this.st.host !== p.id ? 'rematch' : null;
+    if (ph !== 'hand' || !this.game) return null;
+    const who = this.game.toAct(), gp = this.game.phase();
+    if (!p.waiting && p.seat >= 0 && who.includes(p.seat)) return null;
+    if (gp === 'pass' || gp === 'double') return gp;
+    if (!this.st.timer && who.some(s => { const q = this.person(this.st.seats[s]); return q && !q.away && !this.connOf.has(q.id); })) return 'hold';
+    return null;
+  }
+  sendView(cid, p) {
+    const mine = !p.waiting && p.seat >= 0 && this.st.phase === 'hand' && this.game.toAct().includes(p.seat);
+    const V = { ...this.game.view(this.eye(p), p.waiting), wait: this.waitFor(p), auto: mine ? this.game.auto(p.seat) : -1 };
+    this.send(cid, { t: 'view', V });
+  }
   sendViews() { for (const [cid, p] of this.bound()) this.sendView(cid, p); }
   sendHandOver(cid, p) {
     const e = this.eye(p), l = this.st.last;
@@ -529,14 +550,15 @@ class Room {
     this.st.scores = r.scores;
     this.st.carry = r.carry;
     this.st.dealer = r.nextDealer;
-    this.sendViews();
     if (r.thrown) {
+      this.sendViews();
       if (r.notice) this.noticeSeat(r.notice.k, r.notice.seat); else this.noticeAll('mp.thrown', null);
       this.later('deal', DEAL_MS, () => this.dealNext());
       return this.save();
     }
     this.st.last = { record: r.record, over: r.over };
     this.st.phase = r.over ? 'gameOver' : 'handOver';
+    this.sendViews();
     for (const [cid, p] of this.bound()) this.sendHandOver(cid, p);
     if (!r.over) this.later('next', NEXT_MS, () => this.nextHand());
     await this.changed();
@@ -545,6 +567,7 @@ class Room {
     if (this.st.phase !== 'handOver' || me.seat < 0) return this.err(cid, 'mp.notNow');
     if (this.st.ready.includes(me.id)) return;
     this.st.ready.push(me.id);
+    this.sendView(cid, me);
     this.touch();
     if (this.live().every(p => p.seat < 0 || this.st.ready.includes(p.id))) return this.nextHand();
     await this.save();
