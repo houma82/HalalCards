@@ -1,7 +1,6 @@
 // 400 page text, English and Arabic.
 (function (root) {
   const T = {
-    'fh.settingsTitle': { en: '400 settings', ar: 'إعدادات 400' },
     'fh.win13': { en: 'A made bid of 13 wins the game', ar: 'نجاح طلب 13 يربح اللعبة' },
     'fh.win13Desc': { en: 'Off: a made 13 scores 39 like any other bid of 9 or more.', ar: 'عند الإيقاف: طلب 13 الناجح يسجّل 39 مثل أي طلب من 9 أو أكثر.' },
     'fh.style.steady.desc': { en: 'Plays the best card and bid it finds.', ar: 'يلعب أفضل ورقة وأفضل طلب يجده.' },
