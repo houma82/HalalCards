@@ -4,7 +4,7 @@
   'use strict';
   const LIVE = 'https://halalcards-rooms.houma.workers.dev';
   const LOCAL = 'http://127.0.0.1:8787'; // wrangler dev, for pages served from this computer
-  const VERSION = 5; // server/protocol.js
+  const VERSION = 6; // server/protocol.js
   const CODE_RE = /^[BCDFGHJKLMNPQRSTVWXZ]{5}$/;
   const TOKEN_RE = /^[0-9a-f]{32}$/;
   const PING_MS = 25000, SILENT_MS = 60000, BACKOFF = [1000, 2000, 4000, 8000, 15000], MAX_TEXT = 65536;
@@ -12,11 +12,12 @@
   const ONLINE = ['tarneeb', '400', 'leekha', 'trex'];
   const LEVELS = ['easy', 'normal', 'hard'], TIMERS = [0, 30, 60, 120], PHASES = ['lobby', 'hand', 'handOver', 'gameOver'];
   // Every text key the server sends; anything else is dropped.
+  const WAITS = [null, 'pass', 'double', 'next', 'rematch', 'hold']; // why the table waits, as views say
   const KEYS = ['mp.admitted', 'mp.alone', 'mp.back', 'mp.badMessage', 'mp.badName', 'mp.botFor', 'mp.dropped', 'mp.ended', 'mp.endedAlone', 'mp.hostOnly',
-    'mp.illegal', 'mp.left', 'mp.needTwo', 'mp.newHost', 'mp.notNow', 'mp.notYourTurn', 'mp.otherDevice', 'mp.redeal2', 'mp.refused', 'mp.roomFull',
+    'mp.illegal', 'mp.kicked', 'mp.left', 'mp.needTwo', 'mp.newHost', 'mp.notNow', 'mp.notReady', 'mp.notYourTurn', 'mp.otherDevice', 'mp.redeal2', 'mp.refused', 'mp.roomFull',
     'mp.seatTaken', 'mp.sitFirst', 'mp.thrown', 'mp.tooFast', 'mp.update', 'mp.waitHost'];
   // Answers after which retrying cannot help.
-  const FATAL = new Set(['mp.update', 'mp.refused', 'mp.roomFull', 'mp.otherDevice', 'mp.ended', 'mp.endedAlone', 'mp.badName']);
+  const FATAL = new Set(['mp.update', 'mp.refused', 'mp.roomFull', 'mp.otherDevice', 'mp.ended', 'mp.endedAlone', 'mp.badName', 'mp.kicked']);
 
   const serverFor = host => (host === 'localhost' || host === '127.0.0.1' ? LOCAL : LIVE);
   const normCode = s => {
@@ -140,21 +141,34 @@
       case 'pong': return shape(m, ['t']) ? m : null;
       case 'welcome': return shape(m, ['t', 'you', 'token', 'host']) && isInt(m.you, 1, 1e9) && typeof m.token === 'string' && TOKEN_RE.test(m.token) && bool(m.host) ? m : null;
       case 'lobby': {
-        if (!shape(m, ['t', 'game', 'seats', 'rules', 'bots', 'timer', 'host', 'phase', 'waiting', 'scores', 'seated', 'hand']) || m.game !== game) return null;
+        if (!shape(m, ['t', 'game', 'seats', 'rules', 'bots', 'timer', 'host', 'phase', 'waiting', 'scores', 'seated', 'hand', 'people']) || m.game !== game) return null;
         if (!Array.isArray(m.seats) || m.seats.length !== 4 || !Array.isArray(m.bots) || m.bots.length !== 4 || !m.bots.every(bot)) return null;
         const seats = [];
         for (const s of m.seats) {
-          if (!shape(s, ['name', 'bot', 'connected', 'host']) || !bool(s.connected) || !bool(s.host) || !(s.bot === null || bot(s.bot))) return null;
+          if (!shape(s, ['name', 'bot', 'connected', 'host', 'ready', 'abs', 'id']) || !bool(s.connected) || !bool(s.host) || !(s.bot === null || bot(s.bot)) ||
+            !bool(s.ready) || !isInt(s.abs, 0, 3) || !(s.id === null || isInt(s.id, 1, 1e9))) return null;
           const name = s.name === null ? null : nameOf(s.name);
           if (name === undefined) return null;
           seats.push({ ...s, name });
         }
+        if (new Set(seats.map(s => s.abs)).size !== 4 || !Array.isArray(m.people) || m.people.length > 8) return null;
+        const people = [];
+        for (const q of m.people) {
+          if (!shape(q, ['id', 'name', 'waiting']) || !isInt(q.id, 1, 1e9) || !bool(q.waiting)) return null;
+          const name = nameOf(q.name);
+          if (!name) return null;
+          people.push({ id: q.id, name, waiting: q.waiting });
+        }
         if (!plain(m.rules) || Object.keys(m.rules).length > 12 || !Object.values(m.rules).every(v => bool(v) || isInt(v, -1000, 1000))) return null;
         if (!TIMERS.includes(m.timer) || !bool(m.host) || !PHASES.includes(m.phase) || !bool(m.waiting) || !bool(m.seated) || !isInt(m.hand, 0, 1e6)) return null;
         if (!(m.scores === null || (G && G.scores(m.scores)))) return null;
-        return { ...m, seats };
+        return { ...m, seats, people };
       }
-      case 'view': return G && shape(m, ['t', 'V']) && G.view(m.V) ? m : null;
+      case 'view': {
+        if (!G || !shape(m, ['t', 'V']) || !plain(m.V) || !WAITS.includes(m.V.wait) || !isInt(m.V.auto, -1, 51)) return null;
+        const { wait, auto, ...rest } = m.V;
+        return G.view(rest) ? m : null;
+      }
       case 'event': return G && shape(m, ['t', 'seat', 'move']) && isInt(m.seat, 0, 3) && G.move(m.move) ? m : null;
       case 'handOver': return G && shape(m, ['t', 'record', 'scores', 'over']) && G.record(m.record) && G.scores(m.scores) && G.over(m.over) ? m : null;
       case 'asks': {

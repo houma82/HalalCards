@@ -125,6 +125,40 @@ test('the reader refuses malformed messages', () => {
   assert.strictEqual(n.p.name, 'bAli', 'names come back cleaned');
 });
 
+test('lobby people, Ready, room seats and ids; view wait and auto', async () => {
+  const env = H.newEnv({ seed: 3 });
+  await env.room.create('tarneeb');
+  const a = await env.join('Ali'), b = await env.join('Badr'), c = await env.join('Carl');
+  await a.send({ t: 'sit', seat: 0 });
+  await b.send({ t: 'sit', seat: 1 });
+  await b.send({ t: 'ready', on: true });
+  const raw = a.last('lobby');
+  const L = MP.read(JSON.stringify(raw), 'tarneeb');
+  assert.ok(L, 'a real lobby is read');
+  assert.deepStrictEqual(L.people, [{ id: c.last('welcome').you, name: 'Carl', waiting: false }]);
+  assert.deepStrictEqual(L.seats.map(s => [s.ready, s.abs, s.id]), [[false, 0, a.last('welcome').you], [true, 1, b.last('welcome').you], [false, 2, null], [false, 3, null]]);
+  const lob = f => MP.read(JSON.stringify(f(JSON.parse(JSON.stringify(raw)))), 'tarneeb');
+  for (const [why, f] of [
+    ['abs out of range', m => { m.seats[2].abs = 4; return m; }],
+    ['abs twice', m => { m.seats[2].abs = 3; return m; }],
+    ['ready not boolean', m => { m.seats[1].ready = 1; return m; }],
+    ['id not an int', m => { m.seats[2].id = 'x'; return m; }],
+    ['too many people', m => { m.people = new Array(9).fill({ id: 5, name: 'A', waiting: false }); return m; }],
+    ['a person without a name', m => { m.people = [{ id: 5, name: '<>', waiting: false }]; return m; }],
+    ['a person with an extra key', m => { m.people = [{ id: 5, name: 'A', waiting: false, token: 'x' }]; return m; }],
+    ['no people', m => { delete m.people; return m; }],
+  ]) assert.strictEqual(lob(f), null, why);
+  await a.send({ t: 'start' });
+  const V = a.last('view');
+  const v = MP.read(JSON.stringify(V), 'tarneeb');
+  assert.ok(v && v.V.wait === V.V.wait && v.V.auto === V.V.auto, 'wait and auto are kept');
+  for (const [k, x] of [['wait', 'x'], ['auto', 52], ['auto', -2]]) assert.strictEqual(MP.read(JSON.stringify({ t: 'view', V: { ...V.V, [k]: x } }), 'tarneeb'), null, k + ' ' + x);
+  const noWait = { ...V.V }; delete noWait.wait;
+  assert.strictEqual(MP.read(JSON.stringify({ t: 'view', V: noWait }), 'tarneeb'), null, 'wait is required');
+  for (const w of ['pass', 'double', 'next', 'rematch', 'hold', null]) assert.ok(MP.read(JSON.stringify({ t: 'view', V: { ...V.V, wait: w } }), 'tarneeb'), String(w));
+  assert.ok(MP.KEYS.includes('mp.notReady') && MP.KEYS.includes('mp.kicked'));
+});
+
 test('tokens and names are stored per device, five rooms at most', () => {
   const st = fakeStorage();
   MP.saveName(st, 'Ali');
@@ -242,7 +276,8 @@ test('names are checked on browsers without isWellFormed', () => {
 
 test('fatal answers stop the connection; leave says so and stops', async () => {
   for (const [m, key] of [[{ t: 'error', k: 'mp.update', p: {} }, 'mp.update'], [{ t: 'error', k: 'mp.refused', p: {} }, 'mp.refused'],
-    [{ t: 'notice', k: 'mp.otherDevice', p: {} }, 'mp.otherDevice'], [{ t: 'error', k: 'mp.roomFull', p: {} }, 'mp.roomFull']]) {
+    [{ t: 'notice', k: 'mp.otherDevice', p: {} }, 'mp.otherDevice'], [{ t: 'error', k: 'mp.roomFull', p: {} }, 'mp.roomFull'],
+    [{ t: 'error', k: 'mp.kicked', p: {} }, 'mp.kicked']]) {
     const f = fakes();
     f.conn().start();
     f.last().open();
@@ -322,7 +357,7 @@ test('the Trex reader refuses what does not fit the game', () => {
   assert.strictEqual(ho(rec, [0, 0], null), null, 'four scores in Trex');
   const view = { phase: 'double', turn: -1, owner: 1, contract: 1, leader: 1, tricksDone: 0, trick: [], counts: [13, 13, 13, 13], points: [0, 0, 0, 0],
     lastTrick: [-1, -1, -1, -1], lastLeader: -1, layout: [-1, -1, -1, -1, -1, -1, -1, -1], out: [], shown: [0, 1, 39, 3], doubled: [23, 2, 50, 0], dblGone: [50], dblDone: [true, false, false, true],
-    myDouble: -1, doublable: 2, open: 29, used: [0, 2, 0, 0], results: [[1, 1, -25, 0, -25, 0]], kingdom: 0, dealsDone: 1, deals: 20, hand: deal[0], legal: [] };
+    myDouble: -1, doublable: 2, open: 29, used: [0, 2, 0, 0], results: [[1, 1, -25, 0, -25, 0]], kingdom: 0, dealsDone: 1, deals: 20, hand: deal[0], legal: [], wait: null, auto: -1 };
   const V = v => MP.read(JSON.stringify({ t: 'view', V: v }), 'trex');
   assert.ok(V(view));
   for (const [k, x] of [['phase', 'pass'], ['contract', 6], ['doubled', [22, 1]], ['doubled', [23]], ['myDouble', 32], ['open', 64], ['dblDone', [true]],
