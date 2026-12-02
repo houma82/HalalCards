@@ -1033,6 +1033,15 @@ EXPORT(legal_list) int legal_list(int seat) {
   return n;
 }
 
+// The highest legal card when every legal card is interchangeable (the page's "play equivalent cards"), else -1.
+EXPORT(auto_card) int auto_card(int seat) {
+  seat &= 3;
+  if (G.tricksDone >= 13 || G.turn != seat) return -1;
+  u64 L = legalMask(G, seat);
+  if (popc(L) < 2 || popc(reduceEquivalent(G, seat, L)) != 1) return -1;
+  return highestBit(L);
+}
+
 // Returns -2 if illegal, -1 if the trick continues, else the seat that won the trick.
 EXPORT(play) int play(int card) {
   if (card < 0 || card > 51 || G.tricksDone >= 13) return -2;

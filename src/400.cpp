@@ -952,6 +952,15 @@ EXPORT(legal_list) int legal_list(int seat) {
   return n;
 }
 
+// The highest legal card when every legal card is interchangeable (the page's "play equivalent cards"), else -1.
+EXPORT(auto_card) int auto_card(int seat) {
+  seat &= 3;
+  if (phase != 2 || G.turn != seat) return -1;
+  u64 L = legalMask(G, seat);
+  if (popc(L) < 2 || popc(ddReduce(G, seat, L)) != 1) return -1;
+  return highestBit(L);
+}
+
 EXPORT(play) int play(int card) {
   if (phase != 2 || card < 0 || card > 51 || !(legalMask(G, G.turn) & bit(card))) return -2;
   hist[histLen++] = card;

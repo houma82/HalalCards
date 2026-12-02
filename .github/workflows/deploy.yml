@@ -68,6 +68,7 @@ jobs:
           node tests/trex_claim.js
           node tests/trex_styles.js
           node tests/trex_twos.js
+          node tests/auto_card.js
           node tests/trex_match.js
           node tests/stats.js
           node tests/i18n.js

@@ -933,6 +933,15 @@ static u64 ddReduce(const State& st, int p, u64 L) {
   return res;
 }
 
+// The highest legal card when every legal card is interchangeable (the page's "play equivalent cards"), else -1.
+EXPORT(auto_card) int auto_card(int seat) {
+  seat &= 3;
+  if (G.phase != 2 || G.turn != seat) return -1;
+  u64 L = legalMask(G, seat);
+  if (popc(L) < 2 || popc(ddReduce(G, seat, L)) != 1) return -1;
+  return highestBit(L);
+}
+
 // Moves most likely to be best first: the table's best move, ducking under the winner, dropping penalties.
 static int ddOrder(const State& st, int p, u64 L, int* mv, int ttBest) {
   int key[13], n = 0;
