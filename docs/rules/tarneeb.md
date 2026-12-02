@@ -28,7 +28,7 @@ Recorded from Ali's answers on 2026-11-29. Implemented in `src/tarneeb.cpp` and 
   - **Tricks taken:** the bidding team scores the tricks it took.
 - In both variants the opponents score nothing when the contract is made.
 - When the bidding team fails its contract, its bid is subtracted from its score, and the opponents score the tricks they took.
-- Variant setting, taking all 13 tricks: either no special score, or the team wins the game outright.
+- Variant setting, a bid of 13: either it scores like any other bid, or making it wins the game outright. Taking every trick on a lower bid has no special effect.
 
 ## End of game
 
