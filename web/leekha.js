@@ -74,8 +74,7 @@ const call = async (fn, ...args) => (await eng(fn, ...args)).r;
 const list = async (fn, ...args) => (await eng(fn, ...args)).list;
 
 const S = {
-  settings: { mode: 'team', passRestrict: true, queenFirst: true, avoid: true, levels: [null, 'normal', 'normal', 'normal'], speed: 'normal',
-              autoForced: false, autoEquiv: false, stopAtPoints: false,
+  settings: { mode: 'team', passRestrict: true, queenFirst: true, avoid: true, levels: [null, 'normal', 'normal', 'normal'],
               styles: [null, 'steady', 'loyal', 'gambler'] },
   totals: [0, 0, 0, 0], lastHand: [0, 0, 0, 0], dealer: 0, handNo: 0,
   phase: 'idle', selected: new Set(), received: new Set(), passed: [], botPasses: [],
@@ -97,13 +96,12 @@ function loadSettings() {
     if (raw) Object.assign(S.settings, JSON.parse(raw));
   } catch (e) {}
   fixLevels(S.settings);
+  for (const k of AppSettings.KEYS) delete S.settings[k]; // play options live in AppSettings now
 }
-// The options that belong to this device; online the rest of S.settings are the room's rules (and stopAtPoints is off).
-const DEVICE_KEYS = ['speed', 'autoForced', 'autoEquiv'];
+// Only solo play saves: online, S.settings holds the room's rules.
 function saveSettings() {
-  let st = S.settings;
-  if (M.on) st = S.solo = { ...S.solo, ...Object.fromEntries(DEVICE_KEYS.map(k => [k, S.settings[k]])) };
-  try { localStorage.setItem('leekha-settings', JSON.stringify(st)); } catch (e) {}
+  if (M.on) return;
+  try { localStorage.setItem('leekha-settings', JSON.stringify(S.settings)); } catch (e) {}
 }
 
 // ---------- Statistics ----------
@@ -112,7 +110,7 @@ const GAME = 'leekha';
 // ---------- Online play ----------
 // M.on: this page plays a room on the server. V then comes from the server's view (turned so you are seat 0)
 // in the engine worker's shape, moves are sent, and the engine only replays finished hands for the review.
-// Online, S.settings holds the room's rules; S.solo keeps this device's own settings for saving.
+// Online, S.settings holds the room's rules.
 const M = MPPage.state();
 const STYLE_KEYS = Object.keys(STYLES); // in engine id order, 0 to 4
 // The rules the host can set, with the settings dialog's labels; the first option is the server's default.
@@ -167,6 +165,7 @@ async function startHand() {
   S.dealNo++; S.coachRun = { checked: 0, mistakes: 0, lost: 0 }; S.undoUsed = false;
   await call('set_totals', ...S.totals);
   await call('start_hand', S.dealer);
+  Sound.newDeal();
   S.played.clear(); S.log = []; S.selected.clear(); S.received.clear(); S.passed = [];
   S.hintCard = null; S.alts = []; S.shownTrick = null; S.raised = null;
   S.phase = 'dealing';
@@ -251,15 +250,16 @@ async function runBots() {
 // The hand is over after 13 tricks, or, with the setting on, once all 36 points are taken.
 function handOver() {
   if (V.tricksDone >= 13) return true;
-  return !!S.settings.stopAtPoints && V.trick.length === 0 && V.pts.reduce((a, b) => a + b, 0) === 36;
+  return !M.on && AppSettings.get().stopAtPoints && V.trick.length === 0 && V.pts.reduce((a, b) => a + b, 0) === 36;
 }
 
 async function maybeAutoPlay() {
   if (S.phase !== 'play' || S.busy || V.turn !== 0 || !V.legal.length) return;
   let card = -1;
-  if (S.settings.autoForced && V.legal.length === 1) card = V.legal[0];
-  else if (S.settings.autoEquiv && V.legal.length > 1) card = M.on ? (V.auto ?? -1) : await call('auto_card', 0);
-  if (card < 0) return;
+  const st = AppSettings.get();
+  if (st.autoForced && V.legal.length === 1) card = V.legal[0];
+  else if (st.autoEquiv && V.legal.length > 1) card = M.on ? (V.auto ?? -1) : await call('auto_card', 0);
+  if (card < 0) { Sound.turn('p' + V.histLen); return; }
   const hand = S.handNo, at = V.histLen;
   render(E(V.legal.length === 1 ? 'c.onlyCard' : 'c.sameCards', { card }));
   await sleep(M.on ? 500 : 450 * pace() + 150); // online a fixed wait, so the timing says nothing
@@ -302,7 +302,7 @@ const SPEEDS = {
   fast: { move: 0.55, pace: 0.55 },
   off: { move: 0, pace: 0.45 },
 };
-const speed = () => SPEEDS[S.settings.speed] || SPEEDS.normal;
+const speed = () => SPEEDS[AppSettings.get().speed] || SPEEDS.normal;
 const pace = () => speed().pace;
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)'); // i18n-ok
 
@@ -315,6 +315,7 @@ function settle(anim) { return anim.finished.catch(() => {}); }
 
 async function flyIn(seat, from) {
   const el = $('slot' + seat).firstElementChild;
+  if (el) Sound.play('card');
   const m = speed().move;
   if (!el || !from || !m) return;
   if (reducedMotion.matches) {
@@ -331,6 +332,7 @@ async function flyIn(seat, from) {
 }
 
 async function sweepTo(winner) {
+  Sound.play('trick');
   const m = speed().move;
   if (!m) return;
   const cards = [0, 1, 2, 3].map(s => $('slot' + s).firstElementChild).filter(Boolean);
@@ -409,6 +411,7 @@ async function replayHand() {
   $('dlgHand').close();
   S.undo.length = 1;
   await restorePoint(S.undo[0]);
+  Sound.newDeal(true);
   S.busy = false;
   setMsg(E('lk.replaying', { seat: 1 }));
   render('');
@@ -607,6 +610,7 @@ function endHand() {
   render('');
   S.bestLine = null;
   fillHandDialog();
+  Sound.end(S.gameOver ? lkResult(S.gameOver) : null);
   $('dlgHand').showModal();
   computeBestLine();
 }
@@ -627,8 +631,7 @@ function fillHandDialog() {
 
 async function startOnline(code) {
   V = null; // the engine's own table means nothing online
-  S.solo = JSON.parse(JSON.stringify(S.settings));
-  Object.assign(S.settings, { stopAtPoints: false, levels: [null, 'normal', 'normal', 'normal'] });
+  Object.assign(S.settings, { levels: [null, 'normal', 'normal', 'normal'] });
   S.phase = 'lobby';
   await MPPage.start({ M, code, game: GAME, file: 'leekha.html', rules: LK_RULES, roomButton: $('btnNew'), setMsg, // i18n-ok
     styleNames: STYLE_KEYS.map(k => 'lk.style.' + k + '.name'),
@@ -694,6 +697,7 @@ async function onlineView(nv) {
   const old = V, events = M.events;
   M.events = [];
   const deal = MPPage.newDeal(M, old, !!old && nv.phase === 'pass' && old.phase !== 'pass');
+  if (deal) Sound.newDeal(!(M.behind <= 1 && !document.hidden));
   if (deal) {
     S.log = []; S.played.clear(); S.selected.clear(); S.received.clear(); S.passed = []; S.shownTrick = null; S.raised = null;
     S.gameOver = null; M.record = null;
@@ -752,6 +756,11 @@ async function loadRecord(rec) {
 }
 
 // The server decides the end of the game; this writes it with the texts gameOutcome() uses in solo play.
+// Your result in a finished game, for its sound: a draw, or whether your side holds a loser.
+function lkResult(go) {
+  if (go.text.k === 'lk.drawTeams' || go.text.k === 'lk.drawSeats') return 'draw';
+  return go.losers.some(s => s === 0 || (team() && s === 2)) ? 'lose' : 'win';
+}
 function outcomeText(over) {
   const max = Math.max(...S.totals), losers = over.losers;
   if (team()) {
@@ -783,6 +792,7 @@ async function onlineHandOver(m) {
   fillHandDialog();
   $('btnReview').disabled = !loaded;
   render('');
+  if (!document.hidden) Sound.end(S.gameOver ? lkResult(S.gameOver) : null);
   if (!$('dlgHand').open && !$('dlgReview').open) $('dlgHand').showModal();
   if (loaded) computeBestLine();
 }
@@ -1045,6 +1055,7 @@ function sortKey(c) { return DISPLAY_SUIT_ORDER.indexOf(suitOf(c)) * 13 + rankOf
 
 function render(status) {
   if (!V) return;
+  if (S.phase === 'pass') Sound.turn('pass');
   const playing = S.phase === 'play';
   const turn = playing ? V.turn : -1;
 
@@ -1196,19 +1207,12 @@ function openSettings() {
   f.avoid.checked = st.avoid;
   for (let s = 1; s < 4; s++) f['level' + s].value = st.levels[s];
   fillSettingsText();
-  f.speed.value = SPEEDS[st.speed] ? st.speed : 'normal';
-  f.autoForced.checked = !!st.autoForced;
-  f.autoEquiv.checked = !!st.autoEquiv;
-  f.stopAtPoints.checked = !!st.stopAtPoints;
   for (let s = 1; s < 4; s++) f['style' + s].value = STYLES[st.styles[s]] ? st.styles[s] : 'steady';
   $('dlgSettings').showModal();
 }
 // Option names and style descriptions, filled again when the language changes; selections are kept.
 function fillSettingsText() {
   const f = $('formSettings');
-  const keep = f.speed.value;
-  f.speed.innerHTML = Object.keys(SPEEDS).map(k => `<option value="${k}">${t('c.speed.' + k)}</option>`).join('');
-  if (keep) f.speed.value = keep;
   for (let s = 1; s < 4; s++) {
     const sel = f['style' + s], v = sel.value;
     sel.innerHTML = Object.keys(STYLES).map(k => `<option value="${k}">${styleName(k)}</option>`).join('');
@@ -1222,7 +1226,7 @@ const styleItems = () => Object.keys(STYLES).map(k => ({ name: styleName(k), des
 // Redraws every text written by code after a language switch; the game itself is untouched.
 function relang() {
   if (M.on) { MPUI.relang(); MPPage.relang(); }
-  $('btnLang').textContent = I18n.lang() === 'ar' ? 'EN' : 'ع'; // i18n-ok: the other language's own name
+  SettingsUI.relang();
   const ar = I18n.lang() === 'ar';
   [['rvFirst', '⏮', '⏭'], ['rvPrev', '◀', '▶'], ['rvNext', '▶', '◀'], ['rvLast', '⏭', '⏮']].forEach(([id, en, rtl]) => { $(id).textContent = ar ? rtl : en; });
   if (bannerArgs) showBanner(...bannerArgs);
@@ -1242,18 +1246,16 @@ function wire() {
   // A tap re-renders the hand, so the clicked button may already be detached: match it by its data.
   document.addEventListener('click', e => { if (!e.target.closest('[data-card]')) lowerCard(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') lowerCard(); });
-  $('selSpeed').onchange = e => { S.settings.speed = e.target.value; saveSettings(); };
-  $('chkAutoForced').onchange = e => { S.settings.autoForced = e.target.checked; saveSettings(); maybeAutoPlay(); };
-  $('chkAutoEquiv').onchange = e => { S.settings.autoEquiv = e.target.checked; saveSettings(); maybeAutoPlay(); };
-  $('chkStopAtPoints').onchange = e => { S.settings.stopAtPoints = e.target.checked; saveSettings(); };
-  $('btnLang').onclick = () => I18n.setLang(I18n.lang() === 'ar' ? 'en' : 'ar');
+  $('btnApp').onclick = () => SettingsUI.open();
+  $('chkFlag').checked = AppSettings.get().flag;
+  $('chkFlag').onchange = e => AppSettings.set({ flag: e.target.checked });
+  AppSettings.onChange(st => { $('chkFlag').checked = st.flag; maybeAutoPlay(); });
   I18n.onChange = relang;
   $('btnStartPlay').onclick = startPlay;
   $('btnPass').onclick = confirmPass;
   $('btnHint').onclick = showHint;
   $('btnHintM').onclick = showHint;
   $('btnUndo').onclick = undo;
-  $('btnInstall').onclick = () => { $('dlgSettings').close('cancel'); installApp(); };
   $('btnStats').onclick = openStats;
   $('statsClose').onclick = () => $('dlgStats').close();
   $('statsClear').onclick = () => {
@@ -1347,7 +1349,7 @@ async function installApp() {
   if (!installPrompt) return;
   const p = installPrompt;
   installPrompt = null;
-  $('btnInstall').hidden = true;
+  SettingsUI.setInstall(null);
   p.prompt();
   await p.userChoice.catch(() => {});
 }
@@ -1375,7 +1377,7 @@ function setupPwa() {
   window.addEventListener('beforeinstallprompt', e => {
     e.preventDefault();
     installPrompt = e;
-    $('btnInstall').hidden = false;
+    SettingsUI.setInstall(installApp);
     let dismissed = false;
     try { dismissed = localStorage.getItem('leekha-install-dismissed') === '1'; } catch (err) {}
     if (!dismissed && $('banner').hidden)
@@ -1385,7 +1387,7 @@ function setupPwa() {
   });
   window.addEventListener('appinstalled', () => {
     installPrompt = null;
-    $('btnInstall').hidden = true;
+    SettingsUI.setInstall(null);
     hideBanner();
   });
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
@@ -1399,7 +1401,7 @@ function setupPwa() {
 }
 
 async function boot() {
-  for (const [id, ic] of [['btnGames', 'home'], ['btnStats', 'stats'], ['btnSettings', 'gear'], ['btnNew', 'restart'], ['btnHint', 'bulb'], ['btnHintM', 'bulb'], ['btnStylesInfo', 'info']]) $(id).innerHTML = UI.icon(ic);
+  for (const [id, ic] of [['btnGames', 'home'], ['btnStats', 'stats'], ['btnApp', 'gear'], ['btnSettings', 'rules'], ['btnNew', 'restart'], ['btnHint', 'bulb'], ['btnHintM', 'bulb'], ['btnStylesInfo', 'info']]) $(id).innerHTML = UI.icon(ic);
   stylesPop = UI.stylePopover($('btnStylesInfo'), styleItems());
   setupPwa();
   try {

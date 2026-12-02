@@ -2,7 +2,6 @@
 (function (root) {
   const T = {
     'lk.prototype': { en: 'prototype', ar: 'نسخة تجريبية' },
-    'lk.rulesPlayers': { en: 'Rules and players', ar: 'القواعد واللاعبون' },
     'lk.startPlaying': { en: 'Start playing', ar: 'ابدأ اللعب' },
     'lk.passBtn': { en: 'Pass 3 cards', ar: 'أعطِ الهدية (3 أوراق)' },
     'lk.passTo': { en: 'Pass to {seat}', ar: 'أعطِ الهدية إلى {seat}' },
@@ -16,10 +15,6 @@
     'lk.queenFirstDesc': { en: 'Holding both leekhas and out of the color led, you must play the blue 12.', ar: 'إذا كانت معك الليختان وليس معك من اللون الملعوب، يجب أن تلعب أزرق 12.' },
     'lk.avoid': { en: 'Avoid taking a leekha', ar: 'تجنّب أخذ الليخة' },
     'lk.avoidDesc': { en: 'If a leekha is in the trick and you can play under the winning card, you must.', ar: 'إذا كانت في الأكل ليخة وتستطيع أن تلعب تحت الورقة الرابحة، يجب أن تفعل.' },
-    'lk.playDisplay': { en: 'Play and display', ar: 'اللعب والعرض' },
-    'lk.stopAtPoints': { en: 'End the hand when all points are taken', ar: 'أنهِ الفت عندما تؤخذ كل النقاط' },
-    'lk.stopAtPointsDesc': { en: 'Once all 36 points are taken, the rest of the hand can\'t change the score.', ar: 'بعد أخذ النقاط الـ36 كلها، لا يغيّر باقي الفت النتيجة.' },
-    'lk.changeNow': { en: 'These change right away, without starting a new game.', ar: 'تتغيّر هذه فورًا دون بدء لعبة جديدة.' },
 
     'lk.style.steady.name': { en: 'Steady', ar: 'ثابت' },
     'lk.style.steady.desc': { en: 'Plays the best card it finds.', ar: 'يلعب أفضل ورقة يجدها.' },
