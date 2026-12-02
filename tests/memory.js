@@ -154,7 +154,7 @@ const CFG = {
     resets: [W => W.start_deal(0), W => (setDeal(W), W.load_deal(0))],
   },
 };
-const ENABLED = (process.env.MEM_GAMES || 'leekha,tarneeb').split(',');
+const ENABLED = (process.env.MEM_GAMES || 'leekha,tarneeb,four').split(',');
 function setDeal(W) { const o = new Int32Array(W.memory.buffer, W.out_ptr(), 52); for (let c = 0; c < 52; c++) o[c] = c % 4; }
 const forgotten = (W, s) => list(W, W.forgotten_list(s));
 const held = W => new Set([0, 1, 2, 3].flatMap(s => list(W, W.hand_list(s))));
