@@ -4,7 +4,7 @@
   'use strict'; // i18n-ok
   const t = (k, p) => root.I18n.t(k, p);
   const STYLE_NAMES = ['c.style.steady.name', 'c.style.bold.name', 'c.style.cautious.name', 'c.style.backer.name', 'c.style.spoiler.name']; // engine style ids 0 to 4; a page may pass its own
-  // i18n-keys: c.style.steady.name c.style.bold.name c.style.cautious.name c.style.backer.name c.style.spoiler.name c.easy c.normal c.hard mp.pos0 mp.pos1 mp.pos2 mp.pos3
+  // i18n-keys: c.style.steady.name c.style.bold.name c.style.cautious.name c.style.backer.name c.style.spoiler.name c.easy c.normal c.hard mp.pos0 mp.pos1 mp.pos2 mp.pos3 mp.ready mp.notReadyBtn mp.kick
   const el = (tag, props = {}, ...kids) => {
     const e = document.createElement(tag);
     for (const [k, v] of Object.entries(props)) {
@@ -60,25 +60,47 @@
     if (m.waiting) parts.push(el('p', { className: 'mp-wait', text: t('mp.waitHost') }));
     // Seats, in the page's order: bottom, right, across, left.
     const list = el('div', { className: 'mp-seats' });
+    const mine = i => i === 0 && m.seated;
     m.seats.forEach((s, i) => {
       const who = el('span', { className: 'mp-who' });
       if (s.name !== null) {
-        who.append(el('b', { text: i === 0 && m.seated ? t('mp.you') : s.name }));
+        who.append(el('b', { text: mine(i) ? t('mp.you') : s.name }));
         if (s.host) who.append(' ', el('span', { className: 'chip', text: t('mp.hostTag') }));
+        if (lobby && s.ready) who.append(' ', el('span', { className: 'chip ready', text: t('mp.readyTag') })); // i18n-ok: class names
         if (!s.connected) who.append(' ', el('span', { className: 'chip away', text: t('mp.awayTag') })); // i18n-ok: class names
-      } else if (host) {
-        const b = m.bots[i];
-        who.append(select(root.MP.LEVELS.map(l => [l, t('c.' + l)]), b.level, k => setup({ bot: [i, { level: root.MP.LEVELS[k], style: b.style }] })),
-          select(U.styleNames.map((k, id) => [id, t(k)]), b.style, k => setup({ bot: [i, { level: b.level, style: k }] })));
+        if (s.bot) who.append(' ', robot(t('c.botFor', { name: s.name })));
       } else {
-        const b = s.bot || m.bots[i];
-        who.append(t('mp.botDesc', { level: t('c.' + b.level), style: t(U.styleNames[b.style]) }));
+        who.append(robot(t('c.bot')), ' ', el('b', { text: t('c.bot' + s.abs) }), ' ');
+        if (host) {
+          const b = m.bots[i];
+          who.append(select(root.MP.LEVELS.map(l => [l, t('c.' + l)]), b.level, k => setup({ bot: [i, { level: root.MP.LEVELS[k], style: b.style }] })),
+            select(U.styleNames.map((k, id) => [id, t(k)]), b.style, k => setup({ bot: [i, { level: b.level, style: k }] })));
+        } else {
+          const b = s.bot || m.bots[i];
+          who.append(t('mp.botDesc', { level: t('c.' + b.level), style: t(U.styleNames[b.style]) }));
+        }
       }
       const row = el('div', { className: 'mp-seat' }, el('span', { className: 'mp-pos', text: t('mp.pos' + i) }), who);
       if (lobby && s.name === null && !m.waiting) row.append(button('mp.sitHere', () => U.conn.send({ t: 'sit', seat: i })));
+      if (lobby && mine(i) && !s.host) {
+        row.append(button(s.ready ? 'mp.notReadyBtn' : 'mp.ready', () => U.conn.send({ t: 'ready', on: !s.ready }), !s.ready));
+      }
+      if (m.host && s.name !== null && !mine(i) && !s.host && s.id !== null) row.append(kickButton(s.id, s.name));
       list.append(row);
     });
     parts.push(list);
+    // People in the room without a seat, including those asking to come back after a kick.
+    const people = m.people || [];
+    if (people.length) {
+      const box = el('div', { className: 'mp-people' }, el('p', { className: 'hint', text: t('mp.people') }));
+      for (const p of people) {
+        const row = el('div', { className: 'mp-seat' }, el('span', { className: 'mp-who' }, el('b', { text: p.name })));
+        if (p.waiting) row.firstChild.append(' ', el('span', { className: 'chip away', text: t('mp.waitingTag') })); // i18n-ok: class names
+        if (m.host && m.seated) row.append(kickButton(p.id, p.name)); // a host without a seat could be any of these rows
+        box.append(row);
+      }
+      parts.push(box);
+    }
     // Rules and the timer: the host changes them, everyone else reads them.
     const rules = el('fieldset', {}, el('legend', { text: t('c.rules') }));
     for (const f of U.rules) {
@@ -97,14 +119,26 @@
     if (host) {
       const start = button('mp.start', () => U.conn.send({ t: 'start' }), true);
       const two = m.seats.filter(x => x.name !== null).length >= 2;
-      start.disabled = !m.seated || !two;
+      const ready = m.seats.every(x => x.name === null || x.host || !x.connected || x.ready);
+      start.disabled = !m.seated || !two || !ready;
       acts.append(start);
-      parts.push(el('p', { className: 'hint', text: t(!m.seated ? 'mp.sitFirst' : !two ? 'mp.needTwo' : 'mp.startNote') }));
+      parts.push(el('p', { className: 'hint', text: t(!m.seated ? 'mp.sitFirst' : !two ? 'mp.needTwo' : !ready ? 'mp.waitReady' : 'mp.startNote') }));
     }
     if (!lobby) acts.append(button('c.close', () => dRoom.close(), true));
     parts.push(acts);
     dRoom.replaceChildren(...parts);
     dRoom.oncancel = e => { if (lobby) e.preventDefault(); };
+  }
+  function robot(title) {
+    const s = el('span', { className: 'bot-mark', title, role: 'img', 'aria-label': title });
+    if (root.UI) s.append(root.UI.iconNode('robot'));
+    return s;
+  }
+  function kickButton(id, name) {
+    return button('mp.kick', async () => {
+      const ok = await root.UI.confirm({ text: t('mp.kickAsk', { name: root.I18n.isolate(name) }), ok: t('mp.kick') });
+      if (ok) U.conn.send({ t: 'kick', id });
+    });
   }
   // The host's changes go out whole: the server keeps the last setup.
   function setup(ch) {

@@ -14,6 +14,7 @@
     stats: '<path d="M5 20v-8M12 20V5M19 20v-11"/>',
     bulb: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>',
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
+    robot: '<rect x="5" y="8" width="14" height="11" rx="2"/><path d="M12 8V5M9 13v1M15 13v1M10 17h4M3 12v3M21 12v3"/><circle cx="12" cy="4" r="1"/>',
     room: '<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M15 14.5c3 0 6 2 6 5.5"/>',
   };
   UI.icon = name => (Object.hasOwn(PATHS, name)

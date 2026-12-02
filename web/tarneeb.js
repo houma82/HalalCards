@@ -1083,7 +1083,7 @@ function render(status) {
     const el = $('seat' + s);
     el.className = `seat ${POS[s]}${turn === s ? ' turn' : ''}`;
     el.innerHTML = `
-      <div class="name">${name(s)}${styleTag(s)}${S.dealer === s && S.phase !== 'handEnd' ? ` <span class="chip" title="${t('c.dealer')}">${t('c.dealerChip')}</span>` : ''}${s === 2 ? ` <span class="chip partner">${t('c.partnerChip')}</span>` : ''}</div>
+      <div class="name">${name(s)}${MPPage.botMark(M, s)}${styleTag(s)}${S.dealer === s && S.phase !== 'handEnd' ? ` <span class="chip" title="${t('c.dealer')}">${t('c.dealerChip')}</span>` : ''}${s === 2 ? ` <span class="chip partner">${t('c.partnerChip')}</span>` : ''}</div>
       ${bidTag(s)}
       ${s === 0 ? '' : `<div class="backs">${'<i></i>'.repeat(V.counts[s])}</div>`}`;
   }
@@ -1262,7 +1262,7 @@ function relang() {
   if ($('fatal').firstChild) $('fatal').innerHTML = `<p class="fatal">${t('c.engineFail', { err: S.fatal })}</p>`;
   fillSettingsText();
   if (stylesPop) stylesPop.update(styleItems());
-  if (M.on) MPUI.relang();
+  if (M.on) { MPUI.relang(); MPPage.relang(); }
   if (!V || !S.rules) return;
   render();
   renderAlts();

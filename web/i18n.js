@@ -55,14 +55,16 @@
   // are dropped again here, whoever calls it. A named seat uses the base form, since the player's gender is unknown.
   let names = [null, null, null, null];
   const clean = v => (typeof v === 'string' ? v.replace(/[<>&"'`]/g, '').trim() : '');
+  // A seat played by the computer is { bot: n }, n its room seat, so every player sees the same bot name for it.
+  const entry = v => (v && typeof v === 'object' && Number.isInteger(v.bot) && v.bot >= 0 && v.bot <= 3 ? { bot: v.bot } : clean(v) || null);
   I.setNames = function (list) {
-    names = [0, 1, 2, 3].map(s => (s > 0 && Array.isArray(list) && clean(list[s]) ? clean(list[s]) : null));
+    names = [0, 1, 2, 3].map(s => (s > 0 && Array.isArray(list) ? entry(list[s]) : null));
   };
   // A player's name inside a sentence, isolated so a name in the other script does not reorder it.
   I.isolate = s => '\u2068' + s + '\u2069';
-  I.seatName = s => (names[s] ? I.isolate(names[s]) : I.t('c.seat' + s));
+  I.seatName = s => (!names[s] ? I.t('c.seat' + s) : typeof names[s] === 'object' ? I.t('c.bot' + names[s].bot) : I.isolate(names[s]));
   I.tSeat = function (key, seat, params) {
-    const form = names[seat] ? 'm' : FORMS[seat];
+    const n = names[seat], form = !n ? FORMS[seat] : typeof n === 'object' && n.bot === 2 ? 'f' : 'm';
     const k = tables[key + '.' + form] ? key + '.' + form : key;
     const p = { who: I.seatName(seat), ...params };
     return params && 'n' in params ? I.tn(k, params.n, p) : I.t(k, p);

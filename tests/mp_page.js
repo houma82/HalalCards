@@ -5,7 +5,7 @@ const replaced = [];
 const store = () => { const m = new Map(); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }; };
 global.localStorage = store();
 global.sessionStorage = store();
-global.document = { hidden: false, body: { classList: { add() {} } }, addEventListener() {} };
+global.document = { hidden: false, documentElement: {}, body: { classList: { add() {} } }, addEventListener() {} };
 global.location = { hostname: 'localhost', search: '', origin: 'http://localhost:8000', pathname: '/leekha.html', replace: u => replaced.push(u) };
 global.WebSocket = function () {};
 global.I18n = require('../web/i18n.js');
@@ -155,6 +155,42 @@ test('cancelling the name goes back to solo play', async () => {
   assert.strictEqual(await P.start(opts(M, [])), false);
   assert.strictEqual(replaced[replaced.length - 1], 'leekha.html');
   assert.strictEqual(M.conn, null);
+});
+
+test('bot names follow the room seat, in both languages', async () => {
+  I18n.setNames(null);
+  P.names({ seated: true, seats: [{ name: 'Ali', abs: 1 }, { name: null, abs: 2 }, { name: 'Lina', abs: 3 }, { name: null, abs: 0 }] });
+  assert.strictEqual(I18n.seatName(1), 'Nada');
+  assert.strictEqual(I18n.seatName(3), 'Sami');
+  assert.strictEqual(I18n.seatName(2), '\u2068Lina\u2069');
+  I18n.setLang('ar');
+  assert.strictEqual(I18n.seatName(1), 'ندى');
+  I18n.setLang('en');
+  I18n.setNames(null);
+});
+
+test('botMark: a robot for an empty seat or an away person, nothing offline or for a connected person', async () => {
+  global.UI.icon = n => `<svg data-i="${n}"></svg>`;
+  const M = P.state();
+  assert.strictEqual(P.botMark(M, 1), '', 'offline');
+  M.on = true;
+  M.lobby = { seats: [{ name: 'Ali', bot: null, connected: true, abs: 0 }, { name: null, bot: { level: 'hard', style: 0 }, connected: false, abs: 1 },
+    { name: 'Li<na', bot: { level: 'normal', style: 0 }, connected: false, abs: 2 }, { name: 'Omar', bot: null, connected: true, abs: 3 }] };
+  const empty = P.botMark(M, 1), away = P.botMark(M, 2);
+  assert.ok(empty.includes('data-i="robot"') && empty.includes('title="' + I18n.t('c.bot') + '"'), empty);
+  assert.ok(away.includes('data-i="robot"') && away.includes(I18n.t('c.botFor', { name: 'Lina' })) && !away.includes('<na'), away);
+  assert.strictEqual(P.botMark(M, 3), '');
+  assert.strictEqual(P.botMark(M, 0), '');
+});
+
+test('showWait writes the reason into #mpWait and hides it for null', async () => {
+  const box = { hidden: true, textContent: '' };
+  global.document.getElementById = id => (id === 'mpWait' ? box : null);
+  P.showWait('pass');
+  assert.strictEqual(box.hidden, false);
+  assert.strictEqual(box.textContent, I18n.t('mp.wait.pass'));
+  P.showWait(null);
+  assert.strictEqual(box.hidden, true);
 });
 
 (async () => {

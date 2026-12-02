@@ -133,7 +133,7 @@ function fromServer(v) {
     hist: 52 - v.counts.reduce((a, b) => a + b, 0), pts: v.points, trick: v.trick, counts: v.counts,
     lastTrick: v.lastTrick, lastLeader: v.lastLeader, layout: v.layout, finish: v.out, doubled: v.doubled, dblGone: v.dblGone, shown: v.shown,
     doublable: v.doublable, hand: v.hand, legal: v.legal, myDouble: v.myDouble, dblDone: v.dblDone,
-    used: v.used, results: v.results, kingdom: v.kingdom, dealsDone: v.dealsDone,
+    used: v.used, results: v.results, kingdom: v.kingdom, dealsDone: v.dealsDone, auto: v.auto, wait: v.wait,
   };
 }
 // No trumps: the highest card of the suit led takes the trick.
@@ -1265,7 +1265,7 @@ function render(status) {
     const el = $('seat' + s);
     el.className = `seat ${POS[s]}${turn === s ? ' turn' : ''}`;
     el.innerHTML = `
-      <div class="name">${name(s)}${styleTag(s)}${V.owner === s && S.firstOwner >= 0 ? ` <span class="chip king" title="${t('tx.owner')}">${CROWN}${t('tx.ownerChip')}</span>` : ''}${team() && s === 2 ? ` <span class="chip partner">${t('c.partnerChip')}</span>` : ''}</div>
+      <div class="name">${name(s)}${MPPage.botMark(M, s)}${styleTag(s)}${V.owner === s && S.firstOwner >= 0 ? ` <span class="chip king" title="${t('tx.owner')}">${CROWN}${t('tx.ownerChip')}</span>` : ''}${team() && s === 2 ? ` <span class="chip partner">${t('c.partnerChip')}</span>` : ''}</div>
       ${seatMeta(s)}${seatCards(s)}
       ${s === 0 ? '' : `<div class="backs">${'<i></i>'.repeat(V.counts[s])}</div>`}`;
   }
@@ -1387,7 +1387,7 @@ let stylesPop = null;
 const styleItems = () => Object.keys(STYLES).map(k => ({ name: styleName(k), desc: styleDesc(k) }));
 
 function relang() {
-  if (M.on) MPUI.relang();
+  if (M.on) { MPUI.relang(); MPPage.relang(); }
   $('btnLang').textContent = I18n.lang() === 'ar' ? 'EN' : 'ع'; // i18n-ok: the other language's own name
   const ar = I18n.lang() === 'ar';
   [['rvFirst', '⏮', '⏭'], ['rvPrev', '◀', '▶'], ['rvNext', '▶', '◀'], ['rvLast', '⏭', '⏮']].forEach(([id, en, rtl]) => { $(id).textContent = ar ? rtl : en; });

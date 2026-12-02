@@ -312,6 +312,11 @@ button, .card { touch-action: manipulation; }
 .mp-timer[hidden] { display: none; }
 body:not(.online) .online-only { display: none !important; }
 .mp-timer.low { color: var(--glow); }
+.mp-wait-line { grid-area: center; align-self: end; justify-self: center; z-index: 3; pointer-events: none; font-size: 12.5px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 2px 10px; margin-bottom: 4px; max-width: 100%; text-align: center; }
+.mp-wait-line[hidden] { display: none; }
+.bot-mark { display: inline-flex; vertical-align: -3px; margin-inline-start: 3px; }
+.bot-mark .icon { width: 16px; height: 16px; }
+.chip.ready { border-color: var(--accent); }
 .mp-dlg { max-width: min(440px, 92vw); }
 .mp-dlg .hint { color: var(--muted); font-size: 12.5px; }
 .mp-dlg input { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
@@ -358,6 +363,7 @@ body:not(.online) .online-only { display: none !important; }
         <div class="seat right" id="seat1"></div>
         <div class="seat bottom" id="seat0"></div>
         <div class="mp-timer" id="mpTimer" hidden></div>
+        <div class="mp-wait-line" id="mpWait" role="status" hidden></div>
         <div class="center" id="center">
           <div class="slot bottom" id="slot0"></div><div class="slot right" id="slot1"></div>
           <div class="slot top" id="slot2"></div><div class="slot left" id="slot3"></div>

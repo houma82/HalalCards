@@ -1055,7 +1055,7 @@ function render(status) {
     const partner = team() && s === 2;
     el.className = `seat ${POS[s]}${turn === s ? ' turn' : ''}`;
     el.innerHTML = `
-      <div class="name">${name(s)}${S.dealer === s ? ` <span class="chip" title="${t('c.dealer')}">${t('c.dealerChip')}</span>` : ''}${partner ? ` <span class="chip partner">${t('c.partnerChip')}</span>` : ''}</div>
+      <div class="name">${name(s)}${MPPage.botMark(M, s)}${S.dealer === s ? ` <span class="chip" title="${t('c.dealer')}">${t('c.dealerChip')}</span>` : ''}${partner ? ` <span class="chip partner">${t('c.partnerChip')}</span>` : ''}</div>
       ${s === 0 ? '' : `<div class="meta">${style}</div>`}
       <div class="score">${t('c.totalHtml', { n: S.totals[s] })}</div>
       ${M.on && V.phase === 'pass' && V.passDone[s] ? `<div class="meta">${t('lk.passDoneTag')}</div>` : ''}
@@ -1221,7 +1221,7 @@ const styleItems = () => Object.keys(STYLES).map(k => ({ name: styleName(k), des
 
 // Redraws every text written by code after a language switch; the game itself is untouched.
 function relang() {
-  if (M.on) MPUI.relang();
+  if (M.on) { MPUI.relang(); MPPage.relang(); }
   $('btnLang').textContent = I18n.lang() === 'ar' ? 'EN' : 'ع'; // i18n-ok: the other language's own name
   const ar = I18n.lang() === 'ar';
   [['rvFirst', '⏮', '⏭'], ['rvPrev', '◀', '▶'], ['rvNext', '▶', '◀'], ['rvLast', '⏭', '⏮']].forEach(([id, en, rtl]) => { $(id).textContent = ar ? rtl : en; });

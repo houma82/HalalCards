@@ -63,6 +63,14 @@ function freshI18n(storage) {
   ok(I.tSeat('x.took', 2) === 'ندى أخذته', 'feminine form for Nada');
   ok(I.tSeat('x.took', 3) === 'زياد أخذه', 'masculine base form for Ziad');
   ok(I.tSeat('x.tookN', 2, { n: 2 }) === 'ندى أخذت أكلين', 'feminine form with an Arabic plural');
+  I.add({ 'c.bot0': { en: 'Sami', ar: 'سامي' }, 'c.bot1': { en: 'Rami', ar: 'رامي' }, 'c.bot2': { en: 'Nada', ar: 'ندى' }, 'c.bot3': { en: 'Ziad', ar: 'زياد' } });
+  I.setNames([null, { bot: 2 }, 'Ali', { bot: 0 }]);
+  ok(I.seatName(1) === 'ندى' && I.tSeat('x.took', 1) === 'ندى أخذته', 'a bot entry uses its room seat name and form');
+  ok(I.tSeat('x.took', 3) === 'سامي أخذه', 'a bot at room seat 0 is Sami, masculine');
+  ok(I.tSeat('x.took', 2) === '\u2068Ali\u2069 أخذه', 'a person uses the base form');
+  I.setNames([null, { bot: 7 }, { bot: '2' }, { x: 1 }]);
+  ok(I.seatName(1) === 'رامي' && I.seatName(2) === 'ندى' && I.seatName(3) === 'زياد', 'bad bot entries fall back to the page seat names');
+  I.setNames(null);
   let changed = 0;
   I.onChange = () => { changed++; };
   I.setLang('en');

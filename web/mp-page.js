@@ -26,7 +26,28 @@
   };
 
   // Seat 0 is you only when you hold a seat; until then it is the seat you would take.
-  P.names = m => root.I18n.setNames(m.seats.map((s, i) => (i === 0 && m.seated ? null : s.name)));
+  // A computer seat is named by its room seat (abs), so all players see the same bot name.
+  // i18n-keys: c.bot0 c.bot1 c.bot2 c.bot3 mp.wait.pass mp.wait.double mp.wait.next mp.wait.rematch mp.wait.hold
+  P.names = m => root.I18n.setNames(m.seats.map((s, i) => (i === 0 && m.seated ? null : s.name !== null ? s.name : { bot: s.abs })));
+
+  // A robot after a seat's name when the computer plays it: an empty seat, or a person who is away.
+  P.botMark = (M, s) => {
+    const seat = M.on && M.lobby && M.lobby.seats[s];
+    if (!seat || (seat.name !== null && (seat.connected || seat.bot === null))) return '';
+    const I = root.I18n, title = seat.name === null ? I.t('c.bot') : I.t('c.botFor', { name: seat.name.replace(/[<>&"'`]/g, '') });
+    return `<span class="bot-mark" title="${title.replace(/"/g, '')}" role="img" aria-label="${title.replace(/"/g, '')}">${root.UI.icon('robot')}</span>`;
+  };
+
+  // Why the game seems to stand still (a code from the server's view), on a line above the table's centre.
+  let waitCode = null;
+  P.showWait = code => {
+    waitCode = code || null;
+    const box = root.document.getElementById && root.document.getElementById('mpWait');
+    if (!box) return;
+    box.hidden = !waitCode;
+    box.textContent = waitCode ? root.I18n.t('mp.wait.' + waitCode) : '';
+  };
+  P.relang = () => P.showWait(waitCode);
 
   // The picker's With friends: the page opens with ?friends=1 and creates the room. cancel and fail lead back to the picker.
   P.create = async o => {
@@ -59,7 +80,7 @@
     const handle = async m => {
       if (m.t === 'lobby') { M.lobby = m; M.host = m.host; if (M.deal === null) M.deal = m.hand; P.names(m); return o.lobby(m); }
       if (m.t === 'event') { M.events.push(m); return; }
-      if (m.t === 'view') return o.view(m.V);
+      if (m.t === 'view') { P.showWait(m.V.wait); return o.view(m.V); }
       if (m.t === 'handOver') {
         const key = JSON.stringify(m.record);
         if (key === M.recordKey) return; // sent again after a reconnect
