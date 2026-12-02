@@ -60,7 +60,8 @@
       draw: t => [523, 523, 523].forEach((f, i) => tone(t + i * 0.14, f, 0.25, 0.24, 'triangle')),
     };
     const play = name => {
-      if (!ctx || !master || !Object.hasOwn(RECIPES, name)) return false;
+      // A suspended context keeps its clock still, so anything scheduled now would all play at once on resume.
+      if (!ctx || !master || ctx.state !== 'running' || !Object.hasOwn(RECIPES, name)) return false;
       const st = settings() || {};
       if (!st.sound || !(st.volume > 0)) return false;
       try {
@@ -76,10 +77,12 @@
       end(result) { return play(result === null || result === undefined ? 'handEnd' : ['win', 'lose', 'draw'].includes(result) ? result : ''); },
     };
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { create, NAMES };
+  // Phones count only some events as a gesture that may start audio (a touch pointerdown is not one).
+  const GESTURES = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'];
+  if (typeof module !== 'undefined' && module.exports) module.exports = { create, NAMES, GESTURES };
   else {
     const s = create({ AudioCtx: root.AudioContext || root.webkitAudioContext, settings: () => (root.AppSettings ? root.AppSettings.get() : null) });
-    for (const ev of ['pointerdown', 'keydown']) root.document.addEventListener(ev, s.unlock, true);
+    for (const ev of GESTURES) root.document.addEventListener(ev, s.unlock, true);
     root.Sound = Object.assign(s, { create, NAMES });
   }
 })(typeof window !== 'undefined' ? window : globalThis);

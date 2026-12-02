@@ -1,6 +1,6 @@
 // web/sound.js with a fake AudioContext: every sound builds, starts, stops and disconnects its nodes,
 // nothing plays before a gesture, with sound off or at volume 0, and the chime comes once per position.
-const { create, NAMES } = require('../web/sound.js');
+const { create, NAMES, GESTURES } = require('../web/sound.js');
 let fails = 0; const ok = (c, n) => { if (!c) { fails++; console.log('FAIL', n); } };
 
 function fakeCtx() {
@@ -57,5 +57,10 @@ const on = { sound: true, volume: 0.4 };
   s.newDeal(false); ok(Ctx.nodes.length > before, 'a new deal shuffles');
   const b2 = Ctx.nodes.length; s.end('nope'); ok(Ctx.nodes.length === b2, 'an unknown result plays nothing');
   s.end(null); ok(Ctx.nodes.length > b2, 'the end of a hand plays'); }
+{ const Ctx = fakeCtx(); Ctx.prototype.resume = function () { return Promise.reject(new Error('no gesture')); };
+  const s = create({ AudioCtx: Ctx, settings: () => on }); s.unlock();
+  const before = Ctx.nodes.length;
+  ok(s.play('card') === false && s.turn('1') === false && Ctx.nodes.length === before, 'a suspended context queues nothing, so no burst when it resumes'); }
+ok(Array.isArray(GESTURES) && ['pointerup', 'touchend', 'click', 'keydown'].every(e => GESTURES.includes(e)), 'unlocks on the events phones count as a gesture');
 console.log(fails ? `${fails} failed` : 'sound: all passed');
 process.exit(fails ? 1 : 0);
