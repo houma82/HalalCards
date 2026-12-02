@@ -238,11 +238,11 @@ test('leekha: a deal loads before passing and refuses bad deals', async () => {
 
 // Trex: a whole game of bots, recording each step for the checks below.
 function trexBots(g, level = 'easy') {
-  for (let i = 0; i < 400 && g.phase() !== 'handOver'; i++) {
+  for (let i = 0; i < 400 && !['handOver', 'thrown'].includes(g.phase()); i++) {
     const s = g.toAct()[0];
     assert.strictEqual(g.apply(s, g.bot(s, level, 0)), true, `bot move refused in ${g.phase()}`);
   }
-  assert.strictEqual(g.phase(), 'handOver');
+  assert.ok(['handOver', 'thrown'].includes(g.phase()));
 }
 const holder = (deal, c) => deal[c];
 const H7 = 44, KH = 50, QUEENS = [10, 23, 36, 49];
@@ -335,6 +335,34 @@ test('Trex: a layout pass only without a legal card; bots and the timer pass for
   assert.ok(checked >= 3, `passes seen: ${checked}`);
 });
 
+test('Trex: four 2s in one hand redeal when Trex is chosen; the holder is named and the same owner chooses again', async () => {
+  const deal = Array.from({ length: 52 }, (_, c) => c % 4); // the 7 of hearts (44) is seat 0's
+  for (const [two, other] of [[0, 1], [26, 5], [39, 9]]) { deal[other] = deal[two]; deal[two] = 1; } // seat 1 gets every 2
+  for (const redeal2 of [true, false]) {
+    const { g } = await make('trex', { redeal2 });
+    const { scores, carry } = g.newGame();
+    assert.strictEqual(g.load(0, deal, scores, carry), true);
+    assert.deepStrictEqual(g.toAct(), [0]);
+    assert.strictEqual(g.apply(0, { contract: 4 }), true);
+    if (!redeal2) { assert.strictEqual(g.phase(), 'play', 'the rule off plays Trex'); continue; }
+    assert.strictEqual(g.phase(), 'thrown');
+    assert.deepStrictEqual(g.toAct(), []);
+    assert.strictEqual(g.view(1, false).turn, -1);
+    const r = g.handResult(scores, carry);
+    assert.strictEqual(r.thrown, true);
+    assert.strictEqual(r.record, null);
+    assert.deepStrictEqual(r.notice, { k: 'mp.redeal2', seat: 1 });
+    assert.deepStrictEqual(r.scores, scores);
+    assert.strictEqual(r.carry.first, 0, 'the owner is kept');
+    assert.strictEqual(r.carry.dealsDone, 0);
+    assert.deepStrictEqual(r.carry.used, [0, 0, 0, 0]);
+    assert.strictEqual(r.nextDealer, 0);
+    g.startHand(r.nextDealer, r.scores, r.carry);
+    assert.strictEqual(g.phase(), 'choose');
+    assert.deepStrictEqual(g.toAct(), [0], 'the same owner chooses again');
+    assert.strictEqual(g.view(0, false).open, 31);
+  }
+});
 test('Trex: dblGone lists each doubled card once it has been played, for every viewer', async () => {
   let checked = 0;
   for (let seed = 1; seed <= 20 && checked < 3; seed++) {
@@ -368,6 +396,7 @@ test('Trex: the shown 2s reach every viewer, turned to their seats, once everyon
     g.startHand(0, scores, carry);
     const deal = g.deal();
     assert.strictEqual(g.apply(g.toAct()[0], { contract: 4 }), true);
+    if (g.phase() === 'thrown') continue; // too many 2s in one hand: dealt again
     for (let i = 0; i < 4; i++) {
       for (let v = 0; v < 4; v++) assert.deepStrictEqual(g.view(v, false).shown, [], 'nothing before the fourth turn');
       const s = g.toAct()[0];
@@ -392,6 +421,7 @@ test('Trex: a Complex game is 8 deals; partners share their team total; winners 
     assert.ok(g.view(0, false).open === 48 || g.view(0, false).open === 16 || g.view(0, false).open === 32);
     trexBots(g);
     r = g.handResult(scores, carry);
+    if (r.thrown) { ({ scores, carry } = r); d = r.nextDealer; deals--; continue; } // dealt again: not a deal of the game
     assert.strictEqual(r.scores[0], r.scores[2]);
     assert.strictEqual(r.scores[1], r.scores[3]);
     ({ scores, carry } = r);
@@ -422,6 +452,7 @@ test('Trex: individual Kingdoms keeps separate scores and moves the kingdom afte
     const r = g.handResult(scores, carry);
     assert.strictEqual(r.over, null);
     ({ scores, carry } = r); d = r.nextDealer;
+    if (r.thrown) { owners.pop(); i--; }
   }
   assert.ok(owners.slice(0, 5).every(o => o === owners[0]));
   assert.strictEqual(owners[5], (owners[0] + 1) % 4);

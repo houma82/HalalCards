@@ -35,6 +35,7 @@ Nothing is ever forced: a penalty card may be kept or thrown whenever the rules 
 - Once three players are out, the last player takes 50 at once.
 - Partnership: finishing points are added per team (a team can take 200 and 150).
 - Partnership: once every player has had a first turn (a play or a pass), each 2 still in a hand is shown face up to everyone until it is played, unless one team holds all four 2s.
+- Optional (on by default): when Trex is chosen and one player holds all four 2s, or three 2s and the 3 of the fourth colour, the cards are dealt again by the same owner, who chooses again. The deal does not count, and everyone is told who held the 2s.
 
 ## Doubling (King of hearts and Queens, and the king and queens inside Complex)
 

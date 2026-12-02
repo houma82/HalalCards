@@ -123,8 +123,9 @@ const STYLE_KEYS = Object.keys(STYLES); // in engine id order, 0 to 4
 const TX_RULES = [
   { rule: 'partnership', label: 'tx.modeLabel', options: [[true, 'tx.modeTeam'], [false, 'tx.modeSolo']] },
   { rule: 'complex', label: 'tx.kindLabel', options: [[false, 'tx.kindKingdoms'], [true, 'tx.kindComplex']] },
+  { rule: 'redeal2', label: 'tx.redeal2Label', options: [[true, 'mp.yes'], [false, 'mp.no']] },
 ];
-const SERVER_PHASE = { choose: 0, double: 1, play: 2, handOver: 4 };
+const SERVER_PHASE = { choose: 0, double: 1, play: 2, handOver: 4, thrown: 5 };
 function fromServer(v) {
   const phase = v.phase === 'play' && v.contract === LAYOUT ? 3 : SERVER_PHASE[v.phase];
   return {
@@ -469,7 +470,7 @@ async function startOnline(code) {
   S.phase = 'lobby';
   await MPPage.start({ M, code, game: GAME, file: 'trex.html', rules: TX_RULES, roomButton: $('btnNew'), setMsg, // i18n-ok
     styleNames: STYLE_KEYS.map(k => 'tx.style.' + k + '.name'),
-    lobby: onlineLobby, view: onlineView, handOver: onlineHandOver, error: onlineError });
+    lobby: onlineLobby, view: onlineView, handOver: onlineHandOver, error: onlineError, notice: onlineNotice });
 }
 // The picker's With friends opens this page with ?friends=1: create a room, or go back to the picker.
 function createOnline() {
@@ -512,12 +513,21 @@ function onlineStatus() {
   return '';
 }
 
+// Too many 2s for Trex: the server deals again; the note opens the next deal's log, as in solo play.
+function onlineNotice(m) {
+  if (m.k !== 'mp.redeal2') return false;
+  S.redealNote = E('tx.redeal2', {}, { s: m.p.seat });
+  S.log.push(S.redealNote);
+  render(S.redealNote);
+  return true;
+}
 async function onlineView(nv) {
   const old = V, events = M.events;
   M.events = [];
   const fresh = nv.phase === 'choose';
   if (MPPage.newDeal(M, old, !!old && fresh && old.phase !== 0)) { // a new deal
-    S.log = [E('tx.kingdomOf', {}, { s: nv.owner })]; S.shownTrick = null; S.raised = null; S.gameOver = null; S.dblSel = new Set(); S.boardNew = -1;
+    S.log = [E('tx.kingdomOf', {}, { s: nv.owner })]; S.shownTrick = null;
+    if (S.redealNote) { S.log.push(S.redealNote); S.redealNote = null; } S.raised = null; S.gameOver = null; S.dblSel = new Set(); S.boardNew = -1;
     S.dealNo++; M.record = null; M.passKey = '';
     if ($('dlgHand').open) $('dlgHand').close();
     stopBestLine();
@@ -532,7 +542,7 @@ async function onlineView(nv) {
   progressFrom(V);
   S.dealTotals = S.totals.slice();
   S.busy = false;
-  S.phase = V.phase === 0 ? (V.owner === 0 ? 'choose' : 'botChoose') : V.phase === 1 ? (V.hand.length && V.myDouble < 0 ? 'double' : 'botDouble')
+  S.phase = V.phase === 0 ? (V.owner === 0 ? 'choose' : 'botChoose') : V.phase === 5 ? 'botChoose' : V.phase === 1 ? (V.hand.length && V.myDouble < 0 ? 'double' : 'botDouble')
     : V.phase === 4 ? 'dealEnd' : 'play';
   if (old && old.phase === 1 && V.phase >= 2) { // the doubles are shown together
     const by = [0, 1, 2, 3].map(s => V.doubled.filter((x, i) => i % 2 === 0 && V.doubled[i + 1] === s));

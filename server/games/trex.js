@@ -8,7 +8,7 @@ const T = require('../turn.js');
 
 const LEVELS = { easy: { sims: 40, noise: 0.22 }, normal: { sims: 90, noise: 0.07 }, hard: { sims: 300, noise: 0 } };
 const KINDS = { kingdoms: { full: 31, deals: 20 }, complex: { full: 48, deals: 8 } }; // contracts 0-4, or 4 and 5
-const PHASES = ['choose', 'double', 'play', 'play', 'handOver'];
+const PHASES = ['choose', 'double', 'play', 'play', 'handOver', 'thrown'];
 const isInt = (x, lo, hi) => Number.isInteger(x) && x >= lo && x <= hi;
 const isMove = m => m !== null && typeof m === 'object' && !Array.isArray(m);
 const keysIn = (m, keys) => Object.keys(m).length === 1 && keys.includes(Object.keys(m)[0]);
@@ -21,7 +21,7 @@ function create(W, rules, seed) {
   const out = n => Array.from(new Int32Array(W.memory.buffer, W.out_ptr(), 256).slice(0, n));
   const kind = rules.complex ? KINDS.complex : KINDS.kingdoms;
   W.init(seed >>> 0);
-  W.set_options(rules.partnership ? 1 : 0);
+  W.set_options(rules.partnership ? 1 : 0, rules.redeal2 === false ? 0 : 1);
   let carry = null, declared = [null, null, null, null];
   const ownerOf = c => (c.first < 0 ? -1 : (c.first + c.kingdom) % 4);
   const begin = (scores, c) => {
@@ -121,6 +121,11 @@ function create(W, rules, seed) {
       };
     },
     handResult(scores, c) {
+      if (W.get_phase() === 5) { // too many 2s for Trex: the same owner deals again and nothing counts
+        const next = { ...c, first: c.first < 0 ? W.get_owner() : c.first };
+        return { thrown: true, scores, carry: next, nextDealer: (next.first + next.kingdom) % 4, over: null, record: null,
+          notice: { k: 'mp.redeal2', seat: W.redeal_holder() } };
+      }
       W.deal_result();
       const points = out(4), o = W.get_owner(), k = W.get_contract();
       const delta = rules.partnership ? points.map((x, s) => x + points[s ^ 2]) : points.slice();
@@ -143,7 +148,7 @@ function create(W, rules, seed) {
 module.exports = {
   id: 'trex',
   wasm: 'trex.wasm',
-  rules: { partnership: [true, false], complex: [false, true] }, // partnership Kingdoms, as in the solo page
+  rules: { partnership: [true, false], complex: [false, true], redeal2: [true, false] }, // partnership Kingdoms, as in the solo page
   create,
   outcome,
   // Another seat's declaration is not sent at all: only holders declare, so even its existence would show who holds the cards.

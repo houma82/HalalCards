@@ -173,6 +173,33 @@ test('trex: doubles share one deadline, and the timer declares for whoever runs 
   assert.ok(found, 'no deal had both players doubling');
 });
 
+test('trex: too many 2s for Trex deal again; everyone hears who held them; a restart deals on', async () => {
+  for (let seed = 1; seed <= 60; seed++) {
+    const { env, a, b } = await started({ game: 'trex', rules: { complex: true }, seed });
+    let thrown = false;
+    await H.drive(env, [a, b], () => (thrown = env.room.st.phase === 'hand' && env.room.game.phase() === 'thrown') || env.room.st.phase === 'gameOver');
+    if (!thrown) continue;
+    const na = a.all('notice').filter(m => m.k === 'mp.redeal2'), nb = b.all('notice').filter(m => m.k === 'mp.redeal2');
+    assert.strictEqual(na.length, 1);
+    assert.strictEqual(nb.length, 1);
+    assert.strictEqual(nb[0].p.seat, (na[0].p.seat + 3) % 4, 'Badr sits at Ali\'s right, so seats turn by one');
+    assert.ok(!a.all('notice').some(m => m.k === 'mp.thrown'));
+    const hand = env.room.st.handNo, done = env.room.st.carry.dealsDone, owner = env.room.game.view(0, false).owner;
+    const env2 = H.newEnv({ store: H.snapshot(env.room), seed: 9 });
+    assert.strictEqual(await env2.room.restore(), true);
+    const a2 = await env2.join('Ali', a.token), b2 = await env2.join('Badr', b.token);
+    await env2.tick(5000);
+    assert.strictEqual(env2.room.st.handNo, hand + 1, 'a new deal after the restart');
+    assert.strictEqual(env2.room.st.carry.dealsDone, done, 'the redeal is not a deal of the game');
+    assert.strictEqual(env2.room.game.view(0, false).owner, owner, 'the same owner chooses again');
+    assert.ok(a2.last('view') && b2.last('view'));
+    assert.deepStrictEqual(env.errors, []);
+    assert.deepStrictEqual(env2.errors, []);
+    return;
+  }
+  assert.fail('no redeal in 60 seeds');
+});
+
 test('leekha: a late pass does not give the other passers more time', async () => {
   const { env, a } = await started({ game: 'leekha', rules: {}, timer: 30 });
   await env.tick(29000);

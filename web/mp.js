@@ -13,7 +13,7 @@
   const LEVELS = ['easy', 'normal', 'hard'], TIMERS = [0, 30, 60, 120], PHASES = ['lobby', 'hand', 'handOver', 'gameOver'];
   // Every text key the server sends; anything else is dropped.
   const KEYS = ['mp.admitted', 'mp.alone', 'mp.back', 'mp.badMessage', 'mp.badName', 'mp.botFor', 'mp.dropped', 'mp.ended', 'mp.endedAlone', 'mp.hostOnly',
-    'mp.illegal', 'mp.left', 'mp.needTwo', 'mp.newHost', 'mp.notNow', 'mp.notYourTurn', 'mp.otherDevice', 'mp.refused', 'mp.roomFull',
+    'mp.illegal', 'mp.left', 'mp.needTwo', 'mp.newHost', 'mp.notNow', 'mp.notYourTurn', 'mp.otherDevice', 'mp.redeal2', 'mp.refused', 'mp.roomFull',
     'mp.seatTaken', 'mp.sitFirst', 'mp.thrown', 'mp.tooFast', 'mp.update', 'mp.waitHost'];
   // Answers after which retrying cannot help.
   const FATAL = new Set(['mp.update', 'mp.refused', 'mp.roomFull', 'mp.otherDevice', 'mp.ended', 'mp.endedAlone', 'mp.badName']);
@@ -96,7 +96,7 @@
     over: o => o === null || (shape(o, ['losers'], ['winner']) && ints(o.losers, 0, 3, 1, 4) && new Set(o.losers).size === o.losers.length &&
       (o.winner === undefined || isInt(o.winner, -1, 1))),
   };
-  const TX_PHASES = ['choose', 'double', 'play', 'handOver'];
+  const TX_PHASES = ['choose', 'double', 'play', 'handOver', 'thrown'];
   const DCARDS = [50, 10, 23, 36, 49]; // the king of hearts and the four queens
   const pts = x => isInt(x, -5000, 5000);
   const distinct = a => new Set(a).size === a.length;

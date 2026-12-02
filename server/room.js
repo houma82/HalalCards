@@ -270,6 +270,9 @@ class Room {
     for (const [cid, q] of this.bound())
       this.send(cid, { t: 'notice', k, p: who ? { name: who.name, seat: who.seat >= 0 ? T.seat(who.seat, this.eye(q)) : -1 } : {} });
   }
+  noticeSeat(k, seat) { // a notice about a seat, turned for each viewer
+    for (const [cid, q] of this.bound()) this.send(cid, { t: 'notice', k, p: { seat: T.seat(seat, this.eye(q)) } });
+  }
   sendLobby(cid, p) {
     const e = this.eye(p);
     const seats = [0, 1, 2, 3].map(i => {
@@ -485,7 +488,7 @@ class Room {
     this.st.dealer = r.nextDealer;
     this.sendViews();
     if (r.thrown) {
-      this.noticeAll('mp.thrown', null);
+      if (r.notice) this.noticeSeat(r.notice.k, r.notice.seat); else this.noticeAll('mp.thrown', null);
       this.later('deal', DEAL_MS, () => this.dealNext());
       return this.save();
     }
