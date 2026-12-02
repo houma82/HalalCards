@@ -79,7 +79,7 @@ const call = async (fn, ...args) => (await eng(fn, ...args)).r;
 const list = async (fn, ...args) => (await eng(fn, ...args)).list;
 
 const S = {
-  settings: { mode: 'team', kind: 'kingdoms', levels: [null, 'normal', 'normal', 'normal'], speed: 'normal', autoForced: false, autoEquiv: false, redeal2: true, claimEnd: true, flag: true, styles: NO_STYLES.slice() },
+  settings: { mode: 'team', kind: 'kingdoms', levels: [null, 'normal', 'normal', 'normal'], redeal2: true, styles: NO_STYLES.slice() },
   rules: null, restartPending: false, // rules: the settings in force for the current game
   totals: [0, 0, 0, 0], lastDelta: [0, 0, 0, 0], // in partnership both partners hold their team's figure
   firstOwner: -1, kingdom: 0, used: [0, 0, 0, 0], dealsDone: 0, results: [[], [], [], []], // results[owner]: [contract, deltas]
@@ -101,6 +101,7 @@ function fixLevels(st) {
 function loadSettings() {
   try { const raw = localStorage.getItem('trex-settings'); if (raw) Object.assign(S.settings, JSON.parse(raw)); } catch (e) {}
   fixLevels(S.settings);
+  for (const k of AppSettings.KEYS) delete S.settings[k]; // play options live in AppSettings now
   if (S.settings.mode !== 'solo') S.settings.mode = 'team';
   if (!Object.hasOwn(KINDS, S.settings.kind)) S.settings.kind = 'kingdoms';
   const st = S.settings.styles;
@@ -192,6 +193,7 @@ async function startDeal() {
   await call('set_kingdoms_left', 4 - S.kingdom);
   // The first deal of a game belongs to whoever is dealt the 7 of hearts.
   await call('start_deal', S.firstOwner < 0 ? -1 : owner());
+  Sound.newDeal();
   if (S.firstOwner < 0) S.firstOwner = V.owner;
   const o = V.owner, open = maskOf(kind().contracts) & ~S.used[o];
   await call('set_remaining', o, open);
@@ -291,7 +293,7 @@ async function runBots() {
   if (S.busy) return;
   S.busy = true;
   while (S.phase === 'play' && playing()) {
-    if (S.settings.claimEnd && V.phase === 2 && V.trick.length === 0 && V.tricksDone <= 11) { // a last trick plays itself anyway
+    if (AppSettings.get().claimEnd && V.phase === 2 && V.trick.length === 0 && V.tricksDone <= 11) { // a last trick plays itself anyway
       const p = await call('claim_seat');
       if (p >= 0) { showClaim(p); return; }
     }
@@ -301,6 +303,7 @@ async function runBots() {
       render(E('tx.youPass'));
       await sleep(700 * pace() + 200);
       await call('pass_turn');
+      Sound.play('knock');
       S.log.push(E('tx.passes', {}, { s: 0 }));
       continue;
     }
@@ -308,6 +311,7 @@ async function runBots() {
     const [card] = await Promise.all([call('ai_move', t), sleep(420 * pace())]);
     if (card < 0) {
       await call('pass_turn');
+      Sound.play('knock');
       S.log.push(E('tx.passes', {}, { s: t }));
       render(E('tx.passes', {}, { s: t }));
       await sleep(450 * pace());
@@ -357,10 +361,11 @@ async function finishClaim() {
 
 async function maybeAutoPlay() {
   if (S.phase !== 'play' || S.busy || !playing() || V.turn !== 0 || !V.legal.length) return;
+  const st = AppSettings.get();
   let card = -1;
-  if (S.settings.autoForced && V.legal.length === 1) card = V.legal[0];
-  else if (S.settings.autoEquiv && V.legal.length > 1 && !isLayout()) card = M.on ? (V.auto ?? -1) : await call('auto_card', 0);
-  if (card < 0) return;
+  if (st.autoForced && V.legal.length === 1) card = V.legal[0];
+  else if (st.autoEquiv && V.legal.length > 1 && !isLayout()) card = M.on ? (V.auto ?? -1) : await call('auto_card', 0);
+  if (card < 0) { Sound.turn('p' + V.hist); return; }
   const deal = S.dealNo, at = V.hand.length;
   render(E(V.legal.length === 1 ? 'c.onlyCard' : 'c.sameCards', { card }));
   await sleep(M.on ? 500 : 450 * pace() + 150); // online a fixed wait, so the timing says nothing
@@ -435,6 +440,7 @@ async function endDeal() {
   fillDealDialog();
   S.busy = false;
   render('');
+  Sound.end((S.gameOver ? ({ win: 'win', loss: 'lose', draw: 'draw' })[S.gameOver.result] : null));
   $('dlgHand').showModal();
   computeBestLine();
 }
@@ -531,6 +537,7 @@ async function onlineView(nv) {
     S.dealNo++; M.record = null; M.passKey = '';
     if ($('dlgHand').open) $('dlgHand').close();
     stopBestLine();
+    Sound.newDeal(!(M.behind <= 1 && !document.hidden));
   }
   const plays = events.filter(e => e.move.play !== undefined), play = plays[plays.length - 1];
   const from = play ? sourceRect(play.seat, play.move.play) : null;
@@ -557,6 +564,7 @@ async function onlineView(nv) {
   }
   // A view with another one queued behind it is drawn without animation, so a page that fell behind catches up at once.
   const animate = M.behind <= 1 && !document.hidden;
+  if (animate && events.some(e => e.move.pass !== undefined)) Sound.play('knock');
   const ended = old && V.phase >= 2 && V.contract !== LAYOUT && V.tricksDone > old.tricksDone;
   if (ended) S.log.push({ parts: [E('c.led', { n: V.tricksDone, card: V.lastTrick[0] }, { s: V.lastLeader }), E('c.took', {}, { s: trickWinner(V.lastTrick, V.lastLeader) })] });
   if (play && ended && animate) {
@@ -642,6 +650,7 @@ async function onlineHandOver(m) {
   fillDealDialog();
   $('btnReview').disabled = !loaded;
   render('');
+  if (!document.hidden) Sound.end((S.gameOver ? ({ win: 'win', loss: 'lose', draw: 'draw' })[S.gameOver.result] : null));
   if (!$('dlgHand').open) $('dlgHand').showModal();
   if (loaded) computeBestLine();
 }
@@ -1069,7 +1078,7 @@ const SPEEDS = {
   fast: { move: 0.55, pace: 0.55 },
   off: { move: 0, pace: 0.45 },
 };
-const speed = () => SPEEDS[S.settings.speed] || SPEEDS.normal;
+const speed = () => SPEEDS[AppSettings.get().speed] || SPEEDS.normal;
 const pace = () => speed().pace;
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)'); // i18n-ok
 function sourceRect(seat, card) {
@@ -1081,6 +1090,7 @@ function settle(anim) { return anim.finished.catch(() => {}); }
 // A card flies from its seat into the trick, or onto its row of the layout.
 async function flyIn(seat, from, boardCard) {
   const el = boardCard !== undefined ? document.querySelector(`#board [data-card="${boardCard}"]`) : $('slot' + seat).firstElementChild;
+  if (el) Sound.play('card');
   const m = speed().move;
   if (!el || !from || !m) return;
   if (reducedMotion.matches) { await settle(el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150 * m })); return; }
@@ -1092,6 +1102,7 @@ async function flyIn(seat, from, boardCard) {
   ], { duration: 280 * m, easing: 'cubic-bezier(.2,.7,.3,1)' }));
 }
 async function sweepTo(winner) {
+  Sound.play('trick');
   const m = speed().move;
   if (!m) return;
   const cards = [0, 1, 2, 3].map(s => $('slot' + s).firstElementChild).filter(Boolean);
@@ -1174,6 +1185,7 @@ async function replayDeal() {
   await stopBestLine();
   clearHints(); setCoach('');
   await restorePoint(S.undo[0]);
+  Sound.newDeal(true);
   S.undoUsed = true;
   S.busy = false;
   setMsg(E('c.replayingDeal'));
@@ -1354,6 +1366,8 @@ function render(status) {
   $('kingdoms').innerHTML = kingdomGrid();
   $('log').innerHTML = S.log.map(l => `<div>${logLine(l)}</div>`).join('');
   $('log').scrollTop = 1e6;
+  const kind = coachKind();
+  if (kind === 'contract' || kind === 'double') Sound.turn(kind);
   if (!S.busy && wantsCheck()) coachCheck();
 }
 
@@ -1362,20 +1376,12 @@ function openSettings() {
   f.mode.value = st.mode;
   f.redeal2.checked = st.redeal2 !== false;
   f.kind.value = st.kind;
-  f.autoForced.checked = !!st.autoForced;
-  f.autoEquiv.checked = !!st.autoEquiv;
-  f.claimEnd.checked = !!st.claimEnd;
   for (let s = 1; s < 4; s++) f['level' + s].value = st.levels[s];
   for (let s = 1; s < 4; s++) f['style' + s].value = STYLES[st.styles[s]] ? st.styles[s] : 'steady';
-  f.speed.value = SPEEDS[st.speed] ? st.speed : 'normal';
   $('dlgSettings').showModal();
 }
-// i18n-keys: c.speed.slow c.speed.normal c.speed.fast c.speed.off
 function fillSettingsText() {
   const f = $('formSettings');
-  const keep = f.speed.value;
-  f.speed.innerHTML = Object.keys(SPEEDS).map(k => `<option value="${k}">${t('c.speed.' + k)}</option>`).join('');
-  if (keep) f.speed.value = keep;
   for (let s = 1; s < 4; s++) {
     const sel = f['style' + s], v = sel.value;
     sel.innerHTML = Object.keys(STYLES).map(k => `<option value="${k}">${styleName(k)}</option>`).join('');
@@ -1388,7 +1394,7 @@ const styleItems = () => Object.keys(STYLES).map(k => ({ name: styleName(k), des
 
 function relang() {
   if (M.on) { MPUI.relang(); MPPage.relang(); }
-  $('btnLang').textContent = I18n.lang() === 'ar' ? 'EN' : 'ع'; // i18n-ok: the other language's own name
+  SettingsUI.relang();
   const ar = I18n.lang() === 'ar';
   [['rvFirst', '⏮', '⏭'], ['rvPrev', '◀', '▶'], ['rvNext', '▶', '◀'], ['rvLast', '⏭', '⏮']].forEach(([id, en, rtl]) => { $(id).textContent = ar ? rtl : en; });
   if (bannerArgs) showBanner(...bannerArgs);
@@ -1434,16 +1440,14 @@ function wire() {
   document.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') lastPointer = 'keyboard'; }, true);
   document.addEventListener('click', e => { if (!e.target.closest('[data-card]')) lowerCard(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') lowerCard(); });
-  $('selSpeed').onchange = e => { S.settings.speed = e.target.value; saveSettings(); };
-  $('chkAutoForced').onchange = e => { S.settings.autoForced = e.target.checked; saveSettings(); maybeAutoPlay(); };
-  $('chkAutoEquiv').onchange = e => { S.settings.autoEquiv = e.target.checked; saveSettings(); maybeAutoPlay(); };
-  $('chkClaimEnd').onchange = e => { S.settings.claimEnd = e.target.checked; saveSettings(); };
   $('btnClaimGo').onclick = finishClaim;
   $('btnReview').onclick = openReview;
   $('btnHint').onclick = showHint;
   $('btnHintM').onclick = showHint;
-  $('chkFlag').checked = S.settings.flag !== false;
-  $('chkFlag').onchange = e => { S.settings.flag = e.target.checked; saveSettings(); };
+  $('btnApp').onclick = () => SettingsUI.open();
+  $('chkFlag').checked = AppSettings.get().flag;
+  $('chkFlag').onchange = e => AppSettings.set({ flag: e.target.checked });
+  AppSettings.onChange(st => { $('chkFlag').checked = st.flag; maybeAutoPlay(); });
   $('rvFirst').onclick = () => reviewGo(0);
   $('rvPrev').onclick = () => reviewGo(R.k - 1);
   $('rvNext').onclick = () => reviewGo(R.k + 1);
@@ -1464,9 +1468,7 @@ function wire() {
   $('btnHandReplay').onclick = replayDeal;
   $('dblGo').onclick = humanDouble;
   $('dblSkip').onclick = () => { S.dblSel = new Set(); humanDouble(); };
-  $('btnLang').onclick = () => I18n.setLang(I18n.lang() === 'ar' ? 'en' : 'ar');
   I18n.onChange = relang;
-  $('btnInstall').onclick = () => { $('dlgSettings').close('cancel'); installApp(); };
   $('btnStats').onclick = openStats;
   $('statsClose').onclick = () => $('dlgStats').close();
   $('statsClear').onclick = () => {
@@ -1540,7 +1542,7 @@ async function installApp() {
   if (!installPrompt) return;
   const p = installPrompt;
   installPrompt = null;
-  $('btnInstall').hidden = true;
+  SettingsUI.setInstall(null);
   p.prompt();
   await p.userChoice.catch(() => {});
 }
@@ -1567,7 +1569,7 @@ function setupPwa() {
   window.addEventListener('beforeinstallprompt', e => {
     e.preventDefault();
     installPrompt = e;
-    $('btnInstall').hidden = false;
+    SettingsUI.setInstall(installApp);
     let dismissed = false;
     try { dismissed = localStorage.getItem('leekha-install-dismissed') === '1'; } catch (err) {}
     if (!dismissed && $('banner').hidden)
@@ -1577,7 +1579,7 @@ function setupPwa() {
   });
   window.addEventListener('appinstalled', () => {
     installPrompt = null;
-    $('btnInstall').hidden = true;
+    SettingsUI.setInstall(null);
     hideBanner();
   });
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
@@ -1591,7 +1593,7 @@ function setupPwa() {
 }
 
 async function boot() {
-  for (const [id, ic] of [['btnGames', 'home'], ['btnStats', 'stats'], ['btnSettings', 'gear'], ['btnNew', 'restart'], ['btnHint', 'bulb'], ['btnHintM', 'bulb'], ['btnStylesInfo', 'info']]) $(id).innerHTML = UI.icon(ic);
+  for (const [id, ic] of [['btnGames', 'home'], ['btnStats', 'stats'], ['btnApp', 'gear'], ['btnSettings', 'rules'], ['btnNew', 'restart'], ['btnHint', 'bulb'], ['btnHintM', 'bulb'], ['btnStylesInfo', 'info']]) $(id).innerHTML = UI.icon(ic);
   stylesPop = UI.stylePopover($('btnStylesInfo'), styleItems());
   setupPwa();
   try {

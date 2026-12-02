@@ -1,7 +1,6 @@
 // Trex page text, English and Arabic.
 (function (root) {
   const T = {
-    'tx.settingsTitle': { en: 'Trex settings', ar: 'إعدادات تريكس' },
     'tx.modeLabel': { en: 'Play', ar: 'اللعب' },
     'tx.modeTeam': { en: 'Partners', ar: 'شراكة' },
     'tx.modeSolo': { en: 'Each for themselves', ar: 'كل لاعب لنفسه' },
@@ -97,8 +96,6 @@
     'tx.wins': { en: '{who} wins the game', ar: '{who} يربح اللعبة' },
     'tx.wins.f': { en: '{who} wins the game', ar: '{who} تربح اللعبة' },
     'tx.wins.you': { en: 'You win the game!', ar: 'ربحتَ اللعبة!' },
-    'tx.claimEnd': { en: 'End the deal when one player holds all winners', ar: 'أنهِ الفت عندما تكون كل أوراق لاعب رابحة' },
-    'tx.claimEndDesc': { en: 'When the player on lead is sure to take every remaining trick, play stops, all hands are shown, and the rest plays out at once.', ar: 'عندما يكون اللاعب الذي يبدأ متأكدًا من أخذ كل الأكل الباقي، يتوقف اللعب، وتُكشف كل الأوراق، ويُلعب الباقي دفعة واحدة.' },
     'tx.claimTitle': { en: '{who} takes every trick from here', ar: 'كل الأكل الباقي ل{who}' },
     'tx.claimTitle.you': { en: 'You take every trick from here', ar: 'كل الأكل الباقي لك' },
     'tx.claimTook': { en: '{who} took the rest with winners.', ar: 'أخذ {who} الباقي بأوراق رابحة.' },
