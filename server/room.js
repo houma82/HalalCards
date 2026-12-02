@@ -289,7 +289,7 @@ class Room {
         connected: !!q && this.connOf.has(q.id), host: !!q && q.id === this.st.host,
         ready: !!q && q.id !== this.st.host && !!q.ready, abs: s, id: q ? q.id : null };
     });
-    const people = this.st.people.filter(q => q.seat < 0).map(q => ({ id: q.id, name: q.name, waiting: q.waiting }));
+    const people = this.st.people.filter(q => q.seat < 0).slice(0, 8).map(q => ({ id: q.id, name: q.name, waiting: q.waiting }));
     this.send(cid, { t: 'lobby', game: this.st.game, seats, rules: this.st.rules, bots: T.seats(this.st.bots, e), timer: this.st.timer,
       host: this.st.host === p.id, phase: this.st.phase, waiting: p.waiting, seated: p.seat >= 0, hand: this.st.handNo,
       scores: this.st.scores && this.mod.turnScores(this.st.scores, e), people });
@@ -366,7 +366,7 @@ class Room {
 
   // ---- lobby ----
   async onSit(cid, me, o) {
-    if (this.st.phase !== 'lobby') return this.err(cid, 'mp.notNow');
+    if (this.st.phase !== 'lobby' || me.waiting) return this.err(cid, 'mp.notNow'); // an asker sits only when the host admits them
     const s = T.unseat(o.seat, this.eye(me));
     if (this.st.seats[s] !== null) return this.err(cid, 'mp.seatTaken');
     if (me.seat >= 0) this.st.seats[me.seat] = null;
@@ -424,7 +424,7 @@ class Room {
     this.st.kicked = this.kicked().filter(h => h !== a.hash);
     if (this.st.phase === 'lobby') { // in the lobby they sit down at once if the seat is still free
       a.waiting = false;
-      if (this.st.seats[s] === null) { this.st.seats[s] = a.id; a.seat = s; }
+      if (this.st.seats[s] === null) { if (a.seat >= 0) this.st.seats[a.seat] = null; this.st.seats[s] = a.id; a.seat = s; }
       this.touch();
       const lc = this.connOf.get(a.id);
       if (lc !== undefined) this.send(lc, { t: 'notice', k: 'mp.admitted', p: {} });
@@ -520,7 +520,7 @@ class Room {
     await this.changed();
   }
   async onMove(cid, me, o) {
-    if (this.st.phase !== 'hand' || me.seat < 0) return this.err(cid, 'mp.notNow');
+    if (this.st.phase !== 'hand' || me.seat < 0 || me.waiting) return this.err(cid, 'mp.notNow');
     if (!this.game.toAct().includes(me.seat)) return this.err(cid, 'mp.notYourTurn');
     if (!this.act(me.seat, o.m)) return this.err(cid, 'mp.illegal');
     this.touch();

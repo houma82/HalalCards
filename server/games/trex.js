@@ -21,7 +21,7 @@ function create(W, rules, seed) {
   const out = n => Array.from(new Int32Array(W.memory.buffer, W.out_ptr(), 256).slice(0, n));
   const kind = rules.complex ? KINDS.complex : KINDS.kingdoms;
   W.init(seed >>> 0);
-  W.set_options(rules.partnership ? 1 : 0, rules.redeal2 === false ? 0 : 1);
+  W.set_options(rules.partnership ? 1 : 0, rules.redeal2 === true ? 1 : 0); // rooms saved before the rule have no key: off, as they were played
   let carry = null, declared = [null, null, null, null];
   const ownerOf = c => (c.first < 0 ? -1 : (c.first + c.kingdom) % 4);
   const begin = (scores, c) => {

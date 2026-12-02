@@ -155,6 +155,40 @@ test('kick in the lobby: closed, gone, and back only as a request the host admit
   assert.deepStrictEqual(env.errors, []);
 });
 
+test('a kicked person asking to come back cannot sit, move or hold two seats', async () => {
+  const env = H.newEnv();
+  await env.room.create('tarneeb');
+  const a = await env.join('Ali'), b = await env.join('Badr');
+  await a.send({ t: 'sit', seat: 0 });
+  await b.send({ t: 'sit', seat: 1 });
+  await a.send({ t: 'kick', id: b.last('welcome').you });
+  const b2 = await env.join('Badr', b.token);
+  await b2.send({ t: 'sit', seat: 1 });
+  assert.strictEqual(b2.last('error').k, 'mp.notNow', 'only the host lets them in');
+  assert.deepStrictEqual(env.room.st.seats, [env.room.st.seats[0], null, null, null]);
+  const ask = a.last('asks').list[0];
+  await a.send({ t: 'admit', id: ask.id, seat: 2 });
+  assert.strictEqual(env.room.st.seats.filter(x => x === ask.id).length, 1);
+});
+
+test('a waiting person cannot move even if a seat number is set', async () => {
+  const { env, a, b } = await started();
+  const c = await env.join('Carl');
+  const p = env.room.person(c.last('welcome').you);
+  p.seat = env.room.game.toAct()[0]; // as if a stale seat were left on an asker
+  await c.send({ t: 'move', m: { play: 0 } });
+  assert.strictEqual(c.last('error').k, 'mp.notNow');
+});
+
+test('the lobby lists at most 8 unseated people', async () => {
+  const env = H.newEnv();
+  await env.room.create('tarneeb');
+  const a = await env.join('Ali');
+  for (let i = 0; i < 10; i++) env.room.st.people.push({ id: 100 + i, name: 'P' + i, seat: -1, waiting: true, wantSeat: -1, hash: 'h' + i });
+  await env.room.changed();
+  assert.strictEqual(a.last('lobby').people.length, 8);
+});
+
 test('kick mid-game: a bot takes the seat, the game goes on, the kicked player may ask again', async () => {
   const { env, a, b } = await started();
   await a.send({ t: 'kick', id: b.last('welcome').you });

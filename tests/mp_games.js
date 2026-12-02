@@ -358,6 +358,17 @@ test('Trex: a layout pass only without a legal card; bots and the timer pass for
   assert.ok(checked >= 3, `passes seen: ${checked}`);
 });
 
+test('Trex: rules saved before the redeal rule existed (no redeal2) play on without redealing', async () => {
+  const deal = Array.from({ length: 52 }, (_, c) => c % 4);
+  for (const [two, other] of [[0, 1], [26, 5], [39, 9]]) { deal[other] = deal[two]; deal[two] = 1; }
+  const mod = H.games.trex, W = await H.instantiate(mod);
+  const g = mod.create(W, { partnership: true, complex: false }, 1);
+  const { scores, carry } = g.newGame();
+  assert.strictEqual(g.load(0, deal, scores, carry), true);
+  assert.strictEqual(g.apply(0, { contract: 4 }), true);
+  assert.strictEqual(g.phase(), 'play', 'a missing key reads as off, so an old room replays as it was played');
+});
+
 test('Trex: four 2s in one hand redeal when Trex is chosen; the holder is named and the same owner chooses again', async () => {
   const deal = Array.from({ length: 52 }, (_, c) => c % 4); // the 7 of hearts (44) is seat 0's
   for (const [two, other] of [[0, 1], [26, 5], [39, 9]]) { deal[other] = deal[two]; deal[two] = 1; } // seat 1 gets every 2
