@@ -1366,8 +1366,8 @@ function render(status) {
   $('kingdoms').innerHTML = kingdomGrid();
   $('log').innerHTML = S.log.map(l => `<div>${logLine(l)}</div>`).join('');
   $('log').scrollTop = 1e6;
-  const kind = coachKind();
-  if (kind === 'contract' || kind === 'double') Sound.turn(kind);
+  const decision = coachKind();
+  if (decision === 'contract' || decision === 'double') Sound.turn(decision);
   if (!S.busy && wantsCheck()) coachCheck();
 }
 
