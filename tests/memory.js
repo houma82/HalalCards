@@ -154,7 +154,7 @@ const CFG = {
     resets: [W => W.start_deal(0), W => (setDeal(W), W.load_deal(0))],
   },
 };
-const ENABLED = (process.env.MEM_GAMES || 'leekha').split(',');
+const ENABLED = (process.env.MEM_GAMES || 'leekha,tarneeb').split(',');
 function setDeal(W) { const o = new Int32Array(W.memory.buffer, W.out_ptr(), 52); for (let c = 0; c < 52; c++) o[c] = c % 4; }
 const forgotten = (W, s) => list(W, W.forgotten_list(s));
 const held = W => new Set([0, 1, 2, 3].flatMap(s => list(W, W.hand_list(s))));
@@ -242,7 +242,7 @@ for (const g of ENABLED) {
   }
 
   // Imagined deals: true hand sizes, the seat's own hand, nothing visible or remembered as played dealt.
-  let checked = 0;
+  let checked = 0, back = 0;
   for (let seed = 400; seed < 440; seed++) {
     play(W, seed, seedOpts(g, seed, { recall: [0, 1000, 1000, 1000], onTurn: (W, seat) => {
       if (seat === 0 || (g === 'trex' && W.get_contract() === 4)) return;
@@ -252,6 +252,7 @@ for (const g of ENABLED) {
       const o = list(W, 52), count = [0, 0, 0, 0];
       for (let c = 0; c < 52; c++) {
         if (o[c] >= 0) count[o[c]]++;
+        if (o[c] >= 0 && f.has(c)) back++;
         if (mine.includes(c)) assert.strictEqual(o[c], seat, `${g}: own card ${c}`);
         else if (o[c] === seat) assert.fail(`${g}: card ${c} dealt to the seat imagining`);
         if (visible.has(c) || (!h.has(c) && !f.has(c))) assert.strictEqual(o[c], -1, `${g}: card ${c} is known to be played`);
@@ -261,6 +262,7 @@ for (const g of ENABLED) {
     } }));
   }
   assert(checked > 100, `${g}: only ${checked} imagined deals checked`);
+  assert(back > checked, `${g}: forgotten cards came back into imagined hands only ${back} times`);
 
   // The coach (seat 0, perfect memory) sees the same whatever the other seats forget, and forgetting
   // never changes the table: the same cards give the same result.

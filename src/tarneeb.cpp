@@ -100,6 +100,7 @@ static int scoreHand(const int tricks[2], int bidder, int bid, int d[2]) {
 struct Persona { int sims; float noise; int mode; }; // mode: bit 1 reads bids, bit 2 bids by expected game value, bit 4 knows table dealing's hand shapes
 static Persona personas[4];
 static void initPersonas() { for (int s = 0; s < 4; s++) personas[s] = {60, 0.05f, 0}; }
+static void clearMemory();
 
 // ---------- Styles: habits played after the search when nearly as good (see the personalities spec) ----------
 struct Style { int id; float cardTol, bidTol, rate; }; // id 0 Steady, 1 Bold bidder, 2 Cautious, 3 Partner's backer, 4 Spoiler
@@ -378,6 +379,42 @@ static float handValue(const State& st, int t, int bidder, int bid) {
 
 // Deals the cards `me` cannot see, consistent with the known voids; the most constrained seats first.
 static bool dealRespectingVoids(const State& real, int me, State& out);
+// ---------- Memory ----------
+// Bots may forget played cards and voids, by importance and age, as people do. mem.recall[s] is the per mille
+// chance per finished trick that seat s forgets a small card; 0 is perfect memory and draws no random
+// numbers, so a perfect bot plays exactly as before.
+struct Memory { int recall[4]; u64 forgot[4], inf[4][4]; };  // inf[me][s]: the voids of s that me forgot
+static Memory mem;
+static const int FADE_FAST = 6, FADE_MED = 3, FADE_SLOW = 1, FADE_DIV = 6000;
+static void clearMemory() { for (int s = 0; s < 4; s++) { mem.forgot[s] = 0; for (int t = 0; t < 4; t++) mem.inf[s][t] = 0; } }
+static bool anyRecall() { return mem.recall[0] | mem.recall[1] | mem.recall[2] | mem.recall[3]; }
+static int fadeWeight(int c) { return (G.trump >= 0 && suitOf(c) == G.trump) ? FADE_SLOW : rankOf(c) >= 11 ? FADE_MED : FADE_FAST; }  // trumps stay longest
+static void fadeAfterTrick() {
+  u64 last = 0;
+  for (int i = 0; i < 4; i++) if (lastTrick[i] >= 0) last |= bit(lastTrick[i]);
+  for (int me = 0; me < 4; me++) {
+    int rate = mem.recall[me];
+    if (!rate) continue;
+    for (u64 m = G.played & ~last & ~mem.forgot[me]; m; m &= m - 1) {
+      int c = lowestBit(m);
+      if (rndInt(FADE_DIV) < rate * fadeWeight(c)) mem.forgot[me] |= bit(c);
+    }
+    for (int s = 0; s < 4; s++) {
+      if (s == me) continue;
+      for (int x = 0; x < 4; x++) {
+        u64 k = G.voids[s] & suitMask(x) & ~mem.inf[me][s];
+        if (k && rndInt(FADE_DIV) < rate * FADE_MED) mem.inf[me][s] |= k;
+      }
+    }
+  }
+}
+// What seat me remembers of the table: forgotten cards may still be out, forgotten voids are gone.
+static void viewOf(const State& real, int me, State& v) {
+  v = real;
+  v.played &= ~mem.forgot[me];
+  for (int s = 0; s < 4; s++) { v.playedBy[s] &= ~mem.forgot[me]; v.voids[s] &= ~mem.inf[me][s]; }
+}
+
 static void sampleWorld(const State& real, int me, State& out) {
   out = real;
   u64 unknown = ALL & ~real.played & ~real.hand[me];
@@ -398,9 +435,9 @@ static void sampleWorld(const State& real, int me, State& out) {
       out.hand[s] = got;
       rest &= ~got;
     }
-    if (ok) return;
+    if (ok) { out.played = real.played | rest; return; }  // cards left over were played (none with perfect memory)
   }
-  if (dealRespectingVoids(real, me, out)) return;
+  if (dealRespectingVoids(real, me, out)) { out.played = ALL & ~(out.hand[0] | out.hand[1] | out.hand[2] | out.hand[3]); return; }
   // Unreachable while voids come from real plays; if they ever conflict, still deal every hand in full.
   u64 rest = ALL & ~real.played & ~real.hand[me];
   for (int s = 0; s < 4; s++) {
@@ -409,17 +446,19 @@ static void sampleWorld(const State& real, int me, State& out) {
     for (int k = popc(real.hand[s]); k > 0; k--) { int c = nthBit(rest, rndInt(popc(rest))); got |= bit(c); rest &= ~bit(c); }
     out.hand[s] = got;
   }
+  out.played = ALL & ~(out.hand[0] | out.hand[1] | out.hand[2] | out.hand[3]);
 }
 
 // Whether cards still to deal (per suit) fit the seats' room given the voids: for every set of seats,
 // the cards only those seats may hold must fit in their room (Hall's condition, which is enough here).
-static bool canDeal(const int left[4], const int room[4], const u64 voids[4], int me) {
-  for (int set = 1; set < 16; set++) {
+// A sink with room `sink` stands for forgotten cards that were in fact played: it takes any card.
+static bool canDeal(const int left[4], const int room[4], const u64 voids[4], int me, int sink) {
+  for (int set = 1; set < (sink ? 32 : 16); set++) {
     if (set & (1 << me)) continue;
-    int cap = 0, need = 0;
+    int cap = (set & 16) ? sink : 0, need = 0;
     for (int s = 0; s < 4; s++) if (set & (1 << s)) cap += room[s];
     for (int x = 0; x < 4; x++) {
-      bool onlyHere = true;
+      bool onlyHere = sink == 0 || (set & 16);
       for (int s = 0; s < 4; s++) if (s != me && !(set & (1 << s)) && !(voids[s] & suitMask(x))) onlyHere = false;
       if (onlyHere) need += left[x];
     }
@@ -432,22 +471,26 @@ static bool canDeal(const int left[4], const int room[4], const u64 voids[4], in
 // leaves the rest dealable, chosen in proportion to the room it has left.
 static bool dealRespectingVoids(const State& real, int me, State& out) {
   u64 unknown = ALL & ~real.played & ~real.hand[me];
-  int room[4] = {0, 0, 0, 0}, left[4];
-  for (int s = 0; s < 4; s++) if (s != me) { room[s] = popc(real.hand[s]); out.hand[s] = 0; }
+  int room[4] = {0, 0, 0, 0}, left[4], sink = popc(unknown);
+  for (int s = 0; s < 4; s++) if (s != me) { room[s] = popc(real.hand[s]); out.hand[s] = 0; sink -= room[s]; }
   for (int x = 0; x < 4; x++) left[x] = popc(unknown & suitMask(x));
-  if (!canDeal(left, room, real.voids, me)) return false;
+  if (!canDeal(left, room, real.voids, me, sink)) return false;
   for (u64 m = unknown; m; m &= m - 1) {
-    int c = lowestBit(m), x = suitOf(c), w[4] = {0, 0, 0, 0}, total = 0;
+    int c = lowestBit(m), x = suitOf(c), w[5] = {0, 0, 0, 0, 0}, total = 0;
     left[x]--;
     for (int s = 0; s < 4; s++) {
       if (s == me || room[s] == 0 || (real.voids[s] & suitMask(x))) continue;
       room[s]--;
-      if (canDeal(left, room, real.voids, me)) { w[s] = room[s] + 1; total += w[s]; }
+      if (canDeal(left, room, real.voids, me, sink)) { w[s] = room[s] + 1; total += w[s]; }
       room[s]++;
     }
+    if (sink > 0) { sink--; if (canDeal(left, room, real.voids, me, sink)) { w[4] = sink + 1; total += w[4]; } sink++; }
     if (total == 0) return false;
     int r = rndInt(total);
-    for (int s = 0; s < 4; s++) { if (r < w[s]) { out.hand[s] |= bit(c); room[s]--; break; } r -= w[s]; }
+    for (int s = 0; s < 5; s++) {
+      if (r < w[s]) { if (s < 4) { out.hand[s] |= bit(c); room[s]--; } else sink--; break; }
+      r -= w[s];
+    }
   }
   return true;
 }
@@ -524,8 +567,10 @@ static void sampleWorldBids(const State& real, int me, State& out) {
   out = cand[CANDIDATES - 1];
 }
 static void sampleFor(int seat, State& out) {
-  if (personas[seat & 3].mode & 1) sampleWorldBids(G, seat & 3, out);
-  else sampleWorld(G, seat & 3, out);
+  static State v;
+  viewOf(G, seat & 3, v);
+  if (personas[seat & 3].mode & 1) sampleWorldBids(v, seat & 3, out);
+  else sampleWorld(v, seat & 3, out);
 }
 
 EXPORT(sample_strength) float sample_strength(int seat, int q, int n) {
@@ -872,7 +917,16 @@ EXPORT(init) void init(u32 seed) {
   if (!rngS) rngS = 1;
   for (int i = 0; i < 8; i++) rnd();
   initPersonas();
+  for (int s = 0; s < 4; s++) mem.recall[s] = 0;
+  clearMemory();
   initStyles();
+}
+
+// Reseeds only the random stream (tests and the match scripts).
+EXPORT(set_seed) void set_seed(u32 seed) {
+  rngS = 0x9E3779B97F4A7C15ull ^ ((u64)seed * 0xD1B54A32D192ED03ull);
+  if (!rngS) rngS = 1;
+  for (int i = 0; i < 8; i++) rnd();
 }
 
 static int optEndMade = 0, endAt = 13;
@@ -899,6 +953,7 @@ static void resetHand(int dealer) {
   lastLeader = -1;
   endAt = 13;
   for (int i = 0; i < 4; i++) lastTrick[i] = -1;
+  clearMemory();
 }
 
 // One overhand shuffle: small packets peeled off the top land on each other, so the packets' order
@@ -1056,6 +1111,8 @@ EXPORT(play) int play(int card) {
   if (phase != 2 || card < 0 || card > 51 || !(legalMask(G, G.turn) & bit(card))) return -2;
   hist[histLen++] = card;
   int ld = G.leader;
+  if (anyRecall() && G.trickLen && suitOf(card) != suitOf(G.trick[0]))  // shown void again: everyone remembers it
+    for (int me = 0; me < 4; me++) mem.inf[me][G.turn] &= ~suitMask(suitOf(G.trick[0]));
   int r = applyMove(G, card);
   if (r >= 0) {
     for (int i = 0; i < 4; i++) { lastTrick[i] = G.trick[i]; pile[r & 1][pileN[r & 1]++] = G.trick[i]; }
@@ -1072,8 +1129,36 @@ EXPORT(play) int play(int card) {
       G.tricks[0] = keep[0]; G.tricks[1] = keep[1];
     }
     if (G.tricksDone == 13) phase = 3;
+    else if (anyRecall()) fadeAfterTrick();
   }
   return r;
+}
+
+EXPORT(set_recall) void set_recall(int seat, int permille) {
+  mem.recall[seat & 3] = permille < 0 ? 0 : permille > 1000 ? 1000 : permille;
+}
+EXPORT(get_recall) int get_recall(int seat) { return mem.recall[seat & 3]; }
+// The played cards seat has forgotten.
+EXPORT(forgotten_list) int forgotten_list(int seat) {
+  int n = 0;
+  for (u64 m = mem.forgot[seat & 3]; m; m &= m - 1) OUT[n++] = lowestBit(m);
+  return n;
+}
+// The cards seat me no longer remembers seat s cannot hold (whole suits).
+EXPORT(forgotten_inf) int forgotten_inf(int me, int s) {
+  int n = 0;
+  for (u64 m = mem.inf[me & 3][s & 3]; m; m &= m - 1) OUT[n++] = lowestBit(m);
+  return n;
+}
+// Test helper: one deal as seat imagines it now. OUT[c] is the seat holding card c, or -1 if played.
+EXPORT(sample_world) int sample_world(int seat) {
+  State w;
+  sampleFor(seat & 3, w);
+  for (int c = 0; c < 52; c++) {
+    OUT[c] = -1;
+    for (int s = 0; s < 4; s++) if (w.hand[s] & bit(c)) OUT[c] = s;
+  }
+  return 52;
 }
 
 EXPORT(ended_at) int ended_at() { return endAt; }
@@ -1110,6 +1195,7 @@ struct Snapshot {
 };
 static Snapshot snaps[32];
 static bool snapUsed[32];
+static Memory memSnaps[32];
 
 EXPORT(save_state) int save_state(int slot) {
   if (slot < 0 || slot >= 32) return 0;
@@ -1124,6 +1210,7 @@ EXPORT(save_state) int save_state(int slot) {
   for (int i = 0; i < 40; i++) s.bidLogSuit[i] = bidLogSuit[i];
   s.histLen = histLen;
   for (int t = 0; t < 2; t++) { s.pileN[t] = pileN[t]; for (int i = 0; i < 52; i++) s.pile[t][i] = pile[t][i]; }
+  memSnaps[slot] = mem;
   snapUsed[slot] = true;
   return 1;
 }
@@ -1131,6 +1218,7 @@ EXPORT(save_state) int save_state(int slot) {
 EXPORT(load_state) int load_state(int slot) {
   if (slot < 0 || slot >= 32 || !snapUsed[slot]) return 0;
   const Snapshot& s = snaps[slot];
+  mem = memSnaps[slot];
   G = s.g; rngS = s.rng; phase = s.phase; bidTurn = s.bidTurn; highBid = s.highBid; highBidder = s.highBidder; highSuit = s.highSuit;
   for (int i = 0; i < 4; i++) { bidOf[i] = s.bidOf[i]; bidSuit[i] = s.bidSuit[i]; lastTrick[i] = s.lastTrick[i]; }
   lastLeader = s.lastLeader; endAt = s.endAt;
