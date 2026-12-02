@@ -322,7 +322,46 @@ static void rollout(State& st) {
 }
 
 // Deal the cards `me` cannot see, consistent with everything public plus what `me` passed.
-static void sampleWorld(const State& real, int me, State& out) {
+// ---------- Memory ----------
+// Bots may forget played cards and what plays proved, by importance and age, as people do. recall[s] is the
+// per mille chance per finished trick that seat s forgets a small card; 0 is perfect memory and draws no
+// random numbers, so a perfect bot plays exactly as before.
+static int recall[4];
+static u64 forgot[4];          // played cards each seat has forgotten
+static u64 forgotInf[4][4];    // forgotInf[me][s]: the bits of excl[s] that me has forgotten
+static const int FADE_FAST = 6, FADE_MED = 3, FADE_DIV = 6000;
+static void clearMemory() {
+  for (int s = 0; s < 4; s++) { forgot[s] = 0; for (int t = 0; t < 4; t++) forgotInf[s][t] = 0; }
+}
+// The leekhas show in the table's points, and a seat knows what it passed and received.
+static u64 neverFade(int me) { return LEEKHAS | passedMask[me] | passedMask[(me + 3) & 3]; }
+static int fadeWeight(int c) { return rankOf(c) >= 11 ? FADE_MED : FADE_FAST; }  // kings and aces stay longer
+static void fadeAfterTrick() {
+  u64 last = 0;
+  for (int i = 0; i < 4; i++) if (lastTrick[i] >= 0) last |= bit(lastTrick[i]);
+  for (int me = 0; me < 4; me++) {
+    int rate = recall[me];
+    if (!rate) continue;
+    for (u64 m = G.played & ~last & ~forgot[me] & ~neverFade(me); m; m &= m - 1) {
+      int c = lowestBit(m);
+      if (rndInt(FADE_DIV) < rate * fadeWeight(c)) forgot[me] |= bit(c);
+    }
+    for (int s = 0; s < 4; s++) {
+      if (s == me) continue;
+      for (int x = 0; x < 4; x++) {
+        u64 k = G.excl[s] & suitMask(x) & ~forgotInf[me][s];
+        if (k && rndInt(FADE_DIV) < rate * FADE_MED) forgotInf[me][s] |= k;
+      }
+    }
+  }
+}
+static bool anyRecall() { return recall[0] | recall[1] | recall[2] | recall[3]; }
+
+static void sampleWorld(const State& seen, int me, State& out) {
+  // Imagine from what this seat remembers: forgotten cards may still be out, forgotten inferences are gone.
+  State real = seen;
+  real.played &= ~forgot[me];
+  for (int s = 0; s < 4; s++) real.excl[s] &= ~forgotInf[me][s];
   out = real;
   u64 unknown = ALL & ~real.played & ~real.hand[me];
   int need[4];
@@ -337,6 +376,9 @@ static void sampleWorld(const State& real, int me, State& out) {
   int cards[52], n = 0;
   for (u64 m = unknown; m; m &= m - 1) cards[n++] = lowestBit(m);
   int order[52], cnt[52];
+  // Cards beyond the hands' known sizes were played: a sink takes them (none with perfect memory).
+  int spare = n;
+  for (int s = 0; s < 4; s++) spare -= need[s];
 
   for (int attempt = 0; attempt < 40; attempt++) {
     bool useExcl = attempt < 30;
@@ -345,6 +387,7 @@ static void sampleWorld(const State& real, int me, State& out) {
       int k = 0;
       for (int s = 0; s < 4; s++)
         if (s != me && need[s] > 0 && !(useExcl && (real.excl[s] & bit(cards[i])))) k++;
+      if (spare > 0) k++;
       cnt[i] = k; order[i] = i;
     }
     for (int i = 1; i < n; i++) {  // most constrained cards first
@@ -352,24 +395,32 @@ static void sampleWorld(const State& real, int me, State& out) {
       while (j >= 0 && cnt[order[j]] > cnt[x]) { order[j + 1] = order[j]; j--; }
       order[j + 1] = x;
     }
-    int cap[4] = {need[0], need[1], need[2], need[3]};
+    int cap[4] = {need[0], need[1], need[2], need[3]}, sink = spare;
     u64 a[4] = {base[0], base[1], base[2], base[3]};
     bool ok = true;
     for (int i = 0; i < n && ok; i++) {
       int c = cards[order[i]];
-      int tot = 0;
+      int tot = sink > 0 ? sink : 0;
       for (int s = 0; s < 4; s++)
         if (s != me && cap[s] > 0 && !(useExcl && (real.excl[s] & bit(c)))) tot += cap[s];
       if (tot == 0) { ok = false; break; }
       int r = rndInt(tot);
+      if (sink > 0) { if (r < sink) { sink--; continue; } r -= sink; }
       for (int s = 0; s < 4; s++) {
         if (s == me || cap[s] <= 0 || (useExcl && (real.excl[s] & bit(c)))) continue;
         if (r < cap[s]) { a[s] |= bit(c); cap[s]--; break; }
         r -= cap[s];
       }
     }
-    if (ok) { for (int s = 0; s < 4; s++) out.hand[s] = a[s]; rehash(out); return; }
+    if (ok) {
+      for (int s = 0; s < 4; s++) out.hand[s] = a[s];
+      if (spare) out.played = ALL & ~(a[0] | a[1] | a[2] | a[3]);
+      rehash(out);
+      return;
+    }
   }
+  // Every attempt failed (it does not happen in practice): keep the true hands, with played matching them.
+  if (spare) { out.played = ALL & ~(out.hand[0] | out.hand[1] | out.hand[2] | out.hand[3]); rehash(out); }
 }
 
 // ---------- Perfect-information solver ----------
@@ -836,7 +887,8 @@ EXPORT(init) void init(u32 seed) {
   rngS = 0x9E3779B97F4A7C15ull ^ ((u64)seed * 0xD1B54A32D192ED03ull);
   if (!rngS) rngS = 1;
   for (int i = 0; i < 8; i++) rnd();
-  for (int s = 0; s < 4; s++) { personas[s] = {300, 0.f, 1.f, 1.f, 0.5f, 0.f}; styleOf[s] = 0; tiltedOf[s] = 0; habitCount[s] = 0; }
+  for (int s = 0; s < 4; s++) { personas[s] = {300, 0.f, 1.f, 1.f, 0.5f, 0.f}; styleOf[s] = 0; tiltedOf[s] = 0; habitCount[s] = 0; recall[s] = 0; }
+  clearMemory();
   initZobrist();
 }
 
@@ -896,6 +948,7 @@ EXPORT(set_totals) void set_totals(float a, float b, float c, float d) {
 // Starts a hand from the dealt hands h, before passing: the player to the dealer's right leads.
 static void beginHand(const u64 h[4], int dealer) {
   for (int s = 0; s < 4; s++) { G.hand[s] = h[s]; G.excl[s] = 0; G.pts[s] = 0; passedMask[s] = 0; }
+  clearMemory();
   G.played = 0;
   G.trickLen = 0;
   G.tricksDone = 0;
@@ -1009,6 +1062,7 @@ EXPORT(load_deal) int load_deal(int leader) {
   for (int c = 0; c < 52; c++) { if (OUT[c] < 0 || OUT[c] > 3) return 0; h[OUT[c]] |= bit(c); }
   for (int s = 0; s < 4; s++) if (popc(h[s]) != 13) return 0;
   for (int s = 0; s < 4; s++) { G.hand[s] = h[s]; G.excl[s] = 0; G.pts[s] = 0; passedMask[s] = 0; dealt[s] = h[s]; }
+  clearMemory();
   G.played = 0; G.trickLen = 0; G.tricksDone = 0; G.qsTaker = -1;
   G.leader = G.turn = leader & 3;
   rehash(G);
@@ -1048,13 +1102,49 @@ EXPORT(play) int play(int card) {
   if (card < 0 || card > 51 || G.tricksDone >= 13) return -2;
   if (!(legalMask(G, G.turn) & bit(card))) return -2;
   int ld = G.leader;
+  if (anyRecall()) {
+    // A play that proves something again is remembered again by everyone.
+    State t = G;
+    int p = G.turn;
+    t.excl[p] = 0;
+    inferPlay(t, p, card);
+    for (int me = 0; me < 4; me++) forgotInf[me][p] &= ~t.excl[p];
+  }
   int r = applyMove(G, card);
   if (histLen < 52) history[histLen++] = card;
   if (r >= 0) {
     for (int i = 0; i < 4; i++) lastTrick[i] = G.trick[i];
     lastLeader = ld;
+    if (G.tricksDone < 13 && anyRecall()) fadeAfterTrick();
   }
   return r;
+}
+
+EXPORT(set_recall) void set_recall(int seat, int permille) {
+  recall[seat & 3] = permille < 0 ? 0 : permille > 1000 ? 1000 : permille;
+}
+EXPORT(get_recall) int get_recall(int seat) { return recall[seat & 3]; }
+// The played cards seat has forgotten.
+EXPORT(forgotten_list) int forgotten_list(int seat) {
+  int n = 0;
+  for (u64 m = forgot[seat & 3]; m; m &= m - 1) OUT[n++] = lowestBit(m);
+  return n;
+}
+// The cards seat me no longer remembers seat s cannot hold.
+EXPORT(forgotten_inf) int forgotten_inf(int me, int s) {
+  int n = 0;
+  for (u64 m = forgotInf[me & 3][s & 3]; m; m &= m - 1) OUT[n++] = lowestBit(m);
+  return n;
+}
+// Test helper: one deal as seat imagines it now. OUT[c] is the seat holding card c, or -1 if played.
+EXPORT(sample_world) int sample_world(int seat) {
+  State w;
+  sampleWorld(G, seat & 3, w);
+  for (int c = 0; c < 52; c++) {
+    OUT[c] = -1;
+    for (int s = 0; s < 4; s++) if (w.hand[s] & bit(c)) OUT[c] = s;
+  }
+  return 52;
 }
 
 EXPORT(ai_move) int ai_move(int seat) {
@@ -1230,6 +1320,8 @@ struct Snapshot {
   float totals[4];
   int lastTrick[4], lastLeader, dealLeader, histLen, history[52];
   int styleOf[4], tiltedOf[4];
+  int recall[4];
+  u64 forgot[4], forgotInf[4][4];
 };
 static const int SNAP_SLOTS = 32;
 static Snapshot snaps[SNAP_SLOTS];
@@ -1242,6 +1334,8 @@ EXPORT(save_state) int save_state(int slot) {
   for (int i = 0; i < 4; i++) {
     s.passed[i] = passedMask[i]; s.dealt[i] = dealt[i]; s.totals[i] = totals[i]; s.lastTrick[i] = lastTrick[i];
     s.styleOf[i] = styleOf[i]; s.tiltedOf[i] = tiltedOf[i];
+    s.recall[i] = recall[i]; s.forgot[i] = forgot[i];
+    for (int t = 0; t < 4; t++) s.forgotInf[i][t] = forgotInf[i][t];
   }
   s.rng = rngS; s.lastLeader = lastLeader; s.dealLeader = dealLeader; s.histLen = histLen;
   for (int i = 0; i < 52; i++) s.history[i] = history[i];
@@ -1256,6 +1350,8 @@ EXPORT(load_state) int load_state(int slot) {
   for (int i = 0; i < 4; i++) {
     passedMask[i] = s.passed[i]; dealt[i] = s.dealt[i]; totals[i] = s.totals[i]; lastTrick[i] = s.lastTrick[i];
     styleOf[i] = s.styleOf[i]; tiltedOf[i] = s.tiltedOf[i];
+    recall[i] = s.recall[i]; forgot[i] = s.forgot[i];
+    for (int t = 0; t < 4; t++) forgotInf[i][t] = s.forgotInf[i][t];
   }
   rngS = s.rng; lastLeader = s.lastLeader; dealLeader = s.dealLeader; histLen = s.histLen;
   for (int i = 0; i < 52; i++) history[i] = s.history[i];
