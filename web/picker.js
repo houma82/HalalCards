@@ -54,6 +54,7 @@ async function installApp() {
   if (!installPrompt) return;
   const p = installPrompt;
   installPrompt = null;
+  SettingsUI.setInstall(null);
   p.prompt();
   await p.userChoice.catch(() => {});
 }
@@ -81,6 +82,7 @@ function setupPwa() {
   window.addEventListener('beforeinstallprompt', e => {
     e.preventDefault();
     installPrompt = e;
+    SettingsUI.setInstall(installApp);
     let dismissed = false;
     try { dismissed = localStorage.getItem('leekha-install-dismissed') === '1'; } catch (err) {}
     if (!dismissed && $('banner').hidden)
@@ -90,7 +92,8 @@ function setupPwa() {
   });
   window.addEventListener('appinstalled', () => {
     installPrompt = null;
-      hideBanner();
+    SettingsUI.setInstall(null);
+    hideBanner();
   });
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
   const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone; // i18n-ok
@@ -128,10 +131,11 @@ $('joinForm').addEventListener('submit', async e => {
 
 function relang() {
   if (joinKey) joinSay(joinKey);
-  $('btnLang').textContent = I18n.lang() === 'ar' ? 'EN' : 'ع'; // i18n-ok: the other language's own name
+  SettingsUI.relang();
   if (bannerArgs) showBanner(...bannerArgs);
 }
-$('btnLang').addEventListener('click', () => I18n.setLang(I18n.lang() === 'ar' ? 'en' : 'ar'));
+$('btnApp').innerHTML = UI.icon('gear');
+$('btnApp').addEventListener('click', () => SettingsUI.open());
 I18n.onChange = relang;
 I18n.init();
 relang();

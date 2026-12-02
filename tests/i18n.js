@@ -205,7 +205,7 @@ function freshI18n(storage) {
   }
 
   // Keys used in the pages and stats.js
-  const sources = ['index.html', 'leekha.html', 'tarneeb.html', 'four-hundred.html', 'picker.js', 'leekha.js', 'tarneeb.js', 'four-hundred.js', 'trex.html', 'trex.js', 'stats.js', 'mp.js', 'mp-ui.js', 'mp-page.js'].map(f => [f, fs.readFileSync(path.join(WEB, f), 'utf8')]);
+  const sources = ['index.html', 'leekha.html', 'tarneeb.html', 'four-hundred.html', 'picker.js', 'leekha.js', 'tarneeb.js', 'four-hundred.js', 'trex.html', 'trex.js', 'stats.js', 'mp.js', 'mp-ui.js', 'mp-page.js', 'settings-ui.js'].map(f => [f, fs.readFileSync(path.join(WEB, f), 'utf8')]);
   const used = new Set();
   for (const [f, src] of sources) {
     for (const m of src.matchAll(/data-t(?:-html|-title|-aria|-placeholder)?="([^"]+)"/g)) used.add(m[1]);

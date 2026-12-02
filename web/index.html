@@ -114,13 +114,22 @@ h1 { font-family: "Reem Kufi", "Rubik", sans-serif; font-weight: 700; font-size:
 dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--ink); padding: 18px 20px; max-width: min(520px, 92vw); }
 dialog::backdrop { background: rgba(10, 6, 3, .55); }
 dialog h3 { margin: 0 0 10px; font-size: 22px; }
+fieldset { border: 1px solid var(--line); border-radius: 10px; margin: 0 0 12px; padding: 8px 12px 10px; }
+legend { font-weight: 600; padding: 0 4px; }
+.opt { display: grid; grid-template-columns: 20px 1fr; gap: 4px 8px; margin: 6px 0; font-size: 14px; }
+.opt small { grid-column: 2; color: var(--muted); font-size: 12.5px; }
+.row { display: flex; gap: 10px; align-items: center; margin: 6px 0; font-size: 14px; flex-wrap: wrap; }
+.dlg-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+/* Shared with settings-ui.js (same block in the five pages). */
+#dlgApp .lang-row .btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+#dlgApp input[type="range"] { flex: 1; min-width: 120px; accent-color: var(--accent); }
 </style>
 </head>
 <body>
 <div class="app">
   <div class="banner" id="banner" role="status" hidden></div>
   <div class="pk-head"><h1 data-t="pk.title">HalalCards</h1>
-    <button type="button" class="icon-btn" id="btnLang" data-t-title="c.langSwitch" data-t-aria="c.langSwitch">ع</button></div><!-- i18n-ok: the other language's own name -->
+    <button type="button" class="icon-btn" id="btnApp" data-t-title="c.appSettings" data-t-aria="c.appSettings"></button></div>
   <p class="lead" data-t="pk.lead">Lebanese card games against computer players. Pick a game.</p>
   <div class="games">
     <a class="game" href="leekha.html" id="playLeekha">
@@ -171,6 +180,9 @@ dialog h3 { margin: 0 0 10px; font-size: 22px; }
 <script src="i18n.js"></script>
 <script src="ui.js"></script>
 <script src="text-common.js"></script>
+<script src="app-settings.js"></script>
+<script src="sound.js"></script>
+<script src="settings-ui.js"></script>
 <script src="mp.js"></script>
 <script src="picker.js"></script>
 </body>

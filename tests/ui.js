@@ -54,7 +54,7 @@ const ticks = async n => { for (let i = 0; i < n; i++) await 0; };
   ok(UI.chip(12, 'green 1').endsWith('>1</span>'), 'ace shows 1');
   ok(UI.chip(36, '<b>"x"</b>').includes('aria-label="&lt;b&gt;&quot;x&quot;&lt;/b&gt;"'), 'labels are escaped');
   ok(UI.dot(3, 'red') === '<span class="dot s3" role="img" aria-label="red"></span>', 'dot markup');
-  for (const n of ['home', 'gear', 'restart', 'stats', 'bulb', 'info', 'room', 'robot'])
+  for (const n of ['home', 'gear', 'restart', 'stats', 'bulb', 'info', 'room', 'robot', 'rules'])
     ok(/^<svg[^>]*viewBox="0 0 24 24"[^>]*aria-hidden="true"/.test(UI.icon(n)) && UI.icon(n).includes('currentColor'), 'icon ' + n);
   ok(UI.icon('nope') === '', 'unknown icon is empty');
   { // Escape closes an open style popover only, so a dialog around it stays open.
