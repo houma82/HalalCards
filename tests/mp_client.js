@@ -45,6 +45,7 @@ test('the reader accepts every message of a real game, its lobby and a late join
   await a.send({ t: 'sit', seat: 0 });
   await b.send({ t: 'sit', seat: 1 });
   await a.send({ t: 'setup', rules: { target: 31, suitLimit: true }, bots: [null, null, { level: 'easy', style: 1 }, { level: 'easy', style: 4 }], timer: 30 });
+  await b.send({ t: 'ready', on: true });
   await a.send({ t: 'start' });
   const late = await env.join('Late');
   await a.send({ t: 'ping' });
@@ -67,6 +68,7 @@ for (const [game, rules] of [['400', { target: 31, win13: true }], ['leekha', {}
     await a.send({ t: 'sit', seat: 0 });
     await b.send({ t: 'sit', seat: 2 });
     await a.send({ t: 'setup', rules, bots: [null, { level: 'easy', style: 1 }, null, { level: 'easy', style: 4 }], timer: 30 });
+    await b.send({ t: 'ready', on: true });
     await a.send({ t: 'start' });
     const late = await env.join('Late');
     await H.drive(env, [a, b], () => env.room.st.phase === 'gameOver');

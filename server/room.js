@@ -11,9 +11,10 @@ const HOLD_MS = 60000, IDLE_MS = 30 * 60000, LOBBY_MS = 10 * 60000, NEXT_MS = 30
 // changed networks) and is closed, which starts the usual hold.
 const ALIVE_MS = 75000;
 const FILL = { level: 'normal', style: 0 }; // the default bot, and the one that plays for a dropped or slow player
-const HOST_ONLY = new Set(['setup', 'start', 'rematch', 'admit', 'refuse']);
+const HOST_ONLY = new Set(['setup', 'start', 'rematch', 'admit', 'refuse', 'kick']);
+const KICKED_MAX = 16; // token hashes of kicked people, newest last: they come back only as a request to the host
 const HANDLERS = { sit: 'onSit', stand: 'onStand', setup: 'onSetup', start: 'onStart', move: 'onMove', next: 'onNext',
-  rematch: 'onRematch', admit: 'onAdmit', refuse: 'onRefuse', leave: 'onLeave', ping: 'onPing' };
+  rematch: 'onRematch', admit: 'onAdmit', refuse: 'onRefuse', leave: 'onLeave', ping: 'onPing', ready: 'onReady', kick: 'onKick' };
 
 class Room {
   constructor({ games, store, clock, random, instantiate }) {
@@ -155,8 +156,10 @@ class Room {
       if (p.away) { p.away = false; this.noticeAll('mp.back', p); }
     } else {
       if (this.st.phase !== 'lobby' && !this.freeSeats().length) { this.err(cid, 'mp.roomFull'); return this.close(cid); }
-      token = newToken(this.random);
-      p = { id: this.st.nextId++, name, hash: await hashToken(token), seat: -1, waiting: this.st.phase !== 'lobby', wantSeat: -1, away: false };
+      const kicked = !!hash && this.kicked().includes(hash); // keeps their token, so admitting them clears the mark
+      if (!kicked) token = newToken(this.random);
+      p = { id: this.st.nextId++, name, hash: kicked ? hash : await hashToken(token), seat: -1, waiting: this.st.phase !== 'lobby' || kicked,
+        wantSeat: -1, away: false, ready: false };
       this.st.people.push(p);
     }
     this.stop('hello:' + cid);
@@ -236,6 +239,7 @@ class Room {
   }
 
   // ---- people and messages ----
+  kicked() { return (this.st.kicked ||= []); }
   person(id) { return id === null || id === undefined ? null : this.st.people.find(p => p.id === id) || null; }
   eye(p) { return p.seat >= 0 ? p.seat : p.wantSeat >= 0 ? p.wantSeat : 0; } // the seat a person sees the table from
   // People playing at the table: seated and not replaced by a bot, or admitted for the next deal. A room is
@@ -278,11 +282,13 @@ class Room {
     const seats = [0, 1, 2, 3].map(i => {
       const s = T.unseat(i, e), q = this.person(this.st.seats[s]);
       return { name: q ? q.name : null, bot: !q ? this.st.bots[s] : q.away ? FILL : null,
-        connected: !!q && this.connOf.has(q.id), host: !!q && q.id === this.st.host };
+        connected: !!q && this.connOf.has(q.id), host: !!q && q.id === this.st.host,
+        ready: !!q && q.id !== this.st.host && !!q.ready, abs: s, id: q ? q.id : null };
     });
+    const people = this.st.people.filter(q => q.seat < 0).map(q => ({ id: q.id, name: q.name, waiting: q.waiting }));
     this.send(cid, { t: 'lobby', game: this.st.game, seats, rules: this.st.rules, bots: T.seats(this.st.bots, e), timer: this.st.timer,
       host: this.st.host === p.id, phase: this.st.phase, waiting: p.waiting, seated: p.seat >= 0, hand: this.st.handNo,
-      scores: this.st.scores && this.mod.turnScores(this.st.scores, e) });
+      scores: this.st.scores && this.mod.turnScores(this.st.scores, e), people });
   }
   sendView(cid, p) { this.send(cid, { t: 'view', V: this.game.view(this.eye(p), p.waiting) }); }
   sendViews() { for (const [cid, p] of this.bound()) this.sendView(cid, p); }
@@ -299,7 +305,7 @@ class Room {
   }
   sendAsks() {
     const h = this.person(this.st.host);
-    if (!h || !this.connOf.has(h.id) || this.st.phase === 'lobby') return;
+    if (!h || !this.connOf.has(h.id)) return;
     const e = this.eye(h), seats = this.freeSeats().map(s => T.seat(s, e));
     const list = this.st.people.filter(p => p.waiting && p.wantSeat < 0).map(p => ({ id: p.id, name: p.name, seats }));
     this.send(this.connOf.get(h.id), { t: 'asks', list });
@@ -345,6 +351,7 @@ class Room {
     if (me.seat >= 0) this.st.seats[me.seat] = null;
     this.st.seats[s] = me.id;
     me.seat = s;
+    me.ready = false;
     this.touch();
     await this.changed();
   }
@@ -353,6 +360,7 @@ class Room {
     if (me.seat < 0) return;
     this.st.seats[me.seat] = null;
     me.seat = -1;
+    me.ready = false;
     this.touch();
     await this.changed();
   }
@@ -364,6 +372,7 @@ class Room {
     this.st.rules = rules;
     this.st.bots = [0, 1, 2, 3].map(s => ({ ...(o.bots[T.seat(s, e)] || FILL) }));
     this.st.timer = o.timer;
+    for (const p of this.st.people) p.ready = false; // a new setup needs a new yes
     this.touch();
     await this.changed();
   }
@@ -371,6 +380,7 @@ class Room {
     if (this.st.phase !== 'lobby') return this.err(cid, 'mp.notNow');
     if (me.seat < 0) return this.err(cid, 'mp.sitFirst');
     if (this.players() < 2) return this.err(cid, 'mp.needTwo');
+    if (this.st.people.some(p => p.seat >= 0 && p.id !== this.st.host && this.connOf.has(p.id) && !p.ready)) return this.err(cid, 'mp.notReady');
     for (const p of this.st.people) {
       if (p.seat >= 0) continue;
       p.waiting = true; // unseated people ask the host for a seat, like late joiners
@@ -390,6 +400,15 @@ class Room {
     const a = this.st.people.find(p => p.id === o.id && p.waiting && p.wantSeat < 0);
     if (!a) return this.err(cid, 'mp.badMessage');
     const s = T.unseat(o.seat, this.eye(me));
+    this.st.kicked = this.kicked().filter(h => h !== a.hash);
+    if (this.st.phase === 'lobby') { // in the lobby they sit down at once if the seat is still free
+      a.waiting = false;
+      if (this.st.seats[s] === null) { this.st.seats[s] = a.id; a.seat = s; }
+      this.touch();
+      const lc = this.connOf.get(a.id);
+      if (lc !== undefined) this.send(lc, { t: 'notice', k: 'mp.admitted', p: {} });
+      return this.changed();
+    }
     if (!this.freeSeats().includes(s)) return this.err(cid, 'mp.seatTaken');
     a.wantSeat = s;
     this.touch();
@@ -406,6 +425,30 @@ class Room {
     const ac = this.connOf.get(a.id);
     if (ac !== undefined) this.err(ac, 'mp.refused');
     this.removePerson(a);
+    this.touch();
+    await this.changed();
+  }
+  async onReady(cid, me, o) {
+    if (this.st.phase !== 'lobby' || me.seat < 0 || me.id === this.st.host) return this.err(cid, 'mp.notNow');
+    me.ready = o.on;
+    this.touch();
+    await this.changed();
+  }
+  async onKick(cid, me, o) {
+    const p = this.person(o.id);
+    if (!p || p.id === this.st.host) return this.err(cid, 'mp.badMessage');
+    const pc = this.connOf.get(p.id);
+    if (pc !== undefined) this.err(pc, 'mp.kicked');
+    const k = this.kicked();
+    if (!k.includes(p.hash)) k.push(p.hash);
+    if (k.length > KICKED_MAX) k.splice(0, k.length - KICKED_MAX);
+    const seat = p.seat;
+    this.removePerson(p);
+    if (seat >= 0 && this.st.phase !== 'lobby') {
+      this.st.bots[seat] = { ...FILL };
+      this.noticeAll('mp.left', p);
+      this.schedule();
+    }
     this.touch();
     await this.changed();
   }

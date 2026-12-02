@@ -2,7 +2,7 @@
 // Every message a client sends is checked here, strictly, before the Room looks at it.
 const { TOKEN_RE } = require('./ids.js');
 
-const VERSION = 5; // raise when pages and server stop understanding each other (2: ping, 3: two players to play, 4: Tarneeb's early end, 5: Trex's shown 2s and played doubles)
+const VERSION = 6; // raise when pages and server stop understanding each other (2: ping, 3: two players to play, 4: Tarneeb's early end, 5: Trex's shown 2s and played doubles, 6: Ready, Kick, people, wait and auto)
 // roomPerMinute counts every connection's messages together: a whole game played by instant test players peaks
 // near 72 a minute, people play slower, and each 20 incoming messages cost one of the free plan's 100,000 daily requests.
 const LIMITS = { bytes: 2048, perSecond: 10, closeAbove: 30, connections: 8, name: 16, roomPerMinute: 120 };
@@ -32,6 +32,8 @@ const SHAPES = {
   rematch: o => only(o, ['t']),
   admit: o => only(o, ['t', 'id', 'seat']) && isInt(o.id, 1, 1e9) && isInt(o.seat, 0, 3),
   refuse: o => only(o, ['t', 'id']) && isInt(o.id, 1, 1e9),
+  ready: o => only(o, ['t', 'on']) && typeof o.on === 'boolean',
+  kick: o => only(o, ['t', 'id']) && isInt(o.id, 1, 1e9),
   leave: o => only(o, ['t']),
   ping: o => only(o, ['t']),
 };

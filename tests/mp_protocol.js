@@ -57,7 +57,7 @@ for (const o of ['https://houma82.github.io.evil.com', 'https://evil.github.io',
   assert.ok(!P.allowedOrigin(o, true), String(o));
 
 // Version 2 added ping; names lose markup characters.
-assert.strictEqual(P.VERSION, 5); // 5: Trex views gained shown and dblGone
+assert.strictEqual(P.VERSION, 6); // 6: Ready, Kick, people, wait and auto
 assert.deepStrictEqual(P.parseClient('{"t":"ping"}'), { t: 'ping' });
 assert.strictEqual(P.parseClient('{"t":"ping","x":1}'), null);
 assert.strictEqual(P.cleanName('<b>Ali</b> & "co"'), 'bAli/b co');
@@ -77,6 +77,10 @@ ok({ t: 'move', m: { bid: 8, suit: 2 } });
 ok({ t: 'move', m: { pass: [1, 2, 3] } });
 ok({ t: 'admit', id: 4, seat: 2 });
 ok({ t: 'refuse', id: 4 });
+ok({ t: 'ready', on: true });
+ok({ t: 'ready', on: false });
+ok({ t: 'kick', id: 1 });
+ok({ t: 'kick', id: 1e9 });
 for (const s of ['not json', '[]', 'null', '1', '{}', '{"t":1}']) no(s);
 for (const t of ['nope', 'constructor', '__proto__', 'toString', 'hasOwnProperty']) no({ t });
 no({ t: 'sit', seat: 4 });
@@ -101,6 +105,13 @@ no({ t: 'move', m: { a: 1, b: 2, c: 3, d: 4, e: 5 } });
 no({ t: 'move', m: { play: { x: 1 } } });
 no({ t: 'admit', id: 0, seat: 1 });
 no({ t: 'refuse', id: 'x' });
+no({ t: 'ready', on: 1 });
+no({ t: 'ready' });
+no({ t: 'ready', on: true, x: 1 });
+no({ t: 'kick', id: 0 });
+no({ t: 'kick', id: 1.5 });
+no({ t: 'kick', id: '3' });
+no({ t: 'kick', id: 3, seat: 1 });
 no('{"t":"move","m":{"__proto__":{"x":1}}}');
 no(JSON.stringify({ t: 'hello', v: 1, name: 'x'.repeat(3000) }));
 no(JSON.stringify({ t: 'hello', v: 1, name: 'ع'.repeat(1100) })); // under 2048 characters, over 2048 bytes

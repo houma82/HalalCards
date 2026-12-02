@@ -65,6 +65,8 @@ function player(code, name) {
   await until(() => { const l = a.lobby(); return l && l.seats[0].name === a.name && l.seats[2].name === b.name; }, 5000, 'both players seated');
   a.send({ t: 'setup', rules: {}, bots: [null, HARD, null, HARD], timer: 0 });
   await until(() => { const l = a.lobby(); return l && l.bots[1] && l.bots[1].level === 'hard'; }, 5000, 'the setup');
+  b.send({ t: 'ready', on: true });
+  await until(() => { const l = a.lobby(); return l && l.seats[2].ready; }, 5000, 'the second player ready');
   a.playing = b.playing = true;
   const t0 = Date.now();
   a.send({ t: 'start' });

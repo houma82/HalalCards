@@ -41,6 +41,7 @@ async function check(game, rules) {
   await a.send({ t: 'sit', seat: 0 });
   await b.send({ t: 'sit', seat: 1 });
   await a.send({ t: 'setup', rules, bots: [null, null, null, null], timer: 0 });
+  await b.send({ t: 'ready', on: true });
   await a.send({ t: 'start' });
   const c = await env.join('Cara'); // a spectator until the host seats them, which never happens here
   assert.ok(await H.drive(env, [a, b], () => env.room.st.handNo >= 4), game);

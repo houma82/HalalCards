@@ -17,6 +17,7 @@ async function started(opts = {}) {
   await a.send({ t: 'sit', seat: 0 });
   await b.send({ t: 'sit', seat: 1 });
   await a.send({ t: 'setup', rules: opts.rules || { target: 31 }, bots: [null, null, EASY, EASY], timer: opts.timer || 0 });
+  await b.send({ t: 'ready', on: true });
   await a.send({ t: 'start' });
   return { env, a, b };
 }
@@ -71,6 +72,133 @@ test('lobby: host, seats, setup and refusals', async () => {
   await a.send({ t: 'start' });
   assert.strictEqual(a.last('error').k, 'mp.sitFirst');
   assert.deepStrictEqual(env.errors, []);
+});
+
+test('ready: the host starts only when every connected seated player is ready', async () => {
+  const env = H.newEnv();
+  await env.room.create('tarneeb');
+  const a = await env.join('Ali'), b = await env.join('Badr'), c = await env.join('Carl');
+  await a.send({ t: 'sit', seat: 0 });
+  await b.send({ t: 'sit', seat: 1 });
+  await a.send({ t: 'start' });
+  assert.strictEqual(a.last('error').k, 'mp.notReady');
+  await b.send({ t: 'ready', on: true });
+  assert.strictEqual(a.last('lobby').seats[1].ready, true);
+  assert.strictEqual(a.last('lobby').seats[0].ready, false, 'the host has no Ready flag');
+  await a.send({ t: 'setup', rules: { target: 31 }, bots: [null, null, null, null], timer: 0 });
+  assert.strictEqual(a.last('lobby').seats[1].ready, false, 'a change of setup clears Ready');
+  await a.send({ t: 'start' });
+  assert.strictEqual(a.last('error').k, 'mp.notReady');
+  await b.send({ t: 'ready', on: true });
+  await b.send({ t: 'stand' });
+  await b.send({ t: 'sit', seat: 1 });
+  assert.strictEqual(a.last('lobby').seats[1].ready, false, 'standing up clears Ready');
+  for (const [who, why] of [[a, 'host'], [c, 'unseated']]) {
+    const n = who.all('error').length;
+    await who.send({ t: 'ready', on: true });
+    assert.strictEqual(who.all('error').length, n + 1, why);
+    assert.strictEqual(who.last('error').k, 'mp.notNow', why);
+  }
+  // people and seat details
+  const lob = a.last('lobby');
+  assert.deepStrictEqual(lob.people, [{ id: c.last('welcome').you, name: 'Carl', waiting: false }]);
+  assert.deepStrictEqual(lob.seats.map(s => s.abs), [0, 1, 2, 3]);
+  assert.deepStrictEqual(lob.seats.map(s => s.id), [a.last('welcome').you, b.last('welcome').you, null, null]);
+  assert.deepStrictEqual(b.last('lobby').seats.map(s => s.abs), [1, 2, 3, 0], 'abs is the room seat, whoever looks');
+  // a seated player who dropped does not block Start
+  await env.room.disconnect(b.id);
+  await a.send({ t: 'sit', seat: 0 });
+  await c.send({ t: 'sit', seat: 2 });
+  await c.send({ t: 'ready', on: true });
+  await a.send({ t: 'start' });
+  assert.strictEqual(env.room.st.phase, 'hand');
+  await c.send({ t: 'ready', on: false });
+  assert.strictEqual(c.last('error').k, 'mp.notNow', 'no Ready after the lobby');
+  assert.deepStrictEqual(env.errors, []);
+});
+
+test('kick in the lobby: closed, gone, and back only as a request the host admits', async () => {
+  const env = H.newEnv();
+  await env.room.create('tarneeb');
+  const a = await env.join('Ali'), b = await env.join('Badr');
+  await a.send({ t: 'sit', seat: 0 });
+  await b.send({ t: 'sit', seat: 1 });
+  const bid = b.last('welcome').you;
+  await b.send({ t: 'kick', id: a.last('welcome').you });
+  assert.strictEqual(b.last('error').k, 'mp.hostOnly');
+  await a.send({ t: 'kick', id: a.last('welcome').you });
+  assert.strictEqual(a.last('error').k, 'mp.badMessage', 'not the host');
+  await a.send({ t: 'kick', id: 999 });
+  assert.strictEqual(a.last('error').k, 'mp.badMessage', 'not an unknown id');
+  await a.send({ t: 'kick', id: bid });
+  assert.strictEqual(b.last('error').k, 'mp.kicked');
+  assert.strictEqual(b.closed, true);
+  assert.strictEqual(a.last('lobby').seats[1].name, null);
+  assert.deepStrictEqual(a.last('lobby').people, []);
+  const b2 = await env.join('Badr', b.token);
+  assert.strictEqual(b2.last('welcome').token, b.token, 'the same token comes back');
+  assert.strictEqual(b2.last('lobby').waiting, true);
+  assert.strictEqual(b2.last('lobby').seated, false);
+  const asks = a.last('asks');
+  assert.strictEqual(asks.list.length, 1);
+  assert.strictEqual(asks.list[0].name, 'Badr');
+  assert.deepStrictEqual(asks.list[0].seats, [1, 2, 3]);
+  assert.deepStrictEqual(a.last('lobby').people, [{ id: asks.list[0].id, name: 'Badr', waiting: true }]);
+  await a.send({ t: 'admit', id: asks.list[0].id, seat: 2 });
+  assert.strictEqual(a.last('lobby').seats[2].name, 'Badr', 'admitted in the lobby: seated at once');
+  assert.strictEqual(b2.last('lobby').waiting, false);
+  assert.deepStrictEqual(env.room.st.kicked, []);
+  await env.room.disconnect(b2.id);
+  const b3 = await env.join('Badr', b.token);
+  assert.strictEqual(b3.last('lobby').waiting, false, 'a second reconnect is normal');
+  assert.strictEqual(b3.last('lobby').seated, true);
+  assert.deepStrictEqual(env.errors, []);
+});
+
+test('kick mid-game: a bot takes the seat, the game goes on, the kicked player may ask again', async () => {
+  const { env, a, b } = await started();
+  await a.send({ t: 'kick', id: b.last('welcome').you });
+  assert.strictEqual(b.last('error').k, 'mp.kicked');
+  assert.strictEqual(b.closed, true);
+  assert.strictEqual(env.room.isBot(1), true);
+  assert.deepStrictEqual(env.room.st.bots[1], { level: 'normal', style: 0 });
+  assert.ok(a.all('notice').some(m => m.k === 'mp.left'));
+  const b2 = await env.join('Badr', b.token);
+  assert.strictEqual(b2.last('lobby').waiting, true);
+  const ask = a.last('asks').list[0];
+  assert.strictEqual(ask.name, 'Badr');
+  assert.ok(ask.seats.includes(1), 'the seat is free for an asker');
+  await a.send({ t: 'admit', id: ask.id, seat: 1 });
+  assert.ok(await H.drive(env, [a, b2], () => env.room.st.handNo >= 2), 'the game goes on');
+  assert.strictEqual(env.room.st.seats[1], ask.id, 'admitted for the next deal');
+  assert.deepStrictEqual(env.errors, []);
+});
+
+test('the kicked list keeps the 16 latest, and an old room without kicked or ready loads', async () => {
+  const env = H.newEnv();
+  await env.room.create('tarneeb');
+  const a = await env.join('Ali');
+  for (let i = 0; i < 18; i++) {
+    const x = await env.join('X' + i);
+    await a.send({ t: 'kick', id: x.last('welcome').you });
+    await env.tick(1000); // the per-second message limit
+  }
+  assert.strictEqual(env.room.st.kicked.length, 16);
+  const st = JSON.parse(H.snapshot(env.room).m.get('room'));
+  delete st.kicked;
+  for (const p of st.people) delete p.ready;
+  const store = new H.MemStore();
+  await store.put('room', JSON.stringify(st));
+  const env2 = H.newEnv({ store });
+  assert.strictEqual(await env2.room.restore(), true);
+  const a2 = await env2.join('Ali', a.token), b2 = await env2.join('Badr');
+  await a2.send({ t: 'sit', seat: 0 });
+  await b2.send({ t: 'sit', seat: 1 });
+  await b2.send({ t: 'ready', on: true });
+  assert.strictEqual(a2.last('lobby').seats[1].ready, true);
+  await a2.send({ t: 'start' });
+  assert.strictEqual(env2.room.st.phase, 'hand');
+  assert.deepStrictEqual(env2.errors, []);
 });
 
 test('a whole game with two players and two bots', async () => {
@@ -626,6 +754,7 @@ test('two players: a room needs two seated people to start or rematch', async ()
   assert.strictEqual(a.last('error').k, 'mp.needTwo', 'an unseated visitor does not count');
   await b.send({ t: 'sit', seat: 2 });
   await a.send({ t: 'setup', rules: { target: 31 }, bots: [null, EASY, null, EASY], timer: 0 });
+  await b.send({ t: 'ready', on: true });
   await a.send({ t: 'start' });
   assert.strictEqual(env.room.st.phase, 'hand');
   assert.ok(await H.drive(env, [a, b], () => env.room.st.phase === 'gameOver'), 'the game did not end');
@@ -724,6 +853,7 @@ test('heartbeat: ping gets a pong, a silent connection is closed, and pings alon
   const c = await env2.join('Ali'), c2 = await env2.join('Badr');
   await c.send({ t: 'sit', seat: 0 });
   await c2.send({ t: 'sit', seat: 2 });
+  await c2.send({ t: 'ready', on: true });
   await c.send({ t: 'start' });
   assert.strictEqual(env2.room.st.phase, 'hand');
   await env2.tick(31 * 60000);
@@ -738,6 +868,7 @@ test('lobby says whether you are seated, and Tarneeb views name the dealer', asy
   await a.send({ t: 'sit', seat: 2 });
   assert.strictEqual(a.last('lobby').seated, true);
   await b.send({ t: 'sit', seat: 0 });
+  await b.send({ t: 'ready', on: true });
   await a.send({ t: 'start' });
   assert.strictEqual(a.last('view').V.dealer, (env.room.st.dealer - 2 + 4) % 4);
 });

@@ -39,6 +39,7 @@ async function fuzz(game, seed) {
   await a.send({ t: 'sit', seat: 0 });
   await b.send({ t: 'sit', seat: 2 });
   await a.send({ t: 'setup', rules: {}, bots: [null, { level: 'easy', style: 0 }, null, { level: 'easy', style: 0 }], timer: 0 });
+  await b.send({ t: 'ready', on: true });
   await a.send({ t: 'start' });
   const senders = [a, b, env.connect()];
   let refused = 0;
