@@ -15,11 +15,13 @@ function deal(W) {
   const o = new Int32Array(W.memory.buffer, W.out_ptr(), 256);
   d.forEach((c, i) => { o[c] = i % 4; });
 }
-// The rule: two or more legal cards, one suit, none excluded, and every card between two of them
-// is out of play (in no hand and not in the trick) or in the mover's own hand.
+// The rule: two or more legal cards, one suit, none excluded, consecutive in rank (a card already
+// played between two of them does not count, so the player is never reminded it is gone), and the
+// engine's own check agrees they are interchangeable.
 function expected(W, s, excluded) {
   const L = list(W, 'legal_list', s).sort((a, b) => a - b);
   if (L.length < 2 || L.some(c => suit(c) !== suit(L[0]) || excluded(c))) return -1;
+  for (let i = 1; i < L.length; i++) if (L[i] !== L[i - 1] + 1) return -1;
   const own = new Set(list(W, 'hand_list', s)), inHands = new Set();
   for (let t = 0; t < 4; t++) for (const c of list(W, 'hand_list', t)) inHands.add(c);
   const trick = new Set(Array.from({ length: W.get_trick_len() }, (_, i) => W.get_trick_card(i)));

@@ -1047,7 +1047,8 @@ EXPORT(auto_card) int auto_card(int seat) {
   seat &= 3;
   if (phase != 2 || G.turn != seat) return -1;
   u64 L = legalMask(G, seat);
-  if (popc(L) < 2 || popc(ddReduce(G, seat, L)) != 1) return -1;
+  // Only a run of consecutive ranks: a gap left by a played card would remind the player it is gone.
+  if (popc(L) < 2 || ((L + (L & (0 - L))) & L) || popc(ddReduce(G, seat, L)) != 1) return -1;
   return highestBit(L);
 }
 
