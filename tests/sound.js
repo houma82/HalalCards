@@ -7,7 +7,7 @@ function fakeCtx() {
   const nodes = [];
   const param = v => ({ value: v, setValueAtTime(x) { this.value = x; }, exponentialRampToValueAtTime(x) { if (!(x > 0)) throw new Error('ramp to ' + x); }, linearRampToValueAtTime() {} });
   const node = extra => { const n = { connected: 0, disconnected: false, connect(d) { n.connected++; return d; }, disconnect() { n.disconnected = true; }, ...extra }; nodes.push(n); return n; };
-  const src = () => node({ started: false, stopped: false, onended: null, start() { this.started = true; }, stop() { this.stopped = true; } });
+  const src = () => node({ started: false, stopped: false, onended: null, start(t) { this.started = true; this.at = t; }, stop(t) { this.stopped = true; this.end = t; } });
   class Ctx {
     constructor() { Ctx.made++; this.state = 'suspended'; this.currentTime = 1; this.sampleRate = 8000; this.destination = {}; this.nodes = nodes; }
     resume() { this.state = 'running'; return Promise.resolve(); }
@@ -15,7 +15,8 @@ function fakeCtx() {
     createOscillator() { const o = src(); o.type = 'sine'; o.frequency = param(440); return o; }
     createBufferSource() { const s = src(); s.buffer = null; return s; }
     createBiquadFilter() { return node({ type: 'lowpass', frequency: param(350), Q: param(1) }); }
-    createBuffer(ch, n) { const d = new Float32Array(n); return { getChannelData: () => d }; }
+    createBuffer(ch, n) { const d = new Float32Array(n); return { numberOfChannels: ch, getChannelData: () => d }; }
+    createConvolver() { return node({ convolver: true, buffer: null }); }
   }
   Ctx.made = 0; Ctx.nodes = nodes;
   return Ctx;
@@ -61,6 +62,21 @@ const on = { sound: true, volume: 0.4 };
   const s = create({ AudioCtx: Ctx, settings: () => on }); s.unlock();
   const before = Ctx.nodes.length;
   ok(s.play('card') === false && s.turn('1') === false && Ctx.nodes.length === before, 'a suspended context queues nothing, so no burst when it resumes'); }
+{ const Ctx = fakeCtx(), s = create({ AudioCtx: Ctx, settings: () => on }); s.unlock();
+  const conv = Ctx.nodes.find(n => n.convolver);
+  ok(conv && conv.buffer && conv.connected > 0, 'a small room is built once with the context');
+  const before = Ctx.nodes.length; s.play('card');
+  ok(!Ctx.nodes.slice(before).some(n => n.convolver), 'and not again for each sound'); }
+{ const Ctx = fakeCtx(); delete Ctx.prototype.createConvolver;
+  const s = create({ AudioCtx: Ctx, settings: () => on }); s.unlock();
+  ok(s.play('card') === true, 'sounds still play without a convolver'); }
+{ const shape = r => { const Ctx = fakeCtx(), s = create({ AudioCtx: Ctx, settings: () => on, random: () => r }); s.unlock();
+    const before = Ctx.nodes.length; s.play('card'); return Ctx.nodes.slice(before).map(n => n.type || '').join(','); };
+  ok(new Set([0, 0.3, 0.6, 0.9].map(shape)).size >= 3, 'a played card picks one of several sounds at random'); }
+{ const Ctx = fakeCtx(), s = create({ AudioCtx: Ctx, settings: () => on }); s.unlock();
+  const before = Ctx.nodes.length; s.play('shuffle');
+  const last = Math.max(...Ctx.nodes.slice(before).filter(n => 'end' in n).map(n => n.end));
+  ok(last - 1 > 2, 'the new deal sound is a riffle followed by the deal'); }
 ok(Array.isArray(GESTURES) && ['pointerup', 'touchend', 'click', 'keydown'].every(e => GESTURES.includes(e)), 'unlocks on the events phones count as a gesture');
 console.log(fails ? `${fails} failed` : 'sound: all passed');
 process.exit(fails ? 1 : 0);
