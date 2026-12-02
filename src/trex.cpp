@@ -3,7 +3,7 @@
 // 11 = K, 12 = A. Seats 0..3 in play order (counterclockwise). Partners: 0+2, 1+3.
 // The engine holds one deal: the owner's contract, doubling, then trick play or the Trex layout.
 // Contracts: 0 King of hearts, 1 Queens, 2 Diamonds, 3 Tricks, 4 Trex (layout), 5 Complex.
-// Phases: 0 choosing the contract, 1 doubling, 2 trick play, 3 layout play, 4 deal over.
+// Phases: 0 choosing the contract, 1 doubling, 2 trick play, 3 layout play, 4 deal over, 5 thrown in (too many 2s for Trex).
 
 typedef unsigned long long u64;
 typedef unsigned int u32;
@@ -239,7 +239,9 @@ EXPORT(init) void init(u32 seed) {
 }
 
 EXPORT(set_seed) void set_seed(u32 seed) { seedRng(seed); }
-EXPORT(set_options) void set_options(int p) { partnership = p ? 1 : 0; }
+static int optRedeal2 = 0, redealSeat = -1;
+// partnership: teams 0+2 and 1+3. redeal2: Trex is not played when one player holds too many 2s (see twosHolder).
+EXPORT(set_options) void set_options(int p, int redeal2) { partnership = p ? 1 : 0; optRedeal2 = redeal2 ? 1 : 0; }
 
 // Starts a deal from the dealt hands, waiting for the owner's contract.
 static void beginDeal(const u64 h[4], int owner) {
@@ -259,6 +261,7 @@ static void beginDeal(const u64 h[4], int owner) {
   lastLeader = -1;
   histLen = 0;
   claimer = -1;
+  redealSeat = -1;
 }
 
 EXPORT(start_deal) void start_deal(int owner) {
@@ -282,13 +285,27 @@ EXPORT(load_deal) int load_deal(int owner) {
   return 1;
 }
 
+EXPORT(redeal_holder) int redeal_holder() { return G.phase == 5 ? redealSeat : -1; }
+
 EXPORT(deal_owner7) int deal_owner7() {
   for (int s = 0; s < 4; s++) if (dealt[s] & bit(H7)) return s;
   return -1;
 }
 
+// The seat holding all four 2s, or three 2s and the 3 of the suit whose 2 it lacks; else -1.
+static int twosHolder() {
+  for (int s = 0; s < 4; s++) {
+    int n = 0, missing = -1;
+    for (int su = 0; su < 4; su++) { if (dealt[s] & bit(su * 13)) n++; else missing = su; }
+    if (n == 4 || (n == 3 && (dealt[s] & bit(missing * 13 + 1)))) return s;
+  }
+  return -1;
+}
+
+// Phase 5: Trex was chosen with the redeal rule on and a player holds too many 2s; the owner deals again.
 EXPORT(choose_contract) int choose_contract(int c) {
   if (G.phase != 0 || c < 0 || c > 5) return 0;
+  if (c == 4 && optRedeal2 && (redealSeat = twosHolder()) >= 0) { G.contract = c; G.phase = 5; return 1; }
   G.contract = c;
   G.phase = (c == 0 || c == 1 || c == 5) ? 1 : (c == 4 ? 3 : 2);
   if (G.phase >= 2) startSt = G;
@@ -1136,7 +1153,7 @@ struct Snapshot {
   u64 dealt[4], rng;
   float totals[4];
   int remaining[4], kingdomsLeft, pendingDbl[4];
-  int lastTrick[4], lastLeader, histLen, history[256];
+  int lastTrick[4], lastLeader, histLen, history[256], redealSeat;
   Style styles[4];
   int habitN[4];
 };
@@ -1151,7 +1168,7 @@ EXPORT(save_state) int save_state(int slot) {
     s.pendingDbl[i] = pendingDbl[i]; s.lastTrick[i] = lastTrick[i];
     s.styles[i] = styles[i]; s.habitN[i] = habitN[i];
   }
-  s.rng = rngS; s.kingdomsLeft = kingdomsLeft; s.lastLeader = lastLeader; s.histLen = histLen;
+  s.rng = rngS; s.kingdomsLeft = kingdomsLeft; s.lastLeader = lastLeader; s.histLen = histLen; s.redealSeat = redealSeat;
   for (int i = 0; i < 256; i++) s.history[i] = history[i];
   snapUsed[slot] = true;
   return 1;
@@ -1166,7 +1183,7 @@ EXPORT(load_state) int load_state(int slot) {
     pendingDbl[i] = s.pendingDbl[i]; lastTrick[i] = s.lastTrick[i];
     styles[i] = s.styles[i]; habitN[i] = s.habitN[i];
   }
-  rngS = s.rng; kingdomsLeft = s.kingdomsLeft; lastLeader = s.lastLeader; histLen = s.histLen;
+  rngS = s.rng; kingdomsLeft = s.kingdomsLeft; lastLeader = s.lastLeader; histLen = s.histLen; redealSeat = s.redealSeat;
   for (int i = 0; i < 256; i++) history[i] = s.history[i];
   return 1;
 }

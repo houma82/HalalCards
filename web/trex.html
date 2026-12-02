@@ -489,6 +489,8 @@ body:not(.online) .online-only { display: none !important; }
       <legend data-t="c.rules">Rules</legend>
       <div class="row"><span data-t="tx.modeLabel">Play</span> <select name="mode"><option value="team" data-t="tx.modeTeam">Partners</option><option value="solo" data-t="tx.modeSolo">Each for themselves</option></select></div>
       <div class="row"><span data-t="tx.kindLabel">Game</span> <select name="kind"><option value="kingdoms" data-t="tx.kindKingdoms">Kingdoms (20 deals)</option><option value="complex" data-t="tx.kindComplex">Complex (8 deals)</option></select></div>
+      <label class="opt"><input type="checkbox" name="redeal2" id="chkRedeal2"><span data-t="tx.redeal2Label">Redeal when a player holds too many 2s</span>
+        <small data-t="tx.redeal2Desc">When Trex is chosen and one player holds all four 2s, or three 2s and the 3 of the fourth color, the cards are dealt again and the owner chooses again.</small></label>
     </fieldset>
     <fieldset class="solo-only">
       <legend><span data-t="c.computerPlayers">Computer players</span> <button type="button" class="icon-btn info-btn" id="btnStylesInfo" data-t-title="c.stylesInfo" data-t-aria="c.stylesInfo"></button></legend>

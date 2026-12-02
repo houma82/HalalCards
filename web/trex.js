@@ -79,7 +79,7 @@ const call = async (fn, ...args) => (await eng(fn, ...args)).r;
 const list = async (fn, ...args) => (await eng(fn, ...args)).list;
 
 const S = {
-  settings: { mode: 'team', kind: 'kingdoms', levels: [null, 'normal', 'normal', 'normal'], speed: 'normal', autoForced: false, autoEquiv: false, claimEnd: true, flag: true, styles: NO_STYLES.slice() },
+  settings: { mode: 'team', kind: 'kingdoms', levels: [null, 'normal', 'normal', 'normal'], speed: 'normal', autoForced: false, autoEquiv: false, redeal2: true, claimEnd: true, flag: true, styles: NO_STYLES.slice() },
   rules: null, restartPending: false, // rules: the settings in force for the current game
   totals: [0, 0, 0, 0], lastDelta: [0, 0, 0, 0], // in partnership both partners hold their team's figure
   firstOwner: -1, kingdom: 0, used: [0, 0, 0, 0], dealsDone: 0, results: [[], [], [], []], // results[owner]: [contract, deltas]
@@ -141,10 +141,10 @@ function trickWinner(cards, leader) {
   cards.forEach((c, i) => { if (suitOf(c) === suitOf(cards[0]) && rankOf(c) > rankOf(cards[w])) w = i; });
   return (leader + w) % 4;
 }
-const rulesFrom = r => ({ mode: r.partnership === false ? 'solo' : 'team', kind: r.complex ? 'complex' : 'kingdoms' });
+const rulesFrom = r => ({ mode: r.partnership === false ? 'solo' : 'team', kind: r.complex ? 'complex' : 'kingdoms', redeal2: r.redeal2 !== false });
 
 async function pushEngineSettings() {
-  await call('set_options', team() ? 1 : 0);
+  await call('set_options', team() ? 1 : 0, S.rules.redeal2 ? 1 : 0);
   for (let s = 1; s < 4; s++) {
     const L = LEVELS[S.rules.levels[s]] || LEVELS.normal;
     await call('set_persona', s, L.sims, L.noise);
@@ -158,7 +158,8 @@ async function newGame() {
   S.busy = true;
   S.restartPending = false;
   const { mode, kind: k, levels } = S.settings;
-  S.rules = { mode, kind: k, levels: levels.slice(), styles: S.settings.styles.slice() };
+  const redeal2 = S.settings.redeal2 !== false;
+  S.rules = { mode, kind: k, redeal2, levels: levels.slice(), styles: S.settings.styles.slice() };
   await pushEngineSettings();
   S.totals = [0, 0, 0, 0];
   S.lastDelta = [0, 0, 0, 0];
@@ -166,7 +167,7 @@ async function newGame() {
   S.gameOver = null;
   clearHints(); setCoach('');
   S.gameId = Stats.newId();
-  S.gameInfo = { id: S.gameId, levels: S.rules.levels.slice(1), rules: { mode, kind: k } };
+  S.gameInfo = { id: S.gameId, levels: S.rules.levels.slice(1), rules: { mode, kind: k, redeal2 } };
   await startDeal();
 }
 
@@ -194,6 +195,7 @@ async function startDeal() {
   const o = V.owner, open = maskOf(kind().contracts) & ~S.used[o];
   await call('set_remaining', o, open);
   S.log.push(E('tx.kingdomOf', {}, { s: o }));
+  if (S.redealNote) { S.log.push(S.redealNote); S.redealNote = null; }
   if (o === 0) {
     S.phase = 'choose';
     S.busy = false;
@@ -220,6 +222,13 @@ async function humanChoose(c) {
 async function chooseContract(c) {
   if (!(await call('choose_contract', c))) { S.busy = false; return; }
   S.log.push(E('tx.chooses', { contract: c }, { s: V.owner }));
+  if (V.phase === 5) { // a player holds too many 2s for Trex: the same owner deals again and chooses again
+    S.redealNote = E('tx.redeal2', {}, { s: await call('redeal_holder') });
+    render(S.redealNote);
+    await sleep(1200 * pace() + 300);
+    if (restartIfPending()) return;
+    return startDeal();
+  }
   await call('save_state', 1);
   S.undo = [undoPoint(V.phase === 1 ? 'double' : 'play', 1)];
   await afterChoice();
@@ -577,7 +586,7 @@ function onlinePass() {
 // The finished deal goes into this page's own engine, so the deal dialog, Best play, the review and Copy deal
 // work as in solo play.
 async function loadRecord(rec) {
-  await call('set_options', team() ? 1 : 0);
+  await call('set_options', team() ? 1 : 0, 0); // a recorded deal was played, so it never redeals
   const seat = new Array(52).fill(0);
   rec.dealt.forEach((h, s) => h.forEach(c => { seat[c] = s; }));
   if (!(await engOut(seat, 'load_deal', rec.owner)).r) return false;
@@ -1341,6 +1350,7 @@ function render(status) {
 function openSettings() {
   const f = $('formSettings'), st = S.settings;
   f.mode.value = st.mode;
+  f.redeal2.checked = st.redeal2 !== false;
   f.kind.value = st.kind;
   f.autoForced.checked = !!st.autoForced;
   f.autoEquiv.checked = !!st.autoEquiv;
@@ -1475,7 +1485,7 @@ function wire() {
     if ($('dlgSettings').returnValue !== 'apply' || M.on) return;
     const f = $('formSettings');
     Object.assign(S.settings, {
-      mode: f.mode.value === 'solo' ? 'solo' : 'team', kind: Object.hasOwn(KINDS, f.kind.value) ? f.kind.value : 'kingdoms',
+      mode: f.mode.value === 'solo' ? 'solo' : 'team', kind: Object.hasOwn(KINDS, f.kind.value) ? f.kind.value : 'kingdoms', redeal2: f.redeal2.checked,
       levels: [null, f.level1.value, f.level2.value, f.level3.value],
       styles: NO_STYLES.map((d, i) => (i && Object.hasOwn(STYLES, f['style' + i].value) ? f['style' + i].value : d)),
     });

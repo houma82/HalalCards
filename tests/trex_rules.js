@@ -294,4 +294,31 @@ for (let k = 0; k < 40; k++) {
   assert.strictEqual(W.play(-1), -2);
 }
 
+{ // Redeal on 2s: four 2s, or three 2s and the 3 of the fourth suit, when Trex is chosen.
+  const two = s => s * 13, three = s => s * 13 + 1;
+  const dealWith = cards => { // seat 1 gets `cards`, the rest is filled in order
+    const o = new Int32Array(W.memory.buffer, W.out_ptr(), 52), cnt = [0, 0, 0, 0];
+    o.fill(-1);
+    for (const c of cards) { o[c] = 1; cnt[1]++; }
+    let s = 0;
+    for (let c = 0; c < 52; c++) if (o[c] < 0) { while (cnt[s] >= 13) s++; o[c] = s; cnt[s]++; }
+  };
+  const tryIt = (cards, on) => { W.init(9); W.set_options(1, on); dealWith(cards); W.load_deal(2); W.choose_contract(4); return W.get_phase(); };
+  const fill = n => [5, 6, 7, 8, 9, 18, 19, 20, 31, 32, 33, 44, 45].slice(0, n);
+  assert.strictEqual(tryIt([two(0), two(1), two(2), two(3), ...fill(9)], 1), 5, 'four 2s redeal');
+  assert.strictEqual(W.redeal_holder(), 1);
+  assert.strictEqual(tryIt([two(0), two(1), two(2), three(3), ...fill(9)], 1), 5, 'three 2s and the 3 of the fourth suit');
+  assert.strictEqual(tryIt([two(0), two(1), two(2), three(2), ...fill(9)], 1), 3, 'three 2s and another 3: no redeal');
+  assert.strictEqual(tryIt([two(0), two(1), two(2), two(3), ...fill(9)], 0), 3, 'rule off');
+  tryIt([two(0), two(1), two(2), two(3), ...fill(9)], 1);
+  W.start_deal(W.get_owner());
+  assert.strictEqual(W.get_owner(), 2, 'the owner deals again and keeps the kingdom');
+  assert.strictEqual(W.get_phase(), 0);
+  assert.strictEqual(W.redeal_holder(), -1);
+  // a contract other than Trex never redeals
+  W.init(9); W.set_options(1, 1); dealWith([two(0), two(1), two(2), two(3), ...fill(9)]); W.load_deal(2); W.choose_contract(3);
+  assert.strictEqual(W.get_phase(), 2);
+  console.log('trex redeal ok');
+}
+
 console.log('trex_rules: all passed (' + deals + ' random deals)');
