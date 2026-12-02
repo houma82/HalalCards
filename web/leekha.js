@@ -98,10 +98,11 @@ function loadSettings() {
   } catch (e) {}
   fixLevels(S.settings);
 }
+// The options that belong to this device; online the rest of S.settings are the room's rules (and stopAtPoints is off).
+const DEVICE_KEYS = ['speed', 'autoForced', 'autoEquiv'];
 function saveSettings() {
   let st = S.settings;
-  // Online, only the display options are this device's; the rest are the room's rules.
-  if (M.on) st = S.solo = { ...S.solo, speed: S.settings.speed, autoForced: S.settings.autoForced };
+  if (M.on) st = S.solo = { ...S.solo, ...Object.fromEntries(DEVICE_KEYS.map(k => [k, S.settings[k]])) };
   try { localStorage.setItem('leekha-settings', JSON.stringify(st)); } catch (e) {}
 }
 
