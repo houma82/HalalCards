@@ -733,7 +733,7 @@ async function onlineView(nv) {
       shown = true;
     }
   }
-  render(myTurnOnline() ? E('c.yourTurn') : S.phase === 'passWait' && V.hand.length ? E('lk.passWait') : '');
+  render(myTurnOnline() ? E('c.yourTurn') : ''); // waiting for the others' passes is the server's waiting line
   if (S.phase === 'received' && (!old || old.phase === 'pass')) $('btnStartPlay').focus();
   if (play && animate && !shown) await MPPage.capped(flyIn(play.seat, from));
   onlineTimer();

@@ -508,7 +508,7 @@ function progressFrom(v) {
 }
 function onlineStatus() {
   if (V.phase === 0) return V.owner === 0 ? E('tx.yourChoice') : E('c.thinking', {}, { s: V.owner });
-  if (V.phase === 1) return S.phase === 'double' ? E('tx.dblYour') : E('tx.dblWait');
+  if (V.phase === 1) return S.phase === 'double' ? E('tx.dblYour') : ''; // the server's waiting line says the others are still choosing
   if (playing() && V.turn === 0 && V.hand.length) return V.legal.length ? E('c.yourTurn') : E('tx.youPass');
   return '';
 }

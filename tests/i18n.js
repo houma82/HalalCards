@@ -131,7 +131,6 @@ function freshI18n(storage) {
     "lk.pickMore": "{n} more for {seat}.",
     "lk.badPass": "Can't empty a color: only leekhas and higher can.",
     "lk.passedYouMsg": "{seat} passed you {cards}.",
-    "lk.passWait": "Waiting for the others.",
     "lk.backToPass": "Back to passing: 3 for {seat}.",
     "lk.replaying": "Replaying: 3 for {seat}.",
     "lk.suggestedPass": "Suggested: {cards} (selected).",

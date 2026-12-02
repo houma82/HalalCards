@@ -38,7 +38,6 @@
     'lk.badPass': { en: 'Can\'t empty a color: only leekhas and higher can.', ar: 'لا يمكن إفراغ لون: الليخات وما فوقها فقط.' },
     'lk.passedYou': { en: '{seat} passed you {cards}.', ar: 'هدية {seat} لك: {cards}.' },
     'lk.passedYouMsg': { en: '{seat} passed you {cards}.', ar: 'هدية {seat} لك: {cards}.' },
-    'lk.passWait': { en: 'Waiting for the others.', ar: 'بانتظار الآخرين.' },
     'lk.passDoneTag': { en: 'Passed', ar: 'أعطى الهدية' },
     'lk.youPassed': { en: 'You passed {cards} to {seat}.', ar: 'أعطيت {cards} هدية إلى {seat}.' },
     'lk.youPassedTo': { en: 'You passed to {seat}:', ar: 'أعطيتَ {seat}:' },
