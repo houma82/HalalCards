@@ -366,6 +366,9 @@ body:not(.online) .online-only { display: none !important; }
   .bid-panel .suits .btn { flex: 0 0 calc(50% - 3px); white-space: nowrap; }
   .bid-panel .nums .btn { flex: 0 0 calc(25% - 5px); min-width: 0; }
 }
+/* Shared with settings-ui.js (same block in the five pages). */
+#dlgApp .lang-row .btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+#dlgApp input[type="range"] { flex: 1; min-width: 120px; accent-color: var(--accent); }
 </style>
 </head>
 <body>
@@ -374,8 +377,8 @@ body:not(.online) .online-only { display: none !important; }
     <button type="button" class="icon-btn" id="btnGames" data-t-title="c.home" data-t-aria="c.home"></button>
     <h1 data-t="pk.tarneeb">Tarneeb</h1>
     <button type="button" class="icon-btn" id="btnStats" data-t-title="c.statistics" data-t-aria="c.statistics"></button>
-    <button type="button" class="icon-btn" id="btnLang" data-t-title="c.langSwitch" data-t-aria="c.langSwitch"></button>
-    <button type="button" class="icon-btn" id="btnSettings" data-t-title="c.settings" data-t-aria="c.settings"></button>
+    <button type="button" class="icon-btn" id="btnApp" data-t-title="c.appSettings" data-t-aria="c.appSettings"></button>
+    <button type="button" class="icon-btn solo-only" id="btnSettings" data-t-title="c.rules" data-t-aria="c.rules"></button>
     <button type="button" class="icon-btn" id="btnNew" data-t-title="c.newGame" data-t-aria="c.newGame"></button>
   </header>
   <div class="banner" id="banner" role="status" hidden></div>
@@ -451,7 +454,7 @@ body:not(.online) .online-only { display: none !important; }
 
 <dialog id="dlgSettings">
   <form method="dialog" id="formSettings">
-    <h3 data-t="tb.settingsTitle">Tarneeb settings</h3>
+    <h3 data-t="c.rules">Rules</h3>
     <fieldset class="solo-only">
       <legend data-t="c.rules">Rules</legend>
       <div class="row"><span data-t="tb.scoring">Scoring when the contract is made</span>
@@ -474,18 +477,6 @@ body:not(.online) .online-only { display: none !important; }
       <div class="row bot-row"><span data-t="c.seatRight">Rami (right)</span><select name="level1" data-t-aria="c.strength"><option value="easy" data-t="c.easy">Easy</option><option value="normal" data-t="c.normal">Normal</option><option value="hard" data-t="c.hard">Hard</option></select><select name="style1"></select></div>
       <div class="row bot-row"><span data-t="c.seatPartner">Nada (partner)</span><select name="level2" data-t-aria="c.strength"><option value="easy" data-t="c.easy">Easy</option><option value="normal" data-t="c.normal">Normal</option><option value="hard" data-t="c.hard">Hard</option></select><select name="style2"></select></div>
       <div class="row bot-row"><span data-t="c.seatLeft">Ziad (left)</span><select name="level3" data-t-aria="c.strength"><option value="easy" data-t="c.easy">Easy</option><option value="normal" data-t="c.normal">Normal</option><option value="hard" data-t="c.hard">Hard</option></select><select name="style3"></select></div>
-    </fieldset>
-    <fieldset>
-      <legend data-t="c.display">Display</legend>
-      <div class="row"><span data-t="c.animSpeed">Animation speed</span> <select name="speed" id="selSpeed"></select></div>
-      <label class="opt"><input type="checkbox" name="autoForced" id="chkAutoForced"><span data-t="c.autoForced">Play forced cards automatically</span>
-        <small data-t="c.autoForcedDesc">When only one of your cards can be played, it plays itself.</small></label>
-      <label class="opt"><input type="checkbox" name="autoEquiv" id="chkAutoEquiv"><span data-t="c.autoEquiv">Play equivalent cards automatically</span>
-        <small data-t="c.autoEquivDesc">When all your allowed cards are the same (one suit, nothing left between them), the highest plays itself. Never a leekha or a penalty card.</small></label>
-      <label class="opt solo-only"><input type="checkbox" name="claimEnd" id="chkClaimEnd"><span data-t="c.claimEnd">End the hand when one player holds all winners</span>
-        <small data-t="c.claimEndDesc">When the player on lead is sure to win every remaining trick, play stops, all hands are shown, and the rest plays out at once.</small></label>
-      <small class="hint solo-only" data-t="c.speedNote">Speed and this option change right away; the other settings start a new game.</small>
-      <div class="row"><button type="button" class="btn" id="btnInstall" hidden data-t="c.installApp">Install app</button></div>
     </fieldset>
     <div class="dlg-actions">
       <button class="btn" value="cancel" data-t="c.cancel">Cancel</button>
@@ -554,6 +545,9 @@ body:not(.online) .online-only { display: none !important; }
 <script src="i18n.js"></script>
 <script src="ui.js"></script>
 <script src="text-common.js"></script>
+<script src="app-settings.js"></script>
+<script src="sound.js"></script>
+<script src="settings-ui.js"></script>
 <script src="text-tarneeb.js"></script>
 <script src="stats.js"></script>
 <script src="mp.js"></script>

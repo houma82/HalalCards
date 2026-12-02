@@ -70,7 +70,7 @@ const call = async (fn, ...args) => (await eng(fn, ...args)).r;
 const list = async (fn, ...args) => (await eng(fn, ...args)).list;
 
 const S = {
-  settings: { levels: [null, 'normal', 'normal', 'normal'], scoring: 0, kaboot: true, suitLimit: true, endMade: true, target: 41, shuffle: 0, speed: 'normal', autoForced: false, autoEquiv: false, claimEnd: false, flag: true, styles: NO_STYLES.slice() },
+  settings: { levels: [null, 'normal', 'normal', 'normal'], scoring: 0, kaboot: true, suitLimit: true, endMade: true, target: 41, shuffle: 0, styles: NO_STYLES.slice() },
   totals: [0, 0], lastDelta: [0, 0], dealer: 0, handNo: 0,
   rules: null, restartPending: false, // rules: the settings in force for the current game
   phase: 'idle', busy: false, raised: null, hintCard: null, bidHint: null, undo: [], log: [], shownTrick: null, gameOver: null, bidSuit: null,
@@ -103,6 +103,7 @@ function fixLevels(st) {
 function loadSettings() {
   try { const raw = localStorage.getItem('tarneeb-settings'); if (raw) Object.assign(S.settings, JSON.parse(raw)); } catch (e) {}
   fixLevels(S.settings);
+  for (const k of AppSettings.KEYS) delete S.settings[k]; // play options live in AppSettings now
   const st = S.settings.styles;
   S.settings.styles = NO_STYLES.map((d, i) => (i && Array.isArray(st) && Object.hasOwn(STYLES, st[i]) ? st[i] : d));
 }
@@ -157,6 +158,7 @@ async function startHand() {
   S.dealNo++; S.handDealer = S.dealer; S.claimAt = null; S.coachRun = { checked: 0, mistakes: 0, lost: 0, bidLost: 0 }; S.undoUsed = false;
   await call('set_totals', S.totals[0], S.totals[1]);
   await call('start_hand', S.dealer);
+  Sound.newDeal();
   S.log = [];
   S.shownTrick = null; S.raised = null; S.bidSuit = null;
   await call('save_state', 1);
@@ -251,7 +253,7 @@ async function runBots() {
   if (S.busy) return;
   S.busy = true;
   while (S.phase === 'play' && V.phase === 2) {
-    if (S.settings.claimEnd && V.trick.length === 0 && V.tricksDone <= 11) { // a last trick plays itself anyway
+    if (AppSettings.get().claimEnd && V.trick.length === 0 && V.tricksDone <= 11) { // a last trick plays itself anyway
       const p = await call('claim_seat');
       if (p >= 0) { showClaim(p); return; }
     }
@@ -310,10 +312,11 @@ async function finishClaim() {
 // With the setting on, your only legal card plays itself after a short pause.
 async function maybeAutoPlay() {
   if (S.phase !== 'play' || S.busy || V.phase !== 2 || V.turn !== 0 || !V.legal.length) return;
+  const st = AppSettings.get();
   let card = -1;
-  if (S.settings.autoForced && V.legal.length === 1) card = V.legal[0];
-  else if (S.settings.autoEquiv && V.legal.length > 1) card = M.on ? (V.auto ?? -1) : await call('auto_card', 0);
-  if (card < 0) return;
+  if (st.autoForced && V.legal.length === 1) card = V.legal[0];
+  else if (st.autoEquiv && V.legal.length > 1) card = M.on ? (V.auto ?? -1) : await call('auto_card', 0);
+  if (card < 0) { Sound.turn('p' + (V.tricksDone * 4 + V.trick.length)); return; }
   const hand = S.handNo, at = V.tricksDone * 4 + V.trick.length;
   render(E(V.legal.length === 1 ? 'c.onlyCard' : 'c.sameCards', { card }));
   await sleep(M.on ? 500 : 450 * pace() + 150); // online a fixed wait, so the timing says nothing
@@ -384,6 +387,7 @@ async function endHand() {
   fillHandDialog();
   S.busy = false;
   render('');
+  Sound.end(S.gameOver ? (S.gameOver.winner === 0 ? 'win' : 'lose') : null);
   $('dlgHand').showModal();
   computeBestLine();
 }
@@ -450,6 +454,7 @@ async function onlineView(nv) {
   if (fresh && (!old || old.phase !== 0 || old.bids.some(b => b !== 0))) { // a new deal
     S.log = []; S.shownTrick = null; S.raised = null; S.bidSuit = null; S.gameOver = null; M.record = null; M.tricks = null;
     if ($('dlgHand').open) $('dlgHand').close();
+    Sound.newDeal(!(M.behind <= 1 && !document.hidden));
   }
   const plays = events.filter(e => e.move.play !== undefined), play = plays[plays.length - 1];
   const from = play ? sourceRect(play.seat, play.move.play) : null;
@@ -524,6 +529,7 @@ async function onlineHandOver(m) {
   fillHandDialog();
   $('btnReview').disabled = !loaded;
   render('');
+  if (!document.hidden) Sound.end(S.gameOver ? (S.gameOver.winner === 0 ? 'win' : 'lose') : null);
   if (!$('dlgHand').open && !$('dlgReview').open) $('dlgHand').showModal();
   if (loaded) computeBestLine();
 }
@@ -935,7 +941,7 @@ const SPEEDS = {
   fast: { move: 0.55, pace: 0.55 },
   off: { move: 0, pace: 0.45 },
 };
-const speed = () => SPEEDS[S.settings.speed] || SPEEDS.normal;
+const speed = () => SPEEDS[AppSettings.get().speed] || SPEEDS.normal;
 const pace = () => speed().pace;
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)'); // i18n-ok
 function sourceRect(seat, card) {
@@ -946,6 +952,7 @@ function centerOf(r) { return { x: r.left + r.width / 2, y: r.top + r.height / 2
 function settle(anim) { return anim.finished.catch(() => {}); }
 async function flyIn(seat, from) {
   const el = $('slot' + seat).firstElementChild;
+  if (el) Sound.play('card');
   const m = speed().move;
   if (!el || !from || !m) return;
   if (reducedMotion.matches) { await settle(el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150 * m })); return; }
@@ -957,6 +964,7 @@ async function flyIn(seat, from) {
   ], { duration: 280 * m, easing: 'cubic-bezier(.2,.7,.3,1)' }));
 }
 async function sweepTo(winner) {
+  Sound.play('trick');
   const m = speed().move;
   if (!m) return;
   const cards = [0, 1, 2, 3].map(s => $('slot' + s).firstElementChild).filter(Boolean);
@@ -1029,6 +1037,7 @@ async function replayHand() {
   await stopBestLine();
   S.undo.length = 1;
   await restorePoint(S.undo[0]);
+  Sound.newDeal(true);
   clearHints(); setCoach('');
   setMsg(E('c.replayingDeal'));
   await runBidding();
@@ -1109,6 +1118,7 @@ function render(status) {
   // Bidding panel: with the suit limit, pick a suit, then a number.
   const myBid = S.phase === 'bid' && V.phase === 0 && V.bidTurn === 0 && !S.busy && (!M.on || V.legalBids.length > 0); // a watcher has no bids
   $('bidPanel').hidden = !myBid;
+  if (myBid) Sound.turn('b' + V.bids.join(','));
   if (myBid) {
     const legal = new Set(V.legalBids), lim = S.rules.suitLimit;
     // The panel can cover the side seats on a phone, so it repeats the other players' bids.
@@ -1145,6 +1155,7 @@ function render(status) {
   }
   const choosing = S.phase === 'trump' && !S.busy;
   $('trumpPanel').hidden = !choosing;
+  if (choosing) Sound.turn('trump');
   if (choosing) {
     const ts = $('trumpSuits');
     ts.innerHTML = '';
@@ -1228,21 +1239,13 @@ function openSettings() {
   f.endMade.checked = !!st.endMade;
   f.target.value = String(st.target);
   f.shuffle.value = String(st.shuffle || 0);
-  f.autoForced.checked = !!st.autoForced;
-  f.autoEquiv.checked = !!st.autoEquiv;
-  f.claimEnd.checked = !!st.claimEnd;
   for (let s = 1; s < 4; s++) f['level' + s].value = st.levels[s];
-  f.speed.value = SPEEDS[st.speed] ? st.speed : 'normal';
   for (let s = 1; s < 4; s++) f['style' + s].value = STYLES[st.styles[s]] ? st.styles[s] : 'steady';
   $('dlgSettings').showModal();
 }
 // Option names and style descriptions, filled again when the language changes; selections are kept.
-// i18n-keys: c.speed.slow c.speed.normal c.speed.fast c.speed.off
 function fillSettingsText() {
   const f = $('formSettings');
-  const keep = f.speed.value;
-  f.speed.innerHTML = Object.keys(SPEEDS).map(k => `<option value="${k}">${t('c.speed.' + k)}</option>`).join('');
-  if (keep) f.speed.value = keep;
   for (let s = 1; s < 4; s++) {
     const sel = f['style' + s], v = sel.value;
     sel.innerHTML = Object.keys(STYLES).map(k => `<option value="${k}">${styleName(k)}</option>`).join('');
@@ -1255,7 +1258,7 @@ const styleItems = () => Object.keys(STYLES).map(k => ({ name: styleName(k), des
 
 // Redraws every text written by code after a language switch; the game itself is untouched.
 function relang() {
-  $('btnLang').textContent = I18n.lang() === 'ar' ? 'EN' : 'ع'; // i18n-ok: the other language's own name
+  SettingsUI.relang();
   const ar = I18n.lang() === 'ar';
   [['rvFirst', '⏮', '⏭'], ['rvPrev', '◀', '▶'], ['rvNext', '▶', '◀'], ['rvLast', '⏭', '⏮']].forEach(([id, en, rtl]) => { $(id).textContent = ar ? rtl : en; });
   if (bannerArgs) showBanner(...bannerArgs);
@@ -1277,10 +1280,6 @@ function wire() {
   document.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') lastPointer = 'keyboard'; }, true);
   document.addEventListener('click', e => { if (!e.target.closest('[data-card]')) lowerCard(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') lowerCard(); });
-  $('selSpeed').onchange = e => { S.settings.speed = e.target.value; saveSettings(); };
-  $('chkAutoForced').onchange = e => { S.settings.autoForced = e.target.checked; saveSettings(); maybeAutoPlay(); };
-  $('chkAutoEquiv').onchange = e => { S.settings.autoEquiv = e.target.checked; saveSettings(); maybeAutoPlay(); };
-  $('chkClaimEnd').onchange = e => { S.settings.claimEnd = e.target.checked; saveSettings(); };
   $('btnClaimGo').onclick = finishClaim;
   $('btnBidPass').onclick = () => humanBid(0);
   $('btnUndo').onclick = undo;
@@ -1290,8 +1289,10 @@ function wire() {
   $('btnReview').onclick = openReview;
   $('btnHint').onclick = showHint;
   $('btnHintM').onclick = showHint;
-  $('chkFlag').checked = S.settings.flag !== false;
-  $('chkFlag').onchange = e => { S.settings.flag = e.target.checked; saveSettings(); };
+  $('btnApp').onclick = () => SettingsUI.open();
+  $('chkFlag').checked = AppSettings.get().flag;
+  $('chkFlag').onchange = e => AppSettings.set({ flag: e.target.checked });
+  AppSettings.onChange(st => { $('chkFlag').checked = st.flag; maybeAutoPlay(); });
   $('rvFirst').onclick = () => reviewGo(0);
   $('rvPrev').onclick = () => reviewGo(R.k - 1);
   $('rvNext').onclick = () => reviewGo(R.k + 1);
@@ -1302,13 +1303,11 @@ function wire() {
     if (e.key === back) reviewGo(R.k - 1);
     if (e.key === fwd) reviewGo(R.k + 1);
   });
-  $('btnLang').onclick = () => I18n.setLang(I18n.lang() === 'ar' ? 'en' : 'ar');
   I18n.onChange = relang;
   $('rvScan').onclick = scanMistakes;
   $('rvCopy').onclick = copyHand;
   $('rvClose').onclick = closeReview;
   $('dlgReview').addEventListener('cancel', e => { e.preventDefault(); closeReview(); });
-  $('btnInstall').onclick = () => { $('dlgSettings').close('cancel'); installApp(); };
   $('btnStats').onclick = openStats;
   $('statsClose').onclick = () => $('dlgStats').close();
   $('statsClear').onclick = () => {
@@ -1384,7 +1383,7 @@ async function installApp() {
   if (!installPrompt) return;
   const p = installPrompt;
   installPrompt = null;
-  $('btnInstall').hidden = true;
+  SettingsUI.setInstall(null);
   p.prompt();
   await p.userChoice.catch(() => {});
 }
@@ -1412,7 +1411,7 @@ function setupPwa() {
   window.addEventListener('beforeinstallprompt', e => {
     e.preventDefault();
     installPrompt = e;
-    $('btnInstall').hidden = false;
+    SettingsUI.setInstall(installApp);
     let dismissed = false;
     try { dismissed = localStorage.getItem('leekha-install-dismissed') === '1'; } catch (err) {}
     if (!dismissed && $('banner').hidden)
@@ -1422,7 +1421,7 @@ function setupPwa() {
   });
   window.addEventListener('appinstalled', () => {
     installPrompt = null;
-    $('btnInstall').hidden = true;
+    SettingsUI.setInstall(null);
     hideBanner();
   });
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
@@ -1436,7 +1435,7 @@ function setupPwa() {
 }
 
 async function boot() {
-  for (const [id, ic] of [['btnGames', 'home'], ['btnStats', 'stats'], ['btnSettings', 'gear'], ['btnNew', 'restart'], ['btnHint', 'bulb'], ['btnHintM', 'bulb'], ['btnStylesInfo', 'info']]) $(id).innerHTML = UI.icon(ic);
+  for (const [id, ic] of [['btnGames', 'home'], ['btnStats', 'stats'], ['btnApp', 'gear'], ['btnSettings', 'rules'], ['btnNew', 'restart'], ['btnHint', 'bulb'], ['btnHintM', 'bulb'], ['btnStylesInfo', 'info']]) $(id).innerHTML = UI.icon(ic);
   stylesPop = UI.stylePopover($('btnStylesInfo'), styleItems());
   setupPwa();
   try {

@@ -65,7 +65,6 @@
     'c.sounds': { en: 'Sound effects', ar: 'المؤثرات الصوتية' },
     'c.volume': { en: 'Volume', ar: 'مستوى الصوت' },
     'c.playGroup': { en: 'Play', ar: 'اللعب' },
-    'c.rules': { en: 'Rules and players', ar: 'القواعد واللاعبون' },
     'c.stopAtPoints': { en: 'End the hand when all points are taken', ar: 'أنهِ الفت عندما تؤخذ كل النقاط' },
     'c.stopAtPointsDesc': { en: 'Leekha only: once all 36 points are taken, the rest of the hand can\'t change the score.', ar: 'في الليخة فقط: بعد أخذ النقاط الـ36 كلها، لا يغيّر باقي الفت النتيجة.' },
     'c.installApp': { en: 'Install app', ar: 'تثبيت التطبيق' },

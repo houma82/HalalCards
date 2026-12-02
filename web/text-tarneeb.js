@@ -1,7 +1,6 @@
 // Tarneeb page text, English and Arabic.
 (function (root) {
   const T = {
-    'tb.settingsTitle': { en: 'Tarneeb settings', ar: 'إعدادات الطرنيب' },
     'tb.tricksTaken': { en: 'Tricks taken', ar: 'الأكل المأخوذ' },
     'tb.bidTitle': { en: 'Your bid', ar: 'طلبك' },
     'tb.bidPickSuit': { en: 'Your bid: pick a suit (kept hidden), then a number', ar: 'طلبك: اختر لونًا (يبقى مخفيًا)، ثم رقمًا' },
