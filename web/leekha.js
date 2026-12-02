@@ -75,7 +75,7 @@ const list = async (fn, ...args) => (await eng(fn, ...args)).list;
 
 const S = {
   settings: { mode: 'team', passRestrict: true, queenFirst: true, avoid: true, levels: [null, 'normal', 'normal', 'normal'], speed: 'normal',
-              autoForced: false, stopAtPoints: false,
+              autoForced: false, autoEquiv: false, stopAtPoints: false,
               styles: [null, 'steady', 'loyal', 'gambler'] },
   totals: [0, 0, 0, 0], lastHand: [0, 0, 0, 0], dealer: 0, handNo: 0,
   phase: 'idle', selected: new Set(), received: new Set(), passed: [], botPasses: [],
@@ -254,13 +254,17 @@ function handOver() {
 }
 
 async function maybeAutoPlay() {
-  if (!S.settings.autoForced || S.phase !== 'play' || S.busy || V.turn !== 0 || V.legal.length !== 1) return;
-  const card = V.legal[0], hand = S.handNo, at = V.histLen;
-  render(E('c.onlyCard', { card }));
-  await sleep(450 * pace() + 150);
+  if (S.phase !== 'play' || S.busy || V.turn !== 0 || !V.legal.length) return;
+  let card = -1;
+  if (S.settings.autoForced && V.legal.length === 1) card = V.legal[0];
+  else if (S.settings.autoEquiv && V.legal.length > 1) card = M.on ? (V.auto ?? -1) : await call('auto_card', 0);
+  if (card < 0) return;
+  const hand = S.handNo, at = V.histLen;
+  render(E(V.legal.length === 1 ? 'c.onlyCard' : 'c.sameCards', { card }));
+  await sleep(M.on ? 500 : 450 * pace() + 150); // online a fixed wait, so the timing says nothing
   // Skip if anything moved on meanwhile (you played, undid, or started a new hand).
   if (S.handNo !== hand || V.histLen !== at || S.busy || S.phase !== 'play' || V.turn !== 0) return;
-  humanPlay(card);
+  humanPlay(card, true);
 }
 
 async function doPlay(card) {
@@ -409,7 +413,7 @@ async function replayHand() {
   render('');
 }
 
-async function humanPlay(card) {
+async function humanPlay(card, auto = false) {
   if (S.phase !== 'play' || S.busy || V.turn !== 0) return;
   S.raised = null;
   const legal = V.legal;
@@ -421,8 +425,8 @@ async function humanPlay(card) {
   S.busy = true;
   const slot = 2 + V.tricksDone; // slot 1 is the start of passing, 2 to 14 your plays
   await call('save_state', slot);
-  S.undo.push({ ...undoPoint('play', slot), forced: legal.length === 1 });
-  if (legal.length > 1) {
+  S.undo.push({ ...undoPoint('play', slot), forced: legal.length === 1 || auto });
+  if (legal.length > 1 && !auto) {
     const r = tallyCheck(await coachCheck(), card);
     if ($('chkFlag').checked && r && r.best !== card && r.d >= 1.5) setCoach(E('lk.stronger', { card: r.best, d: r.d.toFixed(1) }), true);
     else setCoach('');
@@ -1193,6 +1197,7 @@ function openSettings() {
   fillSettingsText();
   f.speed.value = SPEEDS[st.speed] ? st.speed : 'normal';
   f.autoForced.checked = !!st.autoForced;
+  f.autoEquiv.checked = !!st.autoEquiv;
   f.stopAtPoints.checked = !!st.stopAtPoints;
   for (let s = 1; s < 4; s++) f['style' + s].value = STYLES[st.styles[s]] ? st.styles[s] : 'steady';
   $('dlgSettings').showModal();
@@ -1238,6 +1243,7 @@ function wire() {
   document.addEventListener('keydown', e => { if (e.key === 'Escape') lowerCard(); });
   $('selSpeed').onchange = e => { S.settings.speed = e.target.value; saveSettings(); };
   $('chkAutoForced').onchange = e => { S.settings.autoForced = e.target.checked; saveSettings(); maybeAutoPlay(); };
+  $('chkAutoEquiv').onchange = e => { S.settings.autoEquiv = e.target.checked; saveSettings(); maybeAutoPlay(); };
   $('chkStopAtPoints').onchange = e => { S.settings.stopAtPoints = e.target.checked; saveSettings(); };
   $('btnLang').onclick = () => I18n.setLang(I18n.lang() === 'ar' ? 'en' : 'ar');
   I18n.onChange = relang;

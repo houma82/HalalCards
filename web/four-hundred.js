@@ -72,7 +72,7 @@ const call = async (fn, ...args) => (await eng(fn, ...args)).r;
 const list = async (fn, ...args) => (await eng(fn, ...args)).list;
 
 const S = {
-  settings: { levels: [null, 'normal', 'normal', 'normal'], target: 41, win13: false, speed: 'normal', autoForced: false, claimEnd: false, flag: true, styles: NO_STYLES.slice() },
+  settings: { levels: [null, 'normal', 'normal', 'normal'], target: 41, win13: false, speed: 'normal', autoForced: false, autoEquiv: false, claimEnd: false, flag: true, styles: NO_STYLES.slice() },
   totals: [0, 0, 0, 0], lastDelta: [0, 0, 0, 0], dealer: 0, handNo: 0,
   rules: null, restartPending: false, // rules: the settings in force for the current game
   phase: 'idle', busy: false, raised: null, hintCard: null, bidHint: null, undo: [], log: [], shownTrick: null, gameOver: null,
@@ -285,13 +285,17 @@ async function finishClaim() {
 
 // With the setting on, your only legal card plays itself after a short pause.
 async function maybeAutoPlay() {
-  if (!S.settings.autoForced || S.phase !== 'play' || S.busy || V.phase !== 2 || V.turn !== 0 || V.legal.length !== 1) return;
-  const card = V.legal[0], hand = S.handNo, at = V.tricksDone * 4 + V.trick.length;
-  render(E('c.onlyCard', { card }));
-  await sleep(450 * pace() + 150);
+  if (S.phase !== 'play' || S.busy || V.phase !== 2 || V.turn !== 0 || !V.legal.length) return;
+  let card = -1;
+  if (S.settings.autoForced && V.legal.length === 1) card = V.legal[0];
+  else if (S.settings.autoEquiv && V.legal.length > 1) card = M.on ? (V.auto ?? -1) : await call('auto_card', 0);
+  if (card < 0) return;
+  const hand = S.handNo, at = V.tricksDone * 4 + V.trick.length;
+  render(E(V.legal.length === 1 ? 'c.onlyCard' : 'c.sameCards', { card }));
+  await sleep(M.on ? 500 : 450 * pace() + 150); // online a fixed wait, so the timing says nothing
   // Skip if anything moved on meanwhile (you played, undid, or started a new hand).
   if (S.handNo !== hand || V.tricksDone * 4 + V.trick.length !== at || S.busy || S.phase !== 'play' || V.turn !== 0) return;
-  humanPlay(card);
+  humanPlay(card, true);
 }
 
 async function doPlay(card) {
@@ -315,7 +319,7 @@ async function doPlay(card) {
   return true;
 }
 
-async function humanPlay(card) {
+async function humanPlay(card, auto = false) {
   if (S.phase !== 'play' || S.busy || V.turn !== 0 || !V.legal.includes(card)) return;
   if (M.on) {
     S.raised = null;
@@ -326,8 +330,8 @@ async function humanPlay(card) {
   S.busy = true;
   const slot = 2 + V.tricksDone; // slot 1 is the deal before bidding, 2 to 14 your plays
   await call('save_state', slot);
-  S.undo.push({ ...undoPoint('play', slot), forced: V.legal.length === 1 });
-  await flagCard(card);
+  S.undo.push({ ...undoPoint('play', slot), forced: V.legal.length === 1 || auto });
+  if (auto) setCoach(''); else await flagCard(card);
   clearHints();
   setMsg('');
   await doPlay(card);
@@ -1132,6 +1136,7 @@ function openSettings() {
   f.target.value = String(st.target);
   f.win13.checked = !!st.win13;
   f.autoForced.checked = !!st.autoForced;
+  f.autoEquiv.checked = !!st.autoEquiv;
   f.claimEnd.checked = !!st.claimEnd;
   for (let s = 1; s < 4; s++) f['level' + s].value = st.levels[s];
   f.speed.value = SPEEDS[st.speed] ? st.speed : 'normal';
@@ -1204,6 +1209,7 @@ function wire() {
   document.addEventListener('keydown', e => { if (e.key === 'Escape') lowerCard(); });
   $('selSpeed').onchange = e => { S.settings.speed = e.target.value; saveSettings(); };
   $('chkAutoForced').onchange = e => { S.settings.autoForced = e.target.checked; saveSettings(); maybeAutoPlay(); };
+  $('chkAutoEquiv').onchange = e => { S.settings.autoEquiv = e.target.checked; saveSettings(); maybeAutoPlay(); };
   $('chkClaimEnd').onchange = e => { S.settings.claimEnd = e.target.checked; saveSettings(); };
   $('btnClaimGo').onclick = finishClaim;
   $('btnUndo').onclick = undo;

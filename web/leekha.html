@@ -435,6 +435,8 @@ body:not(.online) .online-only { display: none !important; }
       <div class="row"><span data-t="c.animSpeed">Animation speed</span> <select name="speed" id="selSpeed"></select></div>
       <label class="opt"><input type="checkbox" name="autoForced" id="chkAutoForced"><span data-t="c.autoForced">Play forced cards automatically</span>
         <small data-t="c.autoForcedDesc">When only one of your cards can be played, it plays itself.</small></label>
+      <label class="opt"><input type="checkbox" name="autoEquiv" id="chkAutoEquiv"><span data-t="c.autoEquiv">Play equivalent cards automatically</span>
+        <small data-t="c.autoEquivDesc">When all your allowed cards are the same (one suit, nothing left between them), the highest plays itself. Never a leekha or a penalty card.</small></label>
       <label class="opt solo-only"><input type="checkbox" name="stopAtPoints" id="chkStopAtPoints"><span data-t="lk.stopAtPoints">End the hand when all points are taken</span>
         <small data-t="lk.stopAtPointsDesc">Once all 36 points are taken, the rest of the hand can't change the score.</small></label>
       <small class="hint" data-t="lk.changeNow">These change right away, without starting a new game.</small>

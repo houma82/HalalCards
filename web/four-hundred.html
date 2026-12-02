@@ -460,6 +460,8 @@ body:not(.online) .online-only { display: none !important; }
       <div class="row"><span data-t="c.animSpeed">Animation speed</span> <select name="speed" id="selSpeed"></select></div>
       <label class="opt"><input type="checkbox" name="autoForced" id="chkAutoForced"><span data-t="c.autoForced">Play forced cards automatically</span>
         <small data-t="c.autoForcedDesc">When only one of your cards can be played, it plays itself.</small></label>
+      <label class="opt"><input type="checkbox" name="autoEquiv" id="chkAutoEquiv"><span data-t="c.autoEquiv">Play equivalent cards automatically</span>
+        <small data-t="c.autoEquivDesc">When all your allowed cards are the same (one suit, nothing left between them), the highest plays itself. Never a leekha or a penalty card.</small></label>
       <label class="opt solo-only"><input type="checkbox" name="claimEnd" id="chkClaimEnd"><span data-t="c.claimEnd">End the hand when one player holds all winners</span>
         <small data-t="c.claimEndDesc">When the player on lead is sure to win every remaining trick, play stops, all hands are shown, and the rest plays out at once.</small></label>
       <small class="hint solo-only" data-t="c.speedNote">Speed and this option change right away; the other settings start a new game.</small>

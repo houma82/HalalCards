@@ -79,7 +79,7 @@ const call = async (fn, ...args) => (await eng(fn, ...args)).r;
 const list = async (fn, ...args) => (await eng(fn, ...args)).list;
 
 const S = {
-  settings: { mode: 'team', kind: 'kingdoms', levels: [null, 'normal', 'normal', 'normal'], speed: 'normal', autoForced: false, claimEnd: true, flag: true, styles: NO_STYLES.slice() },
+  settings: { mode: 'team', kind: 'kingdoms', levels: [null, 'normal', 'normal', 'normal'], speed: 'normal', autoForced: false, autoEquiv: false, claimEnd: true, flag: true, styles: NO_STYLES.slice() },
   rules: null, restartPending: false, // rules: the settings in force for the current game
   totals: [0, 0, 0, 0], lastDelta: [0, 0, 0, 0], // in partnership both partners hold their team's figure
   firstOwner: -1, kingdom: 0, used: [0, 0, 0, 0], dealsDone: 0, results: [[], [], [], []], // results[owner]: [contract, deltas]
@@ -346,12 +346,16 @@ async function finishClaim() {
 }
 
 async function maybeAutoPlay() {
-  if (!S.settings.autoForced || S.phase !== 'play' || S.busy || !playing() || V.turn !== 0 || V.legal.length !== 1) return;
-  const card = V.legal[0], deal = S.dealNo, at = V.hand.length;
-  render(E('c.onlyCard', { card }));
-  await sleep(450 * pace() + 150);
+  if (S.phase !== 'play' || S.busy || !playing() || V.turn !== 0 || !V.legal.length) return;
+  let card = -1;
+  if (S.settings.autoForced && V.legal.length === 1) card = V.legal[0];
+  else if (S.settings.autoEquiv && V.legal.length > 1 && !isLayout()) card = M.on ? (V.auto ?? -1) : await call('auto_card', 0);
+  if (card < 0) return;
+  const deal = S.dealNo, at = V.hand.length;
+  render(E(V.legal.length === 1 ? 'c.onlyCard' : 'c.sameCards', { card }));
+  await sleep(M.on ? 500 : 450 * pace() + 150); // online a fixed wait, so the timing says nothing
   if (S.dealNo !== deal || V.hand.length !== at || S.busy || S.phase !== 'play' || V.turn !== 0) return;
-  humanPlay(card);
+  humanPlay(card, true);
 }
 
 async function doPlay(card) {
@@ -384,15 +388,15 @@ async function doPlay(card) {
   return true;
 }
 
-async function humanPlay(card) {
+async function humanPlay(card, auto = false) {
   if (S.phase !== 'play' || S.busy || V.turn !== 0 || !V.legal.includes(card)) return;
   S.raised = null;
   if (M.on) { sendMove({ play: card }); return; }
   S.busy = true;
   const slot = 1 + S.undo.length; // slot 1 is the deal after the choice, then one per card of yours
   await call('save_state', slot);
-  S.undo.push({ ...undoPoint('play', slot), forced: V.legal.length === 1 });
-  await flagCard(card);
+  S.undo.push({ ...undoPoint('play', slot), forced: V.legal.length === 1 || auto });
+  if (auto) setCoach(''); else await flagCard(card);
   clearHints();
   setMsg('');
   await doPlay(card);
@@ -1339,6 +1343,7 @@ function openSettings() {
   f.mode.value = st.mode;
   f.kind.value = st.kind;
   f.autoForced.checked = !!st.autoForced;
+  f.autoEquiv.checked = !!st.autoEquiv;
   f.claimEnd.checked = !!st.claimEnd;
   for (let s = 1; s < 4; s++) f['level' + s].value = st.levels[s];
   for (let s = 1; s < 4; s++) f['style' + s].value = STYLES[st.styles[s]] ? st.styles[s] : 'steady';
@@ -1411,6 +1416,7 @@ function wire() {
   document.addEventListener('keydown', e => { if (e.key === 'Escape') lowerCard(); });
   $('selSpeed').onchange = e => { S.settings.speed = e.target.value; saveSettings(); };
   $('chkAutoForced').onchange = e => { S.settings.autoForced = e.target.checked; saveSettings(); maybeAutoPlay(); };
+  $('chkAutoEquiv').onchange = e => { S.settings.autoEquiv = e.target.checked; saveSettings(); maybeAutoPlay(); };
   $('chkClaimEnd').onchange = e => { S.settings.claimEnd = e.target.checked; saveSettings(); };
   $('btnClaimGo').onclick = finishClaim;
   $('btnReview').onclick = openReview;
