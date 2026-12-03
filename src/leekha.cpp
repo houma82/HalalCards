@@ -753,8 +753,18 @@ static float fexp(float x) {
 // Each seat's reading temperature: 0 off. The network's scores are multiplied by it before the softmax; below 1
 // it trusts the network less, which keeps more imagined deals in play (Normal's 300 needed 0.5).
 static float readTemp[4];
+// Experimental (off unless set_reader_opts): readMix blends each predicted probability with an even chance over
+// the legal cards, so one surprising card cannot rule a deal out; readPool imagines pool times as many deals, weights
+// them, and plays out `sims` of them drawn in proportion to their weights.
+static float readMix[4];
+static int readPool[4];
+static double readEss;  // effective number of deals behind the last reading decision: (sum w)^2 / sum w^2
 static int histWho[52];  // who played each recorded card, filled once per decision
 static double worldW[2048];
+static const int MAXCAND = 8192;
+struct Cand { u64 hand[4], played; };
+static Cand cand[MAXCAND];
+static double candW[MAXCAND];
 static inline bool reading(const State& st, int me) { return readTemp[me] > 0 && &st == &G && histLen > 0; }
 // The likelihood of the other seats' recorded plays if they held this world's hands. 0 when one was illegal.
 static double worldWeight(const State& world, int me) {
@@ -785,7 +795,9 @@ static double worldWeight(const State& world, int me) {
         }
         float sum = 0;
         for (int j = 0; j < k; j++) sum += fexp(sc[j] - mx);
-        wt *= fexp(sc[ai] - mx) / sum;
+        float pr = fexp(sc[ai] - mx) / sum;
+        if (readMix[me] > 0) pr = (1 - readMix[me]) * pr + readMix[me] / k;
+        wt *= pr;
       }
     }
     histNote(h, r, c);
@@ -808,6 +820,41 @@ static int evaluate(const State& st, int me, int sims) {
     for (int i = 0; i < histLen; i++) { histWho[i] = pub.turn; applyMove(pub, history[i]); }
   }
   State world, sim;
+  int pool = rd && readPool[me] > 1 ? readPool[me] : 1;
+  int nc = pool > 1 ? (sims * pool < MAXCAND ? sims * pool : MAXCAND) : 0;
+  if (nc) {
+    // Weight nc imagined deals, then keep sims of them by systematic resampling; the kept deals count equally.
+    double tot = 0, sq = 0;
+    for (int k = 0; k < nc; k++) {
+      sampleWorld(st, me, world);
+      for (int s = 0; s < 4; s++) cand[k].hand[s] = world.hand[s];
+      cand[k].played = world.played;
+      candW[k] = worldWeight(world, me);
+      tot += candW[k]; sq += candW[k] * candW[k];
+    }
+    readEss = sq > 0 ? tot * tot / sq : 0;
+    double step = tot / sims, u = rndF() * step, acc = 0;
+    int k = 0;
+    for (int w = 0; w < sims; w++) {
+      int pick = w % nc;
+      if (tot > 0) {
+        double target = u + w * step;
+        while (k < nc - 1 && acc + candW[k] <= target) acc += candW[k++];
+        pick = k;
+      }
+      for (int s = 0; s < 4; s++) world.hand[s] = cand[pick].hand[s];
+      world.played = cand[pick].played;
+      rehash(world);
+      worldW[w] = 1.0;
+      for (int i = 0; i < n; i++) {
+        sim = world;
+        applyMove(sim, moveList[i]);
+        U[i][w] = playoutValue(sim, st.pts, solveCards);
+      }
+    }
+    for (int i = 0; i < n; i++) moveScore[i] = aggregate(U[i], sims, personas[me].risk);
+    return n;
+  }
   for (int w = 0; w < sims; w++) {
     sampleWorld(st, me, world);
     worldW[w] = rd ? worldWeight(world, me) : 1.0;
@@ -820,8 +867,9 @@ static int evaluate(const State& st, int me, int sims) {
   for (int i = 0; i < n; i++) moveScore[i] = aggregate(U[i], sims, personas[me].risk);
   if (rd) {
     // The weighted mean over worlds; risk blending is not applied to it (bots play with risk 0).
-    double tot = 0;
-    for (int w = 0; w < sims; w++) tot += worldW[w];
+    double tot = 0, sq = 0;
+    for (int w = 0; w < sims; w++) { tot += worldW[w]; sq += worldW[w] * worldW[w]; }
+    readEss = sq > 0 ? tot * tot / sq : 0;
     if (tot > 0)
       for (int i = 0; i < n; i++) {
         double a = 0;
@@ -1023,7 +1071,7 @@ EXPORT(init) void init(u32 seed) {
   rngS = 0x9E3779B97F4A7C15ull ^ ((u64)seed * 0xD1B54A32D192ED03ull);
   if (!rngS) rngS = 1;
   for (int i = 0; i < 8; i++) rnd();
-  for (int s = 0; s < 4; s++) { personas[s] = {300, 0.f, 1.f, 1.f, 0.5f, 0.f}; styleOf[s] = 0; tiltedOf[s] = 0; habitCount[s] = 0; recall[s] = 0; readTemp[s] = 0; }
+  for (int s = 0; s < 4; s++) { personas[s] = {300, 0.f, 1.f, 1.f, 0.5f, 0.f}; styleOf[s] = 0; tiltedOf[s] = 0; habitCount[s] = 0; recall[s] = 0; readTemp[s] = 0; readMix[s] = 0; readPool[s] = 1; }
   clearMemory();
   initZobrist();
 }
@@ -1078,6 +1126,13 @@ EXPORT(card_features_blind) int card_features_blind(int seat, int card) {
 EXPORT(policy_pick) int policy_pick(int seat) { return policyMove(G, seat & 3); }
 // Expert reader for a seat: temperature in thousandths, 0 or less is off. Like the persona, init clears it and the saved state leaves it out.
 EXPORT(set_reader) void set_reader(int seat, int milli) { if (seat >= 0 && seat < 4) readTemp[seat] = milli > 0 ? milli / 1000.0f : 0.0f; }
+// Experimental reader options: mix in thousandths (0 to 1000), pool 1 to 16 (1 is off).
+EXPORT(set_reader_opts) void set_reader_opts(int seat, int mixMilli, int pool) {
+  if (seat < 0 || seat > 3) return;
+  readMix[seat] = mixMilli > 0 ? (mixMilli < 1000 ? mixMilli : 1000) / 1000.0f : 0.0f;
+  readPool[seat] = pool > 1 ? (pool < 16 ? pool : 16) : 1;
+}
+EXPORT(read_ess) int read_ess() { return (int)(readEss * 10 + 0.5); }
 EXPORT(read_inputs) int read_inputs() { return NI; }
 // Training data: the recorded hand replayed with the real hands. For each decision with a choice, READ_META gets
 // (seat, situation, legal count, index of the card played) and READ_FEAT the legal cards' inputs in card order.

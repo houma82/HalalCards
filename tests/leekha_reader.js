@@ -158,4 +158,43 @@ console.log('reader: off means unchanged');
   assert.deepStrictEqual(cards, plain);
   console.log('reader: bad arguments ignored');
 }
+// 6. The experimental options: (0, 1) is the same as never set; a pool weights more deals than it plays out (its
+// effective count is at most the pool's size); a mix keeps more deals in play; bad seats are ignored.
+{
+  const readHand = (seed, opts) => {
+    setup(seed, 1, 100);
+    for (let s = 0; s < 4; s++) { W.set_reader(s, 500); if (opts) W.set_reader_opts(s, ...opts); }
+    const cards = [];
+    while (W.get_tricks_done() < 13) { const c = W.ai_move(W.get_turn()); cards.push(c); W.play(c); }
+    return cards;
+  };
+  assert.deepStrictEqual(readHand(1030, [0, 1]), readHand(1030, null), 'options (0, 1) change nothing');
+  for (const s of [4, -1, 99]) W.set_reader_opts(s, 500, 8);
+  const ess = { plain: 0, mix: 0, pool: 0 };
+  let positions = 0;
+  setup(1040, 1, 100);
+  while (W.get_tricks_done() < 13) {
+    const p = W.get_turn();
+    if (W.get_tricks_done() >= 2 && out(W.legal_list(p)).length > 1) {
+      positions++;
+      W.save_state(5);
+      for (const [k, mix, pool] of [['plain', 0, 1], ['mix', 100, 1], ['pool', 0, 4]]) {
+        W.load_state(5);
+        W.set_reader(p, 500); W.set_reader_opts(p, mix, pool);
+        const c = W.ai_move(p);
+        assert.ok(out(W.legal_list(p)).includes(c), `${k}: an illegal card`);
+        const e = W.read_ess() / 10;
+        assert.ok(e >= 1 && e <= (k === 'pool' ? 400 : 100) + 1e-6, `${k}: effective count ${e}`);
+        ess[k] += e;
+      }
+      W.load_state(5);
+    }
+    for (let s = 0; s < 4; s++) { W.set_reader(s, 0); W.set_reader_opts(s, 0, 1); }
+    W.play(W.ai_move(p));
+  }
+  assert.ok(ess.mix > ess.plain, `a mix keeps more deals: ${ess.mix} against ${ess.plain}`);
+  assert.ok(ess.pool > ess.plain, `a pool of 4 weights more deals: ${ess.pool} against ${ess.plain}`);
+  const f = x => (x / positions).toFixed(1);
+  console.log(`reader: effective deals per decision of 100 played out: plain ${f(ess.plain)}, mix 0.1 ${f(ess.mix)}, pool 4 ${f(ess.pool)} (of 400 weighted)`);
+}
 console.log('reader: all checks passed');
