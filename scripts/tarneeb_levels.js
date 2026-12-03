@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const W = new WebAssembly.Instance(new WebAssembly.Module(fs.readFileSync(path.join(__dirname, '..', 'web', 'tarneeb.wasm'))), {}).exports;
 const out = n => Array.from(new Int32Array(W.memory.buffer, W.out_ptr(), 256).slice(0, n));
-const LEVELS = { easy: { sims: 10, noise: 0.35, bid: 0 }, normal: { sims: 30, noise: 0.1, bid: 7 }, hard: { sims: 300, noise: 0, bid: 7 } };
+const LEVELS = { easy: { sims: 10, noise: 0.35, bid: 0 }, normal: { sims: 30, noise: 0.1, bid: 7 }, hard: { sims: 600, noise: 0, bid: 7 } };
 const [a, b] = [process.argv[2] || 'normal', process.argv[3] || 'easy'];
 const games = Number(process.argv[4] || 200), target = Number(process.argv[5] || 41), firstGame = Number(process.argv[6] || 0);
 // A level name, optionally followed by key=number overrides.

@@ -9,7 +9,7 @@ const color = s => t('c.colorLc' + s);
 const POS = ['bottom', 'right', 'top', 'left'];
 const DISPLAY_SUIT_ORDER = [2, 3, 0, 1];
 // Measured with scripts/tarneeb_levels.js: Normal beats Easy 88.2% of games, Hard beats Normal 75.7%. bid is the engine's bidding mode.
-const LEVELS = { easy: { sims: 10, noise: 0.35, bid: 0 }, normal: { sims: 30, noise: 0.1, bid: 7 }, hard: { sims: 300, noise: 0, bid: 7 } };
+const LEVELS = { easy: { sims: 10, noise: 0.35, bid: 0 }, normal: { sims: 30, noise: 0.1, bid: 7 }, hard: { sims: 600, noise: 0, bid: 7 } };
 // Bot styles: habits the bot plays when nearly as good as its best choice (engine ids in set_style).
 // Names are c.style.<key>.name, descriptions tb.style.<key>.desc.
 // i18n-keys: c.style.steady.name c.style.bold.name c.style.cautious.name c.style.backer.name c.style.spoiler.name tb.style.steady.desc tb.style.bold.desc tb.style.cautious.desc tb.style.backer.desc tb.style.spoiler.desc

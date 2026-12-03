@@ -3,7 +3,7 @@
 // each player's view and the hand record. Mirrors how web/tarneeb.html drives the same engine.
 const T = require('../turn.js');
 
-const LEVELS = { easy: { sims: 10, noise: 0.35, bid: 0 }, normal: { sims: 30, noise: 0.1, bid: 7 }, hard: { sims: 300, noise: 0, bid: 7 } };
+const LEVELS = { easy: { sims: 10, noise: 0.35, bid: 0 }, normal: { sims: 30, noise: 0.1, bid: 7 }, hard: { sims: 600, noise: 0, bid: 7 } };
 const PHASES = ['bid', 'trump', 'play', 'handOver', 'thrown'];
 const isInt = (x, lo, hi) => Number.isInteger(x) && x >= lo && x <= hi;
 const isMove = m => m !== null && typeof m === 'object' && !Array.isArray(m);
