@@ -64,6 +64,7 @@ function playHand(k, seed, dealer, totals, cand, memory = null) {
     W.set_solver(cfg[side].solver, 200);
     if (cfg[side].policy !== undefined) W.set_policy(cfg[side].policy);
     if (cfg[side].jitter !== undefined) W.set_policy_jitter(Math.round(cfg[side].jitter * 1000));
+    if (cfg[side].belief !== undefined) for (let s = 0; s < 4; s++) W.set_belief(s, Math.round(cfg[side].belief * 1000));
     if (cfg[side].read !== undefined) for (let s = 0; s < 4; s++) W.set_reader(s, Math.round(cfg[side].read * 1000));
     if (cfg[side].rmix !== undefined || cfg[side].rpool !== undefined)
       for (let s = 0; s < 4; s++) W.set_reader_opts(s, Math.round((cfg[side].rmix || 0) * 1000), cfg[side].rpool || 1);

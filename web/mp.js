@@ -4,13 +4,13 @@
   'use strict';
   const LIVE = 'https://halalcards-rooms.houma.workers.dev';
   const LOCAL = 'http://127.0.0.1:8787'; // wrangler dev, for pages served from this computer
-  const VERSION = 6; // server/protocol.js
+  const VERSION = 7; // server/protocol.js
   const CODE_RE = /^[BCDFGHJKLMNPQRSTVWXZ]{5}$/;
   const TOKEN_RE = /^[0-9a-f]{32}$/;
   const PING_MS = 25000, SILENT_MS = 60000, BACKOFF = [1000, 2000, 4000, 8000, 15000], MAX_TEXT = 65536;
   const GAMES = { tarneeb: 'tarneeb.html', 400: 'four-hundred.html', leekha: 'leekha.html', trex: 'trex.html' };
   const ONLINE = ['tarneeb', '400', 'leekha', 'trex'];
-  const LEVELS = ['easy', 'normal', 'hard'], TIMERS = [0, 30, 60, 120], PHASES = ['lobby', 'hand', 'handOver', 'gameOver'];
+  const LEVELS = ['easy', 'normal', 'hard', 'expert'], BASE_LEVELS = ['easy', 'normal', 'hard'], TIMERS = [0, 30, 60, 120], PHASES = ['lobby', 'hand', 'handOver', 'gameOver'];
   // Every text key the server sends; anything else is dropped.
   const WAITS = [null, 'pass', 'double', 'next', 'rematch', 'hold']; // why the table waits, as views say
   const KEYS = ['mp.admitted', 'mp.alone', 'mp.back', 'mp.badMessage', 'mp.badName', 'mp.botFor', 'mp.dropped', 'mp.ended', 'mp.endedAlone', 'mp.hostOnly',
@@ -313,7 +313,7 @@
     state(s, key) { if (s !== this.last || key !== undefined) { this.last = s; this.onState(s, key); } }
   }
 
-  const api = { VERSION, LIVE, GAMES, ONLINE, KEYS, LEVELS, TIMERS, serverFor, normCode, cleanName, read, loadName, saveName,
+  const api = { VERSION, LIVE, GAMES, ONLINE, KEYS, LEVELS, BASE_LEVELS, TIMERS, serverFor, normCode, cleanName, read, loadName, saveName,
     loadToken, saveToken, createRoom, lookup, Connection };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MP = api;

@@ -108,7 +108,7 @@
         if (st === 'stopped' && k !== null) { MPUI.timer(0); MPUI.ended(k, back); }
       },
     });
-    MPUI.init({ conn: M.conn, code, game: o.game, rules: o.rules, styleNames: o.styleNames, link: root.location.origin + root.location.pathname + '?room=' + code });
+    MPUI.init({ conn: M.conn, code, game: o.game, rules: o.rules, styleNames: o.styleNames, levels: o.levels, link: root.location.origin + root.location.pathname + '?room=' + code });
     MPUI.onLeave = back;
     root.document.addEventListener('visibilitychange', () => { if (!root.document.hidden) M.conn.wake(); });
     M.conn.start();

@@ -18,7 +18,7 @@ const LEVELS = {
   normal: { sims: 300, noise: 0.03, passSims: 1500, solver: 0 },
   hard: { sims: 1500, noise: 0, passSims: 1500, solver: 0 },
 };
-const OPT_KEYS = ['sims', 'noise', 'passSims', 'solver', 'ws', 'wp', 'wo', 'risk', 'policy', 'jitter', 'style', 'tol', 'rate', 'forget', 'read', 'rmix', 'rpool'];
+const OPT_KEYS = ['sims', 'noise', 'passSims', 'solver', 'ws', 'wp', 'wo', 'risk', 'policy', 'jitter', 'style', 'tol', 'rate', 'forget', 'read', 'rmix', 'rpool', 'belief'];
 
 const USAGE = `Compares two Leekha engine builds on duplicate deals (all optional rules).
 
@@ -368,6 +368,8 @@ async function main() {
       throw new UsageError(`read= needs an engine with set_reader, which ${e.label} predates`);
     if ((e.cfg.rmix !== undefined || e.cfg.rpool !== undefined) && !WebAssembly.Module.exports(new WebAssembly.Module(fs.readFileSync(e.file))).some(x => x.name === 'set_reader_opts'))
       throw new UsageError(`rmix= and rpool= need an engine with set_reader_opts, which ${e.label} predates`);
+    if (e.cfg.belief !== undefined && !WebAssembly.Module.exports(new WebAssembly.Module(fs.readFileSync(e.file))).some(x => x.name === 'set_belief'))
+      throw new UsageError(`belief= needs an engine with set_belief, which ${e.label} predates`);
   }
   const selfTest = base.sha256 === cand.sha256 && JSON.stringify(base.cfg) === JSON.stringify(cand.cfg);
   const first = a.set === 'confirm' ? CONFIRM_START : 0;

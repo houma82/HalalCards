@@ -1,5 +1,7 @@
 # Leekha Expert: the reader
 
+Replaced as Expert on the same day by the card-location model (`docs/superpowers/specs/2026-12-03-leekha-card-location-design.md`), which beat it in 53.2% of whole games at a tenth of the cost. The reader stays in the engine for experiments; no level uses it.
+
 A fourth level for Leekha bots, above Hard, in solo play. Asked for by Ali on 2026-12-03 after the spike results.
 
 ## Idea

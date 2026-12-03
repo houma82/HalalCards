@@ -806,6 +806,14 @@ static double worldWeight(const State& world, int me) {
   return wt;
 }
 
+// Card locations (defined further down).
+static float beliefPow[4];  // 0 off; else how far the network's scores are trusted (1 fully)
+struct Hist;
+static void beliefScaleInit();
+static void beliefReplay(Hist& h, u64 by[4]);
+static void beliefProbs(const State& st, const Hist& h, const u64 by[4], int me, float alpha);
+static void sampleWorldBelief(const State& real, int me, State& out);
+static inline bool believing(const State& st, int me);
 static int evaluate(const State& st, int me, int sims) {
   u64 L = legalMask(st, me);
   int n = 0;
@@ -813,7 +821,13 @@ static int evaluate(const State& st, int me, int sims) {
   if (sims < 1) sims = 1;
   if (sims > 2048) sims = 2048;
   setDecisionObjective(st, me);
-  bool rd = reading(st, me);
+  bool rd = reading(st, me), bel = believing(st, me);
+  if (bel) {
+    Hist h;
+    u64 by[4];
+    beliefReplay(h, by);
+    beliefProbs(st, h, by, me, beliefPow[me]);
+  }
   if (rd) {
     State pub;
     dealtState(pub);
@@ -826,7 +840,7 @@ static int evaluate(const State& st, int me, int sims) {
     // Weight nc imagined deals, then keep sims of them by systematic resampling; the kept deals count equally.
     double tot = 0, sq = 0;
     for (int k = 0; k < nc; k++) {
-      sampleWorld(st, me, world);
+      if (bel) sampleWorldBelief(st, me, world); else sampleWorld(st, me, world);
       for (int s = 0; s < 4; s++) cand[k].hand[s] = world.hand[s];
       cand[k].played = world.played;
       candW[k] = worldWeight(world, me);
@@ -856,7 +870,7 @@ static int evaluate(const State& st, int me, int sims) {
     return n;
   }
   for (int w = 0; w < sims; w++) {
-    sampleWorld(st, me, world);
+    if (bel) sampleWorldBelief(st, me, world); else sampleWorld(st, me, world);
     worldW[w] = rd ? worldWeight(world, me) : 1.0;
     for (int i = 0; i < n; i++) {
       sim = world;
@@ -1071,7 +1085,8 @@ EXPORT(init) void init(u32 seed) {
   rngS = 0x9E3779B97F4A7C15ull ^ ((u64)seed * 0xD1B54A32D192ED03ull);
   if (!rngS) rngS = 1;
   for (int i = 0; i < 8; i++) rnd();
-  for (int s = 0; s < 4; s++) { personas[s] = {300, 0.f, 1.f, 1.f, 0.5f, 0.f}; styleOf[s] = 0; tiltedOf[s] = 0; habitCount[s] = 0; recall[s] = 0; readTemp[s] = 0; readMix[s] = 0; readPool[s] = 1; }
+  for (int s = 0; s < 4; s++) { personas[s] = {300, 0.f, 1.f, 1.f, 0.5f, 0.f}; styleOf[s] = 0; tiltedOf[s] = 0; habitCount[s] = 0; recall[s] = 0; readTemp[s] = 0; readMix[s] = 0; readPool[s] = 1; beliefPow[s] = 0; }
+  beliefScaleInit();
   clearMemory();
   initZobrist();
 }
@@ -1168,6 +1183,247 @@ EXPORT(read_decisions) int read_decisions() {
 }
 // The network's score (x10000) for row r of READ_FEAT; the tests check it against the header.
 EXPORT(read_score) int read_score(int r) { return (r >= 0 && r < 52 * 13) ? (int)(readNet(READ_FEAT + r * NI) * 10000) : 0; }
+
+// ---------- Card locations (experimental, off unless set_belief) ----------
+// A network guesses, from one seat's view, which other seat holds each unseen card. Imagined deals are then drawn
+// from those guesses instead of evenly. Inputs are small counts (BIN bytes), each times BSCALE.
+static const int BN = 636;
+static float BSCALE[BN];
+static void beliefScaleInit() {
+  for (int i = 0; i < BN; i++) BSCALE[i] = 1.0f;
+  for (int i = 524; i < 527; i++) BSCALE[i] = 1 / 13.0f;          // hand sizes
+  for (int r = 0; r < 4; r++)
+    for (int x = 0; x < 4; x++)
+      for (int k = 0; k < 5; k++) BSCALE[527 + (r * 4 + x) * 5 + k] = k == 4 ? 1 / 13.0f : 1 / 3.0f;
+  for (int i = 607; i < 611; i++) BSCALE[i] = 1 / 13.0f;          // tricks taken
+  for (int i = 631; i < 635; i++) BSCALE[i] = 1 / 36.0f;          // points taken
+  BSCALE[635] = 1 / 13.0f;                                         // tricks done
+}
+static inline unsigned char clampB(int v) { return (unsigned char)(v < 0 ? 0 : v > 255 ? 255 : v); }
+// Seat me's view, with seats counted from me (r = 1 is the seat me passes to). by[s] holds the cards s played.
+static void beliefRaw(const State& st, const Hist& h, const u64 by[4], int me, unsigned char* x) {
+  for (int i = 0; i < BN; i++) x[i] = 0;
+  for (u64 m = st.hand[me]; m; m &= m - 1) x[lowestBit(m)] = 1;
+  for (int r = 0; r < 4; r++)
+    for (u64 m = by[(me + r) & 3]; m; m &= m - 1) x[52 + r * 52 + lowestBit(m)] = 1;
+  for (u64 m = passedMask[me]; m; m &= m - 1) x[260 + lowestBit(m)] = 1;
+  for (u64 m = passedMask[(me + 3) & 3]; m; m &= m - 1) x[312 + lowestBit(m)] = 1;
+  for (int r = 1; r < 4; r++)
+    for (u64 m = st.excl[(me + r) & 3]; m; m &= m - 1) x[364 + (r - 1) * 52 + lowestBit(m)] = 1;
+  if (st.trickLen > 0) x[520 + ((st.leader - me) & 3)] = 1;
+  for (int r = 1; r < 4; r++) x[524 + r - 1] = clampB(popc(st.hand[(me + r) & 3]));
+  for (int r = 0; r < 4; r++) {
+    int s = (me + r) & 3;
+    for (int k = 0; k < 4; k++) {
+      unsigned char* y = x + 527 + (r * 4 + k) * 5;
+      y[0] = h.lead[s][k]; y[1] = h.disc[s][k]; y[2] = h.over[s][k]; y[3] = h.duck[s][k]; y[4] = h.top[s][k];
+    }
+    x[607 + r] = h.won[s];
+    x[611 + r] = h.discPts[s];
+    if (h.lastLead[s] >= 0) x[615 + r * 4 + h.lastLead[s]] = 1;
+    x[631 + r] = clampB(st.pts[s]);
+  }
+  x[635] = clampB(st.tricksDone);
+}
+#include "belief_weights.h"
+static_assert(sizeof(BW1) == sizeof(float) * BN * BH1, "belief_weights.h has the wrong number of inputs");
+// The network's 156 scores (card c, seat r = 1..3 at c * 3 + r - 1).
+static void beliefNet(const unsigned char* x, float* out) {
+  float a[BH1], b[BH2];
+  for (int j = 0; j < BH1; j++) a[j] = BB1[j];
+  for (int i = 0; i < BN; i++)
+    if (x[i]) {
+      float v = x[i] * BSCALE[i];
+      for (int j = 0; j < BH1; j++) a[j] += v * BW1[i][j];
+    }
+  for (int j = 0; j < BH1; j++) if (a[j] < 0) a[j] = 0;
+  for (int k = 0; k < BH2; k++) {
+    float v = BB2[k];
+    for (int j = 0; j < BH1; j++) v += a[j] * BW2[j][k];
+    b[k] = v > 0 ? v : 0;
+  }
+  for (int o = 0; o < 156; o++) {
+    float v = BB3[o];
+    for (int k = 0; k < BH2; k++) v += b[k] * BW3[k][o];
+    out[o] = v;
+  }
+}
+static const float LOGN[14] = {0, 0, 0.6931472f, 1.0986123f, 1.3862944f, 1.6094379f, 1.7917595f, 1.9459101f,
+                               2.0794415f, 2.1972246f, 2.3025851f, 2.3978953f, 2.4849066f, 2.5649494f};
+static float BP[52][4];      // BP[c][s]: the chance that seat s holds unseen card c, from the last beliefProbs
+// Cards seat me cannot see, and how many of them each seat holds (the cards me passed are known).
+static u64 beliefUnknown(const State& st, int me, int need[4]) {
+  int right = (me + 1) & 3;
+  for (int s = 0; s < 4; s++) need[s] = s == me ? 0 : popc(st.hand[s]);
+  need[right] -= popc(passedMask[me] & st.hand[right]);
+  return ALL & ~st.played & ~st.hand[me] & ~passedMask[me];
+}
+// Rebuilds the public record of the hand so far: who played what, and what each seat has shown.
+static void beliefReplay(Hist& h, u64 by[4]) {
+  State r;
+  dealtState(r);
+  histClear(h);
+  for (int s = 0; s < 4; s++) by[s] = 0;
+  for (int i = 0; i < histLen; i++) { by[r.turn] |= bit(history[i]); histNote(h, r, history[i]); applyMove(r, history[i]); }
+}
+static void beliefProbs(const State& st, const Hist& h, const u64 by[4], int me, float alpha) {
+  unsigned char x[BN];
+  float sc[156];
+  beliefRaw(st, h, by, me, x);
+  beliefNet(x, sc);
+  int need[4];
+  u64 unk = beliefUnknown(st, me, need);
+  for (int c = 0; c < 52; c++) {
+    for (int s = 0; s < 4; s++) BP[c][s] = 0;
+    if (!(unk & bit(c))) continue;
+    float l[4], mx = -1e30f;
+    for (int r = 1; r < 4; r++) {
+      int s = (me + r) & 3;
+      l[r] = -1e30f;
+      if (need[s] <= 0 || (st.excl[s] & bit(c))) continue;
+      l[r] = alpha * sc[c * 3 + r - 1] + LOGN[need[s] < 14 ? need[s] : 13];
+      if (l[r] > mx) mx = l[r];
+    }
+    if (mx < -1e29f) continue;
+    float sum = 0;
+    for (int r = 1; r < 4; r++) if (l[r] > -1e29f) sum += (BP[c][(me + r) & 3] = fexp(l[r] - mx));
+    for (int r = 1; r < 4; r++) BP[c][(me + r) & 3] /= sum;
+  }
+}
+// One deal drawn from BP: each card in turn (the most constrained first) goes to seat s with a chance in proportion
+// to BP[c][s] times the seat's free places over the chance it still expects to receive. Even guesses give the plain
+// sampler's deal. Falls back to sampleWorld if the guesses cannot be met.
+static void sampleWorldBelief(const State& real, int me, State& out) {
+  out = real;
+  int need[4];
+  u64 unknown = beliefUnknown(real, me, need);
+  u64 base[4] = {0, 0, 0, 0};
+  base[me] = real.hand[me];
+  int right = (me + 1) & 3;
+  base[right] |= passedMask[me] & real.hand[right];
+  int cards[52], n = 0, order[52], cnt[52];
+  for (u64 m = unknown; m; m &= m - 1) cards[n++] = lowestBit(m);
+  for (int attempt = 0; attempt < 20; attempt++) {
+    for (int i = n - 1; i > 0; i--) { int j = rndInt(i + 1); int t = cards[i]; cards[i] = cards[j]; cards[j] = t; }
+    float rem[4] = {0, 0, 0, 0};
+    for (int i = 0; i < n; i++) {
+      int k = 0;
+      for (int s = 0; s < 4; s++) if (BP[cards[i]][s] > 0) { k++; rem[s] += BP[cards[i]][s]; }
+      cnt[i] = k; order[i] = i;
+    }
+    for (int i = 1; i < n; i++) {
+      int x = order[i], j = i - 1;
+      while (j >= 0 && cnt[order[j]] > cnt[x]) { order[j + 1] = order[j]; j--; }
+      order[j + 1] = x;
+    }
+    int cap[4] = {need[0], need[1], need[2], need[3]};
+    u64 a[4] = {base[0], base[1], base[2], base[3]};
+    bool ok = true;
+    for (int i = 0; i < n && ok; i++) {
+      int c = cards[order[i]];
+      float w[4], tot = 0;
+      for (int s = 0; s < 4; s++) {
+        w[s] = 0;
+        if (cap[s] <= 0 || BP[c][s] <= 0) continue;
+        w[s] = BP[c][s] * cap[s] / (rem[s] > 1e-6f ? rem[s] : 1e-6f);
+        tot += w[s];
+      }
+      for (int s = 0; s < 4; s++) rem[s] -= BP[c][s];
+      if (tot <= 0) { ok = false; break; }
+      float r = rndF() * tot;
+      int pick = -1;
+      for (int s = 0; s < 4; s++) if (w[s] > 0) { pick = s; if (r < w[s]) break; r -= w[s]; }
+      a[pick] |= bit(c); cap[pick]--;
+    }
+    if (ok) {
+      for (int s = 0; s < 4; s++) out.hand[s] = a[s];
+      rehash(out);
+      return;
+    }
+  }
+  sampleWorld(real, me, out);
+}
+static inline bool believing(const State& st, int me) { return beliefPow[me] > 0 && &st == &G && !recall[me]; }
+EXPORT(set_belief) void set_belief(int seat, int milli) { if (seat >= 0 && seat < 4) beliefPow[seat] = milli > 0 ? milli / 1000.0f : 0.0f; }
+EXPORT(belief_inputs) int belief_inputs() { return BN; }
+EXPORT(belief_scale_ptr) int belief_scale_ptr() { return (int)(unsigned long)BSCALE; }
+// Training data: the recorded hand replayed with the real hands. For each decision with a choice, the deciding
+// seat's inputs (BN bytes) and its targets: per card the seat r (1..3, counted from the decider) holding it or 0
+// when the decider can see where it is, per card the seats it may be with (bit r - 1), and the three hand sizes.
+static const int BREC = BN + 52 + 52 + 3;
+static unsigned char BEL_DATA[52 * BREC];
+EXPORT(belief_data_ptr) int belief_data_ptr() { return (int)(unsigned long)BEL_DATA; }
+EXPORT(belief_record) int belief_record() { return BREC; }
+EXPORT(belief_decisions) int belief_decisions() {
+  State st;
+  Hist h;
+  u64 by[4] = {0, 0, 0, 0};
+  dealtState(st);
+  histClear(h);
+  int nd = 0;
+  for (int i = 0; i < histLen; i++) {
+    int p = st.turn, c = history[i];
+    if (popc(legalMask(st, p)) > 1) {
+      unsigned char* y = BEL_DATA + nd * BREC;
+      beliefRaw(st, h, by, p, y);
+      int need[4];
+      u64 unk = beliefUnknown(st, p, need);
+      unsigned char *who = y + BN, *may = y + BN + 52;
+      for (int x = 0; x < 52; x++) {
+        who[x] = may[x] = 0;
+        if (!(unk & bit(x))) continue;
+        for (int r = 1; r < 4; r++) {
+          int s = (p + r) & 3;
+          if (st.hand[s] & bit(x)) who[x] = (unsigned char)r;
+          if (need[s] > 0 && !(st.excl[s] & bit(x))) may[x] |= (unsigned char)(1 << (r - 1));
+        }
+      }
+      for (int r = 1; r < 4; r++) y[BN + 104 + r - 1] = clampB(need[(p + r) & 3]);
+      nd++;
+    }
+    by[p] |= bit(c);
+    histNote(h, st, c);
+    applyMove(st, c);
+  }
+  return nd;
+}
+// For comparing guesses: from the hand in play, seat me's chance per unseen card and seat (x 1000000, card c and
+// seat s at c * 4 + s in BEL_OUT). mode 0: the network; 1: the plain sampler over n deals; 2: the plain sampler
+// weighted by the reader at the given temperature (milli); 3: deals drawn from the network.
+static int BEL_OUT[52 * 4];
+EXPORT(belief_out_ptr) int belief_out_ptr() { return (int)(unsigned long)BEL_OUT; }
+EXPORT(belief_marginals) int belief_marginals(int me, int mode, int n, int milli) {
+  me &= 3;
+  Hist h;
+  u64 by[4];
+  beliefReplay(h, by);
+  float alpha = milli > 0 ? milli / 1000.0f : 1.0f;
+  beliefProbs(G, h, by, me, mode == 0 || mode == 3 ? alpha : 0.0f);
+  if (mode == 0) {
+    for (int c = 0; c < 52; c++) for (int s = 0; s < 4; s++) BEL_OUT[c * 4 + s] = (int)(BP[c][s] * 1000000 + 0.5f);
+    return 208;
+  }
+  if (n < 1) n = 1;
+  float saveT = readTemp[me];
+  if (mode == 2) {
+    readTemp[me] = milli / 1000.0f;
+    State pub;
+    dealtState(pub);
+    for (int i = 0; i < histLen; i++) { histWho[i] = pub.turn; applyMove(pub, history[i]); }
+  }
+  double acc[52][4], tot = 0;
+  for (int c = 0; c < 52; c++) for (int s = 0; s < 4; s++) acc[c][s] = 0;
+  State w;
+  for (int k = 0; k < n; k++) {
+    if (mode == 3) sampleWorldBelief(G, me, w); else sampleWorld(G, me, w);
+    double wt = mode == 2 && histLen > 0 ? worldWeight(w, me) : 1.0;
+    tot += wt;
+    for (int s = 0; s < 4; s++) if (s != me) for (u64 m = w.hand[s]; m; m &= m - 1) acc[lowestBit(m)][s] += wt;
+  }
+  readTemp[me] = saveT;
+  for (int c = 0; c < 52; c++) for (int s = 0; s < 4; s++) BEL_OUT[c * 4 + s] = tot > 0 ? (int)(acc[c][s] / tot * 1000000 + 0.5) : 0;
+  return 208;
+}
 
 EXPORT(set_totals) void set_totals(float a, float b, float c, float d) {
   totals[0] = a; totals[1] = b; totals[2] = c; totals[3] = d;
