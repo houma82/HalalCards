@@ -1,0 +1,11 @@
+Leekha tournament
+  baseline:  HEAD (5143af8)  engine 7735be21cef2  {"forget":500}
+  candidate: working tree (5143af8)  engine 7735be21cef2  {}
+  hard, partnership with all optional rules, tune set from 0, 60 game pairs to 101, 2 threads
+  0 of 60 game pairs, 115 s, 0.0 per second     40 of 60 game pairs, 116 s, 0.3 per second     60 of 60 game pairs, 228 s, 0.3 per second   
+Result over 60 game pairs (120 games, 1084 hands, 9.0 hands per game):
+  candidate won 75, drew 0, lost 45
+  win rate 62.5%, 95% interval 55.7% to 69.3% (draws count as half)
+  candidate takes 16.97 points per hand, baseline 19.03
+  verdict: stronger
+  record written to docs/superpowers/notes/2026-12-03-memory-runs/t8-leekha-hard-500.json

@@ -1,0 +1,82 @@
+{
+  "cand": "working tree (6a22d3b)",
+  "base": "HEAD (6a22d3b)",
+  "opts": {
+    "cand": "working",
+    "base": "HEAD",
+    "level": "normal",
+    "candLevel": "hard",
+    "baseLevel": "hard",
+    "candPersona": null,
+    "basePersona": null,
+    "candForget": 0,
+    "baseForget": 500,
+    "candStyle": 0,
+    "tol": null,
+    "dtol": null,
+    "rate": null,
+    "mode": "team",
+    "kind": "kingdoms",
+    "contracts": null,
+    "games": 60,
+    "deals": 0,
+    "set": "tune",
+    "sprt": false,
+    "h1": 3,
+    "max": 20000,
+    "threads": 4,
+    "json": "docs/superpowers/notes/2026-12-03-memory-runs/t8-trex-hard-500.json"
+  },
+  "pairs": 60,
+  "deals": 1200,
+  "gain": 13.720833333333333,
+  "gainCI": [
+    11.133996439167268,
+    16.3076702274994
+  ],
+  "winRate": 0.6916666666666667,
+  "winCI": [
+    0.6254055982312184,
+    0.7579277351021149
+  ],
+  "byContract": {
+    "0": {
+      "name": "King",
+      "n": 240,
+      "gain": 20.9375,
+      "lo": 11.910637231668773,
+      "hi": 29.964362768331227
+    },
+    "1": {
+      "name": "Queens",
+      "n": 240,
+      "gain": 22.291666666666668,
+      "lo": 15.136211150594203,
+      "hi": 29.447122182739133
+    },
+    "2": {
+      "name": "Diamonds",
+      "n": 240,
+      "gain": 10.875,
+      "lo": 6.8631649414563975,
+      "hi": 14.886835058543603
+    },
+    "3": {
+      "name": "Tricks",
+      "n": 240,
+      "gain": 14.5,
+      "lo": 10.773120030156132,
+      "hi": 18.226879969843868
+    },
+    "4": {
+      "name": "Trex",
+      "n": 240,
+      "gain": 0,
+      "lo": 0,
+      "hi": 0
+    }
+  },
+  "habitsPerBotDeal": null,
+  "sprt": null,
+  "seconds": 29.288
+}

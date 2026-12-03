@@ -18,3 +18,14 @@ Expert's samples: Leekha 1500 (already measured as saturated), Tarneeb 600, 400 
 
 ## Ladder (Task 8)
 
+Hard against Expert, 60 game pairs per run (Leekha `tournament.js --level hard --games 60 --base-opts forget=R`, Tarneeb `tarneeb_levels.js hard,sims=600 hard,sims=600,forget=R 60`, 400 `400_levels.js hard hard,forget=R 60`, Trex `trex_match.js --games 60 --cand-level hard --base-level hard --base-forget R`). Expert's win rate:
+
+| R | Leekha | Tarneeb | 400 | Trex |
+|---|---|---|---|---|
+| 100 | 57.5% (50.6% to 64.4%) | | | |
+| 250 | 58.3% (52.1% to 64.6%) | 62.5% (56.1% to 68.9%) | 57.5% (49.8% to 65.2%) | 64.6% (58.4% to 70.8%) |
+| 500 | 62.5% (55.7% to 69.3%) | 62.5% (56.5% to 68.5%) | 59.2% (51.3% to 67.1%) | 69.2% (62.5% to 75.8%) |
+| 750 | 62.5% (53.9% to 71.1%) | | | |
+| 1000 | 70.0% (62.6% to 77.4%) | 66.7% (60.2% to 73.1%) | 64.2% (57.1% to 71.2%) | 70.8% (64.1% to 77.5%) |
+
+1000 is the strongest forgetting the model allows, so memory gives at most one step. Normal and Easy were not tuned and the confirming runs were not made: the gate's condition that Hard and Normal reach their step through memory alone cannot hold. See the gate report.

@@ -1,0 +1,1 @@
+hard (300 samples, 0 random, mode 3, forget 0) against hard,forget=1000 (300 samples, 0 random, mode 3, forget 1000), games from 0: wins 64.2% of games (95% interval 57.1% to 71.2%), 60 game pairs

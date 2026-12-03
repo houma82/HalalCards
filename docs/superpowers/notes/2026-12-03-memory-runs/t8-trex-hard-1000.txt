@@ -1,0 +1,8 @@
+candidate working tree (6a22d3b) at hard against HEAD (6a22d3b) at hard; team, kingdoms, tune deals
+games: wins 70.8% (95% interval 64.1% to 77.5%), 60 game pairs
+points per deal: +16.94 (+14.23 to +19.66), 1200 deal pairs, 81 deals a second
+  King      +25.31 (+15.61 to +35.01), 240 deal pairs with the same contract
+  Queens    +25.83 (+18.91 to +32.75), 240 deal pairs with the same contract
+  Diamonds  +17.38 (+13.32 to +21.43), 240 deal pairs with the same contract
+  Tricks    +16.19 (+11.80 to +20.58), 240 deal pairs with the same contract
+  Trex      +0.00 (+0.00 to +0.00), 240 deal pairs with the same contract

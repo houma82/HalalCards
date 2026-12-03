@@ -1,0 +1,1864 @@
+{
+ "version": 1,
+ "started": "2026-12-03T04:27:42.971Z",
+ "durationSec": 221,
+ "node": "v26.12.1",
+ "threads": 2,
+ "level": "hard",
+ "rules": "partnership, all optional rules, games to 101",
+ "set": "tune",
+ "firstGame": 0,
+ "mode": "games",
+ "rng": "shared",
+ "base": {
+  "label": "HEAD (5143af8)",
+  "commit": "5143af8ff4d0869c7f1f13ace9afacb408182168",
+  "dirty": false,
+  "sha256": "7735be21cef21fc7136d222ac656d1c953ebb8717dc4c877498ba6408bd68ffc",
+  "cfg": {
+   "sims": 1500,
+   "noise": 0,
+   "passSims": 1500,
+   "solver": 0,
+   "ws": 1,
+   "wp": 1,
+   "wo": 0.5,
+   "risk": 0,
+   "forget": 100
+  }
+ },
+ "cand": {
+  "label": "working tree (5143af8)",
+  "commit": "5143af8ff4d0869c7f1f13ace9afacb408182168",
+  "dirty": false,
+  "sha256": "7735be21cef21fc7136d222ac656d1c953ebb8717dc4c877498ba6408bd68ffc",
+  "cfg": {
+   "sims": 1500,
+   "noise": 0,
+   "passSims": 1500,
+   "solver": 0,
+   "ws": 1,
+   "wp": 1,
+   "wo": 0.5,
+   "risk": 0
+  }
+ },
+ "selfTest": false,
+ "summary": {
+  "n": 60,
+  "mean": 0.575,
+  "sd": 0.2734741954796109,
+  "se": 0.03530536682366682,
+  "lo": 0.5058027525646377,
+  "hi": 0.6441972474353622
+ },
+ "winRate": 0.575,
+ "wins": 69,
+ "draws": 0,
+ "losses": 51,
+ "verdict": "stronger",
+ "candPtsPerHand": 17.153703703703705,
+ "basePtsPerHand": 18.846296296296295,
+ "perGame": [
+  {
+   "k": 0,
+   "score": 0.5,
+   "hands": 20,
+   "habits": 0,
+   "candPts": 342,
+   "basePts": 378,
+   "copies": [
+    {
+     "hands": 10,
+     "totals": [
+      80,
+      114,
+      66,
+      100
+     ],
+     "score": 1
+    },
+    {
+     "hands": 10,
+     "totals": [
+      80,
+      107,
+      84,
+      89
+     ],
+     "score": 0
+    }
+   ]
+  },
+  {
+   "k": 1,
+   "score": 1,
+   "hands": 17,
+   "habits": 0,
+   "candPts": 212,
+   "basePts": 400,
+   "copies": [
+    {
+     "hands": 8,
+     "totals": [
+      55,
+      90,
+      26,
+      117
+     ],
+     "score": 1
+    },
+    {
+     "hands": 9,
+     "totals": [
+      116,
+      59,
+      77,
+      72
+     ],
+     "score": 1
+    }
+   ]
+  },
+  {
+   "k": 2,
+   "score": 1,
+   "hands": 16,
+   "habits": 0,
+   "candPts": 234,
+   "basePts": 342,
+   "copies": [
+    {
+     "hands": 8,
+     "totals": [
+      69,
+      37,
+      71,
+      111
+     ],
+     "score": 1
+    },
+    {
+     "hands": 8,
+     "totals": [
+      102,
+      65,
+      92,
+      29
+     ],
+     "score": 1
+    }
+   ]
+  },
+  {
+   "k": 3,
+   "score": 0.5,
+   "hands": 17,
+   "habits": 0,
+   "candPts": 291,
+   "basePts": 321,
+   "copies": [
+    {
+     "hands": 9,
+     "totals": [
+      75,
+      67,
+      110,
+      72
+     ],
+     "score": 0
+    },
+    {
+     "hands": 8,
+     "totals": [
+      78,
+      66,
+      104,
+      40
+     ],
+     "score": 1
+    }
+   ]
+  },
+  {
+   "k": 4,
+   "score": 0.5,
+   "hands": 20,
+   "habits": 0,
+   "candPts": 362,
+   "basePts": 358,
+   "copies": [
+    {
+     "hands": 10,
+     "totals": [
+      56,
+      130,
+      79,
+      95
+     ],
+     "score": 1
+    },
+    {
+     "hands": 10,
+     "totals": [
+      62,
+      127,
+      71,
+      100
+     ],
+     "score": 0
+    }
+   ]
+  },
+  {
+   "k": 5,
+   "score": 0.5,
+   "hands": 17,
+   "habits": 0,
+   "candPts": 251,
+   "basePts": 361,
+   "copies": [
+    {
+     "hands": 7,
+     "totals": [
+      30,
+      101,
+      37,
+      84
+     ],
+     "score": 1
+    },
+    {
+     "hands": 10,
+     "totals": [
+      80,
+      103,
+      96,
+      81
+     ],
+     "score": 0
+    }
+   ]
+  },
+  {
+   "k": 6,
+   "score": 0.5,
+   "hands": 18,
+   "habits": 0,
+   "candPts": 319,
+   "basePts": 329,
+   "copies": [
+    {
+     "hands": 8,
+     "totals": [
+      51,
+      75,
+      49,
+      113
+     ],
+     "score": 1
+    },
+    {
+     "hands": 10,
+     "totals": [
+      94,
+      98,
+      47,
+      121
+     ],
+     "score": 0
+    }
+   ]
+  },
+  {
+   "k": 7,
+   "score": 0.5,
+   "hands": 16,
+   "habits": 0,
+   "candPts": 294,
+   "basePts": 282,
+   "copies": [
+    {
+     "hands": 8,
+     "totals": [
+      115,
+      71,
+      97,
+      5
+     ],
+     "score": 0
+    },
+    {
+     "hands": 8,
+     "totals": [
+      103,
+      68,
+      103,
+      14
+     ],
+     "score": 1
+    }
+   ]
+  },
+  {
+   "k": 8,
+   "score": 1,
+   "hands": 17,
+   "habits": 0,
+   "candPts": 231,
+   "basePts": 381,
+   "copies": [
+    {
+     "hands": 9,
+     "totals": [
+      37,
+      105,
+      72,
+      110
+     ],
+     "score": 1
+    },
+    {
+     "hands": 8,
+     "totals": [
+      113,
+      53,
+      53,
+      69
+     ],
+     "score": 1
+    }
+   ]
+  },
+  {
+   "k": 9,
+   "score": 1,
+   "hands": 15,
+   "habits": 0,
+   "candPts": 213,
+   "basePts": 327,
+   "copies": [
+    {
+     "hands": 7,
+     "totals": [
+      29,
+      48,
+      70,
+      105
+     ],
+     "score": 1
+    },
+    {
+     "hands": 8,
+     "totals": [
+      101,
+      39,
+      73,
+      75
+     ],
+     "score": 1
+    }
+   ]
+  },
+  {
+   "k": 10,
+   "score": 0.5,
+   "hands": 17,
+   "habits": 0,
+   "candPts": 266,
+   "basePts": 346,
+   "copies": [
+    {
+     "hands": 10,
+     "totals": [
+      103,
+      73,
+      91,
+      93
+     ],
+     "score": 0
+    },
+    {
+     "hands": 7,
+     "totals": [
+      77,
+      27,
+      103,
+      45
+     ],
+     "score": 1
+    }
+   ]
+  },
+  {
+   "k": 11,
+   "score": 0.5,
+   "hands": 18,
+   "habits": 0,
+   "candPts": 275,
+   "basePts": 373,
+   "copies": [
+    {
+     "hands": 8,
+     "totals": [
+      39,
+      114,
+      35,
+      100
+     ],
+     "score": 1
+    },
+    {
+     "hands": 10,
+     "totals": [
+      95,
+      89,
+      64,
+      112
+     ],
+     "score": 0
+    }
+   ]
+  },
+  {
+   "k": 12,
+   "score": 1,
+   "hands": 21,
+   "habits": 0,
+   "candPts": 347,
+   "basePts": 409,
+   "copies": [
+    {
+     "hands": 10,
+     "totals": [
+      82,
+      68,
+      86,
+      124
+     ],
+     "score": 1
+    },
+    {
+     "hands": 11,
+     "totals": [
+      107,
+      89,
+      110,
+      90
+     ],
+     "score": 1
+    }
+   ]
+  },
+  {
+   "k": 13,
+   "score": 0.5,
+   "hands": 17,
+   "habits": 0,
+   "candPts": 304,
+   "basePts": 308,
+   "copies": [
+    {
+     "hands": 7,
+     "totals": [
+      56,
+      61,
+      105,
+      30
+     ],
+     "score": 0
+    },
+    {
+     "hands": 10,
+     "totals": [
+      123,
+      46,
+      94,
+      97
+     ],
+     "score": 1
+    }
+   ]
+  },
+  {
+   "k": 14,
+   "score": 0.5,
+   "hands": 17,
+   "habits": 0,
+   "candPts": 305,
+   "basePts": 307,
+   "copies": [
+    {
+     "hands": 8,
+     "totals": [
+      112,
+      40,
+      80,
+      56
+     ],
+     "score": 0
+    },
+    {
+     "hands": 9,
+     "totals": [
+      99,
+      30,
+      112,
+      83
+     ],
+     "score": 1
+    }
+   ]
+  },
+  {
+   "k": 15,
+   "score": 1,
+   "hands": 14,
+   "habits": 0,
+   "candPts": 198,
+   "basePts": 306,
+   "copies": [
+    {
+     "hands": 10,
+     "totals": [
+      79,
+      83,
+      94,
+      104
+     ],
+     "score": 1
+    },
+    {
+     "hands": 4,
+     "totals": [
+      104,
+      5,
+      15,
+      20
+     ],
+     "score": 1
+    }
+   ]
+  },
+  {
+   "k": 16,
+   "score": 0.5,
+   "hands": 20,
+   "habits": 0,
+   "candPts": 352,
+   "basePts": 368,
+   "copies": [
+    {
+     "hands": 10,
+     "totals": [
+      76,
+      103,
+      89,
+      92
+     ],
+     "score": 1
+    },
+    {
+     "hands": 10,
+     "totals": [
+      89,
+      60,
+      84,
+      127
+     ],
+     "score": 0
+    }
+   ]
+  },
+  {
+   "k": 17,
+   "score": 0,
+   "hands": 18,
+   "habits": 0,
+   "candPts": 378,
+   "basePts": 270,
+   "copies": [
+    {
+     "hands": 10,
+     "totals": [
+      106,
+      78,
+      96,
+      80
+     ],
+     "score": 0
+    },
+    {
+     "hands": 8,
+     "totals": [
+      81,
+      101,
+      31,
+      75
+     ],
+     "score": 0
+    }
+   ]
+  },
+  {
+   "k": 18,
+   "score": 0.5,
+   "hands": 18,
+   "habits": 0,
+   "candPts": 337,
+   "basePts": 311,
+   "copies": [
+    {
+     "hands": 9,
+     "totals": [
+      41,
+      98,
+      77,
+      108
+     ],
+     "score": 1
+    },
+    {
+     "hands": 9,
+     "totals": [
+      25,
+      116,
+      80,
+      103
+     ],
+     "score": 0
+    }
+   ]
+  },
+  {
+   "k": 19,
+   "score": 0.5,
+   "hands": 20,
+   "habits": 0,
+   "candPts": 359,
+   "basePts": 361,
+   "copies": [
+    {
+     "hands": 10,
+     "totals": [
+      75,
+      111,
+      74,
+      100
+     ],
+     "score": 1
+    },
+    {
+     "hands": 10,
+     "totals": [
+      81,
+      112,
+      69,
+      98
+     ],
+     "score": 0
+    }
+   ]
+  },
+  {
+   "k": 20,
+   "score": 0.5,
+   "hands": 20,
+   "habits": 0,
+   "candPts": 344,
+   "basePts": 376,
+   "copies": [
+    {
+     "hands": 10,
+     "totals": [
+      121,
+      99,
+      37,
+      103
+     ],
+     "score": 0
+    },
+    {
+     "hands": 10,
+     "totals": [
+      115,
+      92,
+      59,
+      94
+     ],
+     "score": 1
+    }
+   ]
+  },
+  {
+   "k": 21,
+   "score": 0.5,
+   "hands": 16,
+   "habits": 0,
+   "candPts": 268,
+   "basePts": 308,
+   "copies": [
+    {
+     "hands": 10,
+     "totals": [
+      91,
+      77,
+      107,
+      85
+     ],
+     "score": 0
+    },
+    {
+     "hands": 6,
+     "totals": [
+      108,
+      45,
+      38,
+      25
+     ],
+     "score": 1
+    }
+   ]
+  },
+  {
+   "k": 22,
+   "score": 0.5,
+   "hands": 17,
+   "habits": 0,
+   "candPts": 330,
+   "basePts": 282,
+   "copies": [
+    {
+     "hands": 9,
+     "totals": [
+      101,
+      44,
+      95,
+      84
+     ],
+     "score": 0
+    },
+    {
+     "hands": 8,
+     "totals": [
+      47,
+      68,
+      107,
+      66
+     ],
+     "score": 1
+    }
+   ]
+  },
+  {
+   "k": 23,
+   "score": 0.5,
+   "hands": 19,
+   "habits": 0,
+   "candPts": 358,
+   "basePts": 326,
+   "copies": [
+    {
+     "hands": 10,
+     "totals": [
+      95,
+      52,
+      104,
+      109
+     ],
+     "score": 1
+    },
+    {
+     "hands": 9,
+     "totals": [
+      70,
+      55,
+      95,
+      104
+     ],
+     "score": 0
+    }
+   ]
+  },
+  {
+   "k": 24,
+   "score": 0.5,
+   "hands": 19,
+   "habits": 0,
+   "candPts": 326,
+   "basePts": 358,
+   "copies": [
+    {
+     "hands": 10,
+     "totals": [
+      95,
+      76,
+      104,
+      85
+     ],
+     "score": 0
+    },
+    {
+     "hands": 9,
+     "totals": [
+      88,
+      61,
+      109,
+      66
+     ],
+     "score": 1
+    }
+   ]
+  },
+  {
+   "k": 25,
+   "score": 0,
+   "hands": 20,
+   "habits": 0,
+   "candPts": 397,
+   "basePts": 323,
+   "copies": [
+    {
+     "hands": 10,
+     "totals": [
+      112,
+      69,
+      95,
+      84
+     ],
+     "score": 0
+    },
+    {
+     "hands": 10,
+     "totals": [
+      88,
+      115,
+      82,
+      75
+     ],
+     "score": 0
+    }
+   ]
+  },
+  {
+   "k": 26,
+   "score": 0.5,
+   "hands": 21,
+   "habits": 0,
+   "candPts": 343,
+   "basePts": 413,
+   "copies": [
+    {
+     "hands": 10,
+     "totals": [
+      91,
+      123,
+      44,
+      102
+     ],
+     "score": 1
+    },
+    {
+     "hands": 11,
+     "totals": [
+      93,
+      98,
+      95,
+      110
+     ],
+     "score": 0
+    }
+   ]
+  },
+  {
+   "k": 27,
+   "score": 0,
+   "hands": 19,
+   "habits": 0,
+   "candPts": 382,
+   "basePts": 302,
+   "copies": [
+    {
+     "hands": 11,
+     "totals": [
+      92,
+      91,
+      110,
+      103
+     ],
+     "score": 0
+    },
+    {
+     "hands": 8,
+     "totals": [
+      51,
+      79,
+      57,
+      101
+     ],
+     "score": 0
+    }
+   ]
+  },
+  {
+   "k": 28,
+   "score": 1,
+   "hands": 19,
+   "habits": 0,
+   "candPts": 300,
+   "basePts": 384,
+   "copies": [
+    {
+     "hands": 10,
+     "totals": [
+      95,
+      74,
+      78,
+      113
+     ],
+     "score": 1
+    },
+    {
+     "hands": 9,
+     "totals": [
+      95,
+      69,
+      102,
+      58
+     ],
+     "score": 1
+    }
+   ]
+  },
+  {
+   "k": 29,
+   "score": 0.5,
+   "hands": 18,
+   "habits": 0,
+   "candPts": 283,
+   "basePts": 365,
+   "copies": [
+    {
+     "hands": 9,
+     "totals": [
+      109,
+      97,
+      57,
+      61
+     ],
+     "score": 0
+    },
+    {
+     "hands": 9,
+     "totals": [
+      112,
+      66,
+      95,
+      51
+     ],
+     "score": 1
+    }
+   ]
+  },
+  {
+   "k": 30,
+   "score": 0,
+   "hands": 20,
+   "habits": 0,
+   "candPts": 401,
+   "basePts": 319,
+   "copies": [
+    {
+     "hands": 9,
+     "totals": [
+      106,
+      64,
+      83,
+      71
+     ],
+     "score": 0
+    },
+    {
+     "hands": 11,
+     "totals": [
+      88,
+      100,
+      96,
+      112
+     ],
+     "score": 0
+    }
+   ]
+  },
+  {
+   "k": 31,
+   "score": 0.5,
+   "hands": 18,
+   "habits": 0,
+   "candPts": 315,
+   "basePts": 333,
+   "copies": [
+    {
+     "hands": 9,
+     "totals": [
+      54,
+      106,
+      84,
+      80
+     ],
+     "score": 1
+    },
+    {
+     "hands": 9,
+     "totals": [
+      68,
+      113,
+      79,
+      64
+     ],
+     "score": 0
+    }
+   ]
+  },
+  {
+   "k": 32,
+   "score": 1,
+   "hands": 21,
+   "habits": 0,
+   "candPts": 337,
+   "basePts": 419,
+   "copies": [
+    {
+     "hands": 10,
+     "totals": [
+      63,
+      88,
+      92,
+      117
+     ],
+     "score": 1
+    },
+    {
+     "hands": 11,
+     "totals": [
+      101,
+      104,
+      113,
+      78
+     ],
+     "score": 1
+    }
+   ]
+  },
+  {
+   "k": 33,
+   "score": 0.5,
+   "hands": 20,
+   "habits": 0,
+   "candPts": 360,
+   "basePts": 360,
+   "copies": [
+    {
+     "hands": 10,
+     "totals": [
+      111,
+      83,
+      95,
+      71
+     ],
+     "score": 0
+    },
+    {
+     "hands": 10,
+     "totals": [
+      111,
+      83,
+      95,
+      71
+     ],
+     "score": 1
+    }
+   ]
+  },
+  {
+   "k": 34,
+   "score": 0.5,
+   "hands": 17,
+   "habits": 0,
+   "candPts": 293,
+   "basePts": 319,
+   "copies": [
+    {
+     "hands": 10,
+     "totals": [
+      69,
+      91,
+      85,
+      115
+     ],
+     "score": 1
+    },
+    {
+     "hands": 7,
+     "totals": [
+      64,
+      33,
+      49,
+      106
+     ],
+     "score": 0
+    }
+   ]
+  },
+  {
+   "k": 35,
+   "score": 0.5,
+   "hands": 16,
+   "habits": 0,
+   "candPts": 315,
+   "basePts": 261,
+   "copies": [
+    {
+     "hands": 9,
+     "totals": [
+      63,
+      108,
+      97,
+      56
+     ],
+     "score": 1
+    },
+    {
+     "hands": 7,
+     "totals": [
+      44,
+      103,
+      53,
+      52
+     ],
+     "score": 0
+    }
+   ]
+  },
+  {
+   "k": 36,
+   "score": 0.5,
+   "hands": 20,
+   "habits": 0,
+   "candPts": 409,
+   "basePts": 311,
+   "copies": [
+    {
+     "hands": 11,
+     "totals": [
+      98,
+      99,
+      97,
+      102
+     ],
+     "score": 1
+    },
+    {
+     "hands": 9,
+     "totals": [
+      59,
+      110,
+      51,
+      104
+     ],
+     "score": 0
+    }
+   ]
+  },
+  {
+   "k": 37,
+   "score": 0.5,
+   "hands": 18,
+   "habits": 0,
+   "candPts": 330,
+   "basePts": 318,
+   "copies": [
+    {
+     "hands": 9,
+     "totals": [
+      97,
+      25,
+      111,
+      91
+     ],
+     "score": 0
+    },
+    {
+     "hands": 9,
+     "totals": [
+      95,
+      58,
+      107,
+      64
+     ],
+     "score": 1
+    }
+   ]
+  },
+  {
+   "k": 38,
+   "score": 0.5,
+   "hands": 18,
+   "habits": 0,
+   "candPts": 321,
+   "basePts": 327,
+   "copies": [
+    {
+     "hands": 9,
+     "totals": [
+      66,
+      87,
+      68,
+      103
+     ],
+     "score": 1
+    },
+    {
+     "hands": 9,
+     "totals": [
+      87,
+      108,
+      50,
+      79
+     ],
+     "score": 0
+    }
+   ]
+  },
+  {
+   "k": 39,
+   "score": 0.5,
+   "hands": 18,
+   "habits": 0,
+   "candPts": 323,
+   "basePts": 325,
+   "copies": [
+    {
+     "hands": 9,
+     "totals": [
+      42,
+      104,
+      87,
+      91
+     ],
+     "score": 1
+    },
+    {
+     "hands": 9,
+     "totals": [
+      42,
+      114,
+      88,
+      80
+     ],
+     "score": 0
+    }
+   ]
+  },
+  {
+   "k": 40,
+   "score": 1,
+   "hands": 15,
+   "habits": 0,
+   "candPts": 190,
+   "basePts": 350,
+   "copies": [
+    {
+     "hands": 6,
+     "totals": [
+      58,
+      29,
+      20,
+      109
+     ],
+     "score": 1
+    },
+    {
+     "hands": 9,
+     "totals": [
+      94,
+      27,
+      118,
+      85
+     ],
+     "score": 1
+    }
+   ]
+  },
+  {
+   "k": 41,
+   "score": 0,
+   "hands": 18,
+   "habits": 0,
+   "candPts": 353,
+   "basePts": 295,
+   "copies": [
+    {
+     "hands": 9,
+     "totals": [
+      62,
+      65,
+      107,
+      90
+     ],
+     "score": 0
+    },
+    {
+     "hands": 9,
+     "totals": [
+      80,
+      78,
+      60,
+      106
+     ],
+     "score": 0
+    }
+   ]
+  },
+  {
+   "k": 42,
+   "score": 1,
+   "hands": 13,
+   "habits": 0,
+   "candPts": 203,
+   "basePts": 265,
+   "copies": [
+    {
+     "hands": 8,
+     "totals": [
+      98,
+      101,
+      49,
+      40
+     ],
+     "score": 1
+    },
+    {
+     "hands": 5,
+     "totals": [
+      101,
+      36,
+      23,
+      20
+     ],
+     "score": 1
+    }
+   ]
+  },
+  {
+   "k": 43,
+   "score": 0.5,
+   "hands": 17,
+   "habits": 0,
+   "candPts": 276,
+   "basePts": 336,
+   "copies": [
+    {
+     "hands": 9,
+     "totals": [
+      101,
+      70,
+      71,
+      82
+     ],
+     "score": 0
+    },
+    {
+     "hands": 8,
+     "totals": [
+      106,
+      38,
+      78,
+      66
+     ],
+     "score": 1
+    }
+   ]
+  },
+  {
+   "k": 44,
+   "score": 0.5,
+   "hands": 14,
+   "habits": 0,
+   "candPts": 178,
+   "basePts": 326,
+   "copies": [
+    {
+     "hands": 7,
+     "totals": [
+      28,
+      67,
+      26,
+      131
+     ],
+     "score": 1
+    },
+    {
+     "hands": 7,
+     "totals": [
+      64,
+      16,
+      64,
+      108
+     ],
+     "score": 0
+    }
+   ]
+  },
+  {
+   "k": 45,
+   "score": 0.5,
+   "hands": 18,
+   "habits": 0,
+   "candPts": 328,
+   "basePts": 320,
+   "copies": [
+    {
+     "hands": 10,
+     "totals": [
+      98,
+      65,
+      115,
+      82
+     ],
+     "score": 0
+    },
+    {
+     "hands": 8,
+     "totals": [
+      107,
+      52,
+      66,
+      63
+     ],
+     "score": 1
+    }
+   ]
+  },
+  {
+   "k": 46,
+   "score": 1,
+   "hands": 16,
+   "habits": 0,
+   "candPts": 233,
+   "basePts": 343,
+   "copies": [
+    {
+     "hands": 9,
+     "totals": [
+      52,
+      97,
+      72,
+      103
+     ],
+     "score": 1
+    },
+    {
+     "hands": 7,
+     "totals": [
+      40,
+      95,
+      103,
+      14
+     ],
+     "score": 1
+    }
+   ]
+  },
+  {
+   "k": 47,
+   "score": 0.5,
+   "hands": 20,
+   "habits": 0,
+   "candPts": 369,
+   "basePts": 351,
+   "copies": [
+    {
+     "hands": 10,
+     "totals": [
+      77,
+      77,
+      97,
+      109
+     ],
+     "score": 1
+    },
+    {
+     "hands": 10,
+     "totals": [
+      76,
+      94,
+      89,
+      101
+     ],
+     "score": 0
+    }
+   ]
+  },
+  {
+   "k": 48,
+   "score": 1,
+   "hands": 17,
+   "habits": 0,
+   "candPts": 243,
+   "basePts": 369,
+   "copies": [
+    {
+     "hands": 8,
+     "totals": [
+      47,
+      84,
+      54,
+      103
+     ],
+     "score": 1
+    },
+    {
+     "hands": 9,
+     "totals": [
+      104,
+      55,
+      78,
+      87
+     ],
+     "score": 1
+    }
+   ]
+  },
+  {
+   "k": 49,
+   "score": 0.5,
+   "hands": 18,
+   "habits": 0,
+   "candPts": 284,
+   "basePts": 364,
+   "copies": [
+    {
+     "hands": 10,
+     "totals": [
+      77,
+      107,
+      69,
+      107
+     ],
+     "score": 1
+    },
+    {
+     "hands": 8,
+     "totals": [
+      74,
+      105,
+      76,
+      33
+     ],
+     "score": 0
+    }
+   ]
+  },
+  {
+   "k": 50,
+   "score": 1,
+   "hands": 18,
+   "habits": 0,
+   "candPts": 268,
+   "basePts": 380,
+   "copies": [
+    {
+     "hands": 8,
+     "totals": [
+      62,
+      75,
+      43,
+      108
+     ],
+     "score": 1
+    },
+    {
+     "hands": 10,
+     "totals": [
+      105,
+      62,
+      92,
+      101
+     ],
+     "score": 1
+    }
+   ]
+  },
+  {
+   "k": 51,
+   "score": 1,
+   "hands": 18,
+   "habits": 0,
+   "candPts": 259,
+   "basePts": 389,
+   "copies": [
+    {
+     "hands": 10,
+     "totals": [
+      76,
+      98,
+      77,
+      109
+     ],
+     "score": 1
+    },
+    {
+     "hands": 8,
+     "totals": [
+      122,
+      42,
+      60,
+      64
+     ],
+     "score": 1
+    }
+   ]
+  },
+  {
+   "k": 52,
+   "score": 0.5,
+   "hands": 20,
+   "habits": 0,
+   "candPts": 360,
+   "basePts": 360,
+   "copies": [
+    {
+     "hands": 10,
+     "totals": [
+      107,
+      59,
+      111,
+      83
+     ],
+     "score": 0
+    },
+    {
+     "hands": 10,
+     "totals": [
+      100,
+      57,
+      118,
+      85
+     ],
+     "score": 1
+    }
+   ]
+  },
+  {
+   "k": 53,
+   "score": 0.5,
+   "hands": 16,
+   "habits": 0,
+   "candPts": 268,
+   "basePts": 308,
+   "copies": [
+    {
+     "hands": 8,
+     "totals": [
+      39,
+      113,
+      74,
+      62
+     ],
+     "score": 1
+    },
+    {
+     "hands": 8,
+     "totals": [
+      56,
+      108,
+      77,
+      47
+     ],
+     "score": 0
+    }
+   ]
+  },
+  {
+   "k": 54,
+   "score": 0.5,
+   "hands": 22,
+   "habits": 0,
+   "candPts": 401,
+   "basePts": 391,
+   "copies": [
+    {
+     "hands": 11,
+     "totals": [
+      94,
+      114,
+      87,
+      101
+     ],
+     "score": 1
+    },
+    {
+     "hands": 11,
+     "totals": [
+      79,
+      120,
+      97,
+      100
+     ],
+     "score": 0
+    }
+   ]
+  },
+  {
+   "k": 55,
+   "score": 0.5,
+   "hands": 20,
+   "habits": 0,
+   "candPts": 399,
+   "basePts": 321,
+   "copies": [
+    {
+     "hands": 11,
+     "totals": [
+      100,
+      108,
+      95,
+      93
+     ],
+     "score": 1
+    },
+    {
+     "hands": 9,
+     "totals": [
+      65,
+      106,
+      55,
+      98
+     ],
+     "score": 0
+    }
+   ]
+  },
+  {
+   "k": 56,
+   "score": 0.5,
+   "hands": 19,
+   "habits": 0,
+   "candPts": 326,
+   "basePts": 358,
+   "copies": [
+    {
+     "hands": 9,
+     "totals": [
+      102,
+      79,
+      71,
+      72
+     ],
+     "score": 0
+    },
+    {
+     "hands": 10,
+     "totals": [
+      98,
+      80,
+      109,
+      73
+     ],
+     "score": 1
+    }
+   ]
+  },
+  {
+   "k": 57,
+   "score": 0.5,
+   "hands": 18,
+   "habits": 0,
+   "candPts": 314,
+   "basePts": 334,
+   "copies": [
+    {
+     "hands": 10,
+     "totals": [
+      112,
+      69,
+      105,
+      74
+     ],
+     "score": 0
+    },
+    {
+     "hands": 8,
+     "totals": [
+      103,
+      55,
+      88,
+      42
+     ],
+     "score": 1
+    }
+   ]
+  },
+  {
+   "k": 58,
+   "score": 0.5,
+   "hands": 18,
+   "habits": 0,
+   "candPts": 319,
+   "basePts": 329,
+   "copies": [
+    {
+     "hands": 9,
+     "totals": [
+      129,
+      75,
+      36,
+      84
+     ],
+     "score": 0
+    },
+    {
+     "hands": 9,
+     "totals": [
+      104,
+      87,
+      66,
+      67
+     ],
+     "score": 1
+    }
+   ]
+  },
+  {
+   "k": 59,
+   "score": 0.5,
+   "hands": 18,
+   "habits": 0,
+   "candPts": 350,
+   "basePts": 298,
+   "copies": [
+    {
+     "hands": 10,
+     "totals": [
+      90,
+      80,
+      86,
+      104
+     ],
+     "score": 1
+    },
+    {
+     "hands": 8,
+     "totals": [
+      48,
+      103,
+      66,
+      71
+     ],
+     "score": 0
+    }
+   ]
+  }
+ ]
+}

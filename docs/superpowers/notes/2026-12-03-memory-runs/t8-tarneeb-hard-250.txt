@@ -1,0 +1,1 @@
+hard,sims=600 (600 samples, 0 random, forget 0) against hard,sims=600,forget=250 (600 samples, 0 random, forget 250), games from 0: wins 62.5% of games (95% interval 56.1% to 68.9%), 60 game pairs
