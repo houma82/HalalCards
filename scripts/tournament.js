@@ -20,7 +20,7 @@ const LEVELS = {
 };
 const OPT_KEYS = ['sims', 'noise', 'passSims', 'solver', 'ws', 'wp', 'wo', 'risk', 'policy', 'jitter', 'style', 'tol', 'rate', 'forget'];
 
-const USAGE = `Compares two Leekha engine builds on duplicate deals (partnership, all optional rules).
+const USAGE = `Compares two Leekha engine builds on duplicate deals (all optional rules).
 
   node scripts/tournament.js [options]
 
@@ -39,12 +39,15 @@ const USAGE = `Compares two Leekha engine builds on duplicate deals (partnership
   --max-deals N          SPRT: give up after N deals (default 40000)
   --set tune|confirm     deal set (default tune); confirm is for a final check only
   --threads N            worker threads (default cores minus 2)
+  --individual           individual mode: one candidate seat against three baseline seats, each
+                         deal played four times so the candidate sits in every seat
   --independent-rng      give each side its own random stream after dealing, for checking
                          the statistics with self-play (default: both continue the deal's stream)
   --json <file>          write the full result record
 
 Gain is points per hand the candidate saves against the baseline: positive is better.
-With --games, each game is played twice with the teams swapped; a draw counts as half a win.`;
+With --games, each game is played twice with the teams swapped; a draw counts as half a win.
+With --individual --games, the result is how much less often the candidate loses than a baseline seat.`;
 
 class UsageError extends Error {}
 
@@ -63,7 +66,7 @@ function parseArgs(argv) {
   const a = {
     base: 'HEAD', baseWasm: null, candWasm: null, level: 'normal', baseOpts: {}, candOpts: {},
     deals: 10000, games: 0, sprt: false, h1: 0.25, alpha: 0.05, beta: 0.05, maxDeals: 40000, set: 'tune',
-    threads: Math.max(1, os.cpus().length - 2), json: null, help: false, independentRng: false,
+    threads: Math.max(1, os.cpus().length - 2), json: null, help: false, independentRng: false, individual: false,
   };
   const int = (name, v, min) => {
     const n = Number(v);
@@ -102,6 +105,7 @@ function parseArgs(argv) {
       case '--threads': a.threads = int('--threads', val(), 1); break;
       case '--json': a.json = val(); break;
       case '--independent-rng': a.independentRng = true; break;
+      case '--individual': a.individual = true; break;
       case '-h': case '--help': a.help = true; break;
       default: throw new UsageError(`unknown option ${flag} (see --help)`);
     }
@@ -169,7 +173,7 @@ function runDeals(a, base, cand, onProgress) {
   let sprt = a.sprt ? { h1: a.h1, alpha: a.alpha, beta: a.beta, bounds, llr: 0, decision: 'continue', deals: 0 } : null;
   const workerData = {
     baseBytes: fs.readFileSync(base.file), candBytes: fs.readFileSync(cand.file), baseCfg: base.cfg, candCfg: cand.cfg,
-    independentRng: a.independentRng, games: a.games > 0,
+    independentRng: a.independentRng, games: a.games > 0, individual: a.individual,
   };
 
   return new Promise(resolve => {
@@ -232,6 +236,41 @@ function runDeals(a, base, cand, onProgress) {
 
 // ---------- Report ----------
 const fmt = (x, d = 2) => (x >= 0 ? '+' : '') + x.toFixed(d);
+const rulesText = a => (a.individual ? 'individual (one candidate seat against three baseline seats)' : 'partnership') + ', all optional rules';
+const pct = x => `${(100 * x).toFixed(1)}%`;
+
+// Individual games: each game set plays the candidate once on every seat. Equal engines lose equally
+// often (about a quarter of the games each), so the result is a baseline seat's losses less the candidate's.
+function reportSoloGames(a, base, cand, run, started) {
+  const s = stats.summarize(run.perDeal.map(r => r.lossGap));
+  const games = 4 * run.perDeal.length;
+  const hands = run.perDeal.reduce((t, r) => t + r.hands, 0);
+  const candLoss = run.perDeal.reduce((t, r) => t + r.candLoss, 0) / games;
+  const baseLoss = run.perDeal.reduce((t, r) => t + r.baseLoss, 0) / games;
+  const candPtsPerHand = run.perDeal.reduce((t, r) => t + r.candPts, 0) / hands;
+  const basePtsPerHand = run.perDeal.reduce((t, r) => t + r.basePts, 0) / hands;
+  const verdict = s.n < 2 ? 'not enough games' : s.lo > 0 ? 'stronger' : s.hi < 0 ? 'weaker' : 'no clear difference';
+  console.log([
+    '',
+    `Result over ${run.perDeal.length} game sets (${games} games, ${hands} hands, ${(hands / games).toFixed(1)} hands per game):`,
+    `  the candidate lost ${pct(candLoss)} of games, each baseline seat ${pct(baseLoss)} (equal engines: the same, about 25%)`,
+    `  difference ${fmt(100 * s.mean, 1)} points of loss rate in the candidate's favour, 95% interval ${fmt(100 * s.lo, 1)} to ${fmt(100 * s.hi, 1)}`,
+    `  candidate takes ${candPtsPerHand.toFixed(2)} points per hand, a baseline seat ${basePtsPerHand.toFixed(2)}`,
+    `  verdict: ${verdict}`,
+  ].join('\n'));
+  if (a.json) {
+    const record = {
+      version: 1, started: started.toISOString(), durationSec: Math.round((Date.now() - started) / 1000),
+      node: process.version, threads: a.threads, level: a.level, rules: `${rulesText(a)}, games to 101`,
+      set: a.set, firstGame: run.first, mode: 'games', rng: a.independentRng ? 'independent' : 'shared',
+      base: { label: base.label, commit: base.commit, dirty: base.dirty, sha256: base.sha256, cfg: base.cfg },
+      cand: { label: cand.label, commit: cand.commit, dirty: cand.dirty, sha256: cand.sha256, cfg: cand.cfg },
+      summary: s, candLoss, baseLoss, verdict, candPtsPerHand, basePtsPerHand, perGame: run.perDeal,
+    };
+    fs.writeFileSync(a.json, JSON.stringify(record, null, 1) + '\n');
+    console.log(`  record written to ${a.json}`);
+  }
+}
 
 function reportGames(a, base, cand, run, started) {
   const s = stats.summarize(run.perDeal.map(r => r.score));
@@ -240,7 +279,6 @@ function reportGames(a, base, cand, run, started) {
   const basePtsPerHand = run.perDeal.reduce((t, r) => t + r.basePts, 0) / hands;
   const copies = run.perDeal.flatMap(r => r.copies);
   const wins = copies.filter(c => c.score === 1).length, draws = copies.filter(c => c.score === 0.5).length;
-  const pct = x => `${(100 * x).toFixed(1)}%`;
   const verdict = s.n < 2 ? 'not enough games' : s.lo > 0.5 ? 'stronger' : s.hi < 0.5 ? 'weaker' : 'no clear difference';
   console.log([
     '',
@@ -254,7 +292,7 @@ function reportGames(a, base, cand, run, started) {
   if (a.json) {
     const record = {
       version: 1, started: started.toISOString(), durationSec: Math.round((Date.now() - started) / 1000),
-      node: process.version, threads: a.threads, level: a.level, rules: 'partnership, all optional rules, games to 101',
+      node: process.version, threads: a.threads, level: a.level, rules: `${rulesText(a)}, games to 101`,
       set: a.set, firstGame: run.first, mode: 'games', rng: a.independentRng ? 'independent' : 'shared',
       base: { label: base.label, commit: base.commit, dirty: base.dirty, sha256: base.sha256, cfg: base.cfg },
       cand: { label: cand.label, commit: cand.commit, dirty: cand.dirty, sha256: cand.sha256, cfg: cand.cfg },
@@ -269,7 +307,7 @@ function reportGames(a, base, cand, run, started) {
 function report(a, base, cand, run, started) {
   const gains = run.perDeal.map(r => r.gain);
   const summary = stats.summarize(gains);
-  const hands = 2 * run.perDeal.length;
+  const hands = (a.individual ? 4 : 2) * run.perDeal.length;
   const candPtsPerHand = run.perDeal.reduce((t, r) => t + r.candPts, 0) / hands;
   const basePtsPerHand = run.perDeal.reduce((t, r) => t + r.basePts, 0) / hands;
   let verdict;
@@ -279,7 +317,7 @@ function report(a, base, cand, run, started) {
   const lines = [
     '',
     `Result over ${run.perDeal.length} deals (${hands} hands per side):`,
-    `  candidate takes ${candPtsPerHand.toFixed(2)} points per hand, baseline ${basePtsPerHand.toFixed(2)}`,
+    `  candidate takes ${candPtsPerHand.toFixed(2)} points per hand, baseline ${basePtsPerHand.toFixed(2)}${a.individual ? ' (per seat)' : ''}`,
     // After a sequential stop the mean is biased toward the side that ended the test and the usual
     // interval loses its coverage, so SPRT runs report the estimate without one.
     run.sprt
@@ -297,7 +335,7 @@ function report(a, base, cand, run, started) {
   if (a.json) {
     const record = {
       version: 1, started: started.toISOString(), durationSec: Math.round((Date.now() - started) / 1000),
-      node: process.version, threads: a.threads, level: a.level, rules: 'partnership, all optional rules',
+      node: process.version, threads: a.threads, level: a.level, rules: rulesText(a),
       set: a.set, firstDeal: run.first, mode: run.sprt ? 'sprt' : 'fixed', rng: a.independentRng ? 'independent' : 'shared',
       base: { label: base.label, commit: base.commit, dirty: base.dirty, sha256: base.sha256, cfg: base.cfg },
       cand: { label: cand.label, commit: cand.commit, dirty: cand.dirty, sha256: cand.sha256, cfg: cand.cfg },
@@ -329,12 +367,12 @@ async function main() {
   }
   const selfTest = base.sha256 === cand.sha256 && JSON.stringify(base.cfg) === JSON.stringify(cand.cfg);
   const first = a.set === 'confirm' ? CONFIRM_START : 0;
-  const count = a.games ? `${a.games} game pairs to 101` : a.sprt ? `up to ${a.maxDeals} deals` : `${a.deals} deals`;
+  const count = a.games ? `${a.games} game ${a.individual ? 'sets' : 'pairs'} to 101` : a.sprt ? `up to ${a.maxDeals} deals` : `${a.deals} deals`;
   console.log([
     'Leekha tournament',
     `  baseline:  ${base.label}  engine ${base.sha256.slice(0, 12)}  ${JSON.stringify(a.baseOpts)}`,
     `  candidate: ${cand.label}  engine ${cand.sha256.slice(0, 12)}  ${JSON.stringify(a.candOpts)}`,
-    `  ${a.level}, partnership with all optional rules, ${a.set} set from ${first}, ${count}, ${a.threads} threads`,
+    `  ${a.level}, ${rulesText(a)}, ${a.set} set from ${first}, ${count}, ${a.threads} threads`,
     a.independentRng ? '  each side has its own random stream (--independent-rng)' : null,
     selfTest ? '  note: both sides are the same engine with the same settings, so this is a self-test' : null,
   ].filter(Boolean).join('\n'));
@@ -355,7 +393,7 @@ async function main() {
     console.error(run.failure.sync ? `Sync error: ${run.failure.error}\nThe two engines disagree about the game, so the comparison is meaningless. Did the candidate change a rule or the dealing?` : run.failure.error);
     return 1;
   }
-  (a.games ? reportGames : report)(a, base, cand, run, started);
+  (a.games ? (a.individual ? reportSoloGames : reportGames) : report)(a, base, cand, run, started);
   return 0;
 }
 

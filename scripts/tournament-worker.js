@@ -1,7 +1,10 @@
 // Plays duplicate deals with two engines in lockstep. Started by scripts/tournament.js.
-// Each deal is played twice: candidate on seats 0 and 2, then on seats 1 and 3.
+// Partnership: each deal is played twice, candidate on seats 0 and 2, then on seats 1 and 3.
+// Individual (workerData.individual): four times, the candidate on one seat each time.
 const { parentPort, workerData } = require('worker_threads');
-const { gameOutcome } = require('./tournament-stats');
+const { gameOutcome, soloOutcome } = require('./tournament-stats');
+const SOLO = !!workerData.individual;
+const COPIES = SOLO ? [0, 1, 2, 3] : [0, 1];
 
 function load(bytes) {
   const W = new WebAssembly.Instance(new WebAssembly.Module(bytes), {}).exports;
@@ -48,14 +51,16 @@ function setPersonas(side, sims) {
     W.set_style_dials(c.style, Math.round((c.tol ?? d[0]) * 1000), Math.round((c.rate ?? d[1]) * 1000));
 }
 
-// Plays one hand. Seats s with s % 2 === candParity are played by the candidate. k labels errors;
-// seed fixes the cards (and the shared random stream), dealer and totals come from the game so far.
-function playHand(k, seed, dealer, totals, candParity, memory = null) {
-  const sideOf = s => (s % 2 === candParity ? 'cand' : 'base');
+// Plays one hand. The candidate plays seats s with s % 2 === cand, or in individual mode seat cand.
+// k labels errors; seed fixes the cards (and the shared random stream), dealer and totals come from
+// the game so far.
+function playHand(k, seed, dealer, totals, cand, memory = null) {
+  const isCand = s => (SOLO ? s === cand : s % 2 === cand);
+  const sideOf = s => (isCand(s) ? 'cand' : 'base');
   for (const side of ['cand', 'base']) {
     const { W } = eng[side];
     W.init(seed); // also resets personas, so they are set after this
-    W.set_options(1, 1, 1, 1);
+    W.set_options(SOLO ? 0 : 1, 1, 1, 1);
     W.set_solver(cfg[side].solver, 200);
     if (cfg[side].policy !== undefined) W.set_policy(cfg[side].policy);
     if (cfg[side].jitter !== undefined) W.set_policy_jitter(Math.round(cfg[side].jitter * 1000));
@@ -68,7 +73,7 @@ function playHand(k, seed, dealer, totals, candParity, memory = null) {
   // makes small differences easier to detect). Independent streams are for checking the statistics.
   if (workerData.independentRng)
     for (const side of ['cand', 'base'])
-      eng[side].W.set_seed(seed ^ (side === 'cand' ? 0x6a09e667 : 0xbb67ae85) ^ (candParity ? 0x3c6ef372 : 0));
+      eng[side].W.set_seed(seed ^ (side === 'cand' ? 0x6a09e667 : 0xbb67ae85) ^ Math.imul(cand, 0x3c6ef372));
 
   const packs = [];
   for (let s = 0; s < 4; s++) {
@@ -91,21 +96,24 @@ function playHand(k, seed, dealer, totals, candParity, memory = null) {
   }
   const pts = [0, 1, 2, 3].map(s => eng.cand.W.get_hand_pts(s));
   const C = eng.cand.W;
-  const habits = C.habit_count ? C.habit_count(candParity) + C.habit_count(candParity + 2) : 0;
-  return { pts, habits, qsTaker: C.get_qs_taker(), candPts: pts[candParity] + pts[candParity + 2], basePts: pts[1 - candParity] + pts[3 - candParity] };
+  const candSeats = [0, 1, 2, 3].filter(isCand), baseSeats = [0, 1, 2, 3].filter(s => !isCand(s));
+  const habits = C.habit_count ? candSeats.reduce((t, s) => t + C.habit_count(s), 0) : 0;
+  // Points per side are per seat in individual mode (the baseline's three seats averaged).
+  const sum = seats => seats.reduce((t, s) => t + pts[s], 0) / (SOLO ? seats.length : 1);
+  return { pts, habits, qsTaker: C.get_qs_taker(), candPts: sum(candSeats), basePts: sum(baseSeats) };
 }
 
-const playGame = (k, candParity) => playHand(k, dealSeed(k), k % 4, [0, 0, 0, 0], candParity);
+const playGame = (k, cand) => playHand(k, dealSeed(k), k % 4, [0, 0, 0, 0], cand);
 
 // A whole game to 101. Hand i of game g gets the same cards in both copies; whoever took the queen
 // of spades deals next, as on the page.
 const MAX_HANDS = 200;
-function playWholeGame(g, candParity) {
+function playWholeGame(g, cand) {
   const totals = [0, 0, 0, 0];
   let dealer = g % 4, candPts = 0, basePts = 0, habits = 0;
   const memory = [0, 1, 2, 3].map(() => ({ tilt: 0 }));
   for (let i = 0; i < MAX_HANDS; i++) {
-    const h = playHand(`${g} hand ${i}`, dealSeed((dealSeed(g) + i) >>> 0), dealer, totals, candParity, memory);
+    const h = playHand(`${g} hand ${i}`, dealSeed((dealSeed(g) + i) >>> 0), dealer, totals, cand, memory);
     for (let s = 0; s < 4; s++) totals[s] += h.pts[s];
     candPts += h.candPts;
     habits += h.habits;
@@ -113,29 +121,34 @@ function playWholeGame(g, candParity) {
     memory.forEach((m, s) => { m.tilt = h.qsTaker === s ? 1 : 0; });
     basePts += h.basePts;
     dealer = h.qsTaker;
-    const end = gameOutcome(totals);
+    const end = SOLO ? soloOutcome(totals) : gameOutcome(totals);
     if (end.over) {
-      const score = end.loser === -1 ? 0.5 : end.loser === candParity ? 0 : 1;
-      return { hands: i + 1, totals, score, candPts, basePts, habits };
+      const score = end.loser === -1 ? 0.5 : end.loser === cand ? 0 : 1;
+      // Individual mode: candLoss 1 when the candidate lost, baseLoss the share of a loss per baseline seat.
+      const candLoss = SOLO && end.loser === cand ? 1 : 0, baseLoss = SOLO && end.loser >= 0 && end.loser !== cand ? 1 / 3 : 0;
+      return { hands: i + 1, totals, score, candLoss, baseLoss, candPts, basePts, habits };
     }
   }
   throw new Error(`game ${g} did not end after ${MAX_HANDS} hands`);
 }
 
-// Score is the candidate's share of the pair: 1 for a win, 0.5 for a draw, averaged over both seatings.
+// Score is the candidate's share of the pair: 1 for a win, 0.5 for a draw, averaged over the seatings.
+// Individual mode adds lossGap: a baseline seat's losses less the candidate's, averaged over the four.
 function playGamePair(k) {
-  const copies = [playWholeGame(k, 0), playWholeGame(k, 1)];
+  const copies = COPIES.map(c => playWholeGame(k, c));
+  const total = f => copies.reduce((t, c) => t + c[f], 0);
   return {
-    k, score: (copies[0].score + copies[1].score) / 2, hands: copies[0].hands + copies[1].hands, habits: copies[0].habits + copies[1].habits,
-    candPts: copies[0].candPts + copies[1].candPts, basePts: copies[0].basePts + copies[1].basePts,
+    k, score: total('score') / copies.length, hands: total('hands'), habits: total('habits'),
+    candPts: total('candPts'), basePts: total('basePts'),
+    ...(SOLO ? { candLoss: total('candLoss'), baseLoss: total('baseLoss'), lossGap: (total('baseLoss') - total('candLoss')) / copies.length } : {}),
     copies: copies.map(c => ({ hands: c.hands, totals: c.totals, score: c.score })),
   };
 }
 
 function playDeal(k) {
-  const g1 = playGame(k, 0), g2 = playGame(k, 1);
-  const candPts = g1.candPts + g2.candPts, basePts = g1.basePts + g2.basePts;
-  return { k, candPts, basePts, gain: (basePts - candPts) / 2, habits: g1.habits + g2.habits };
+  const hs = COPIES.map(c => playGame(k, c));
+  const total = f => hs.reduce((t, h) => t + h[f], 0);
+  return { k, candPts: total('candPts'), basePts: total('basePts'), gain: (total('basePts') - total('candPts')) / hs.length, habits: total('habits') };
 }
 
 parentPort.on('message', ({ deals }) => {

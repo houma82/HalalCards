@@ -52,4 +52,13 @@ function gameOutcome(totals) {
   return { over: true, loser: t0 > t1 ? 0 : t1 > t0 ? 1 : -1 };
 }
 
-module.exports = { Z95, summarize, gameOutcome, fixedVerdict, sprtBounds, sprtLLR, sprtDecision };
+// End of an individual game: over once anyone has 101 or more; loser is the seat with the highest
+// score, or -1 for a draw when several share it.
+function soloOutcome(totals) {
+  const top = Math.max(...totals);
+  if (top < 101) return { over: false, loser: null };
+  const at = [0, 1, 2, 3].filter(s => totals[s] === top);
+  return { over: true, loser: at.length === 1 ? at[0] : -1 };
+}
+
+module.exports = { Z95, summarize, gameOutcome, soloOutcome, fixedVerdict, sprtBounds, sprtLLR, sprtDecision };

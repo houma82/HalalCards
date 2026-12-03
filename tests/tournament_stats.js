@@ -66,3 +66,10 @@ assert.deepStrictEqual(S.gameOutcome([101, 101, 10, 20]), { over: true, loser: 1
 assert.deepStrictEqual(S.gameOutcome([101, 101, 20, 20]), { over: true, loser: -1 });
 assert.deepStrictEqual(S.gameOutcome([102, 50, 102, 60]), { over: true, loser: 0 });
 assert.deepStrictEqual(S.gameOutcome([60, 110, 90, 110]), { over: true, loser: 1 });
+
+// Individual mode: the highest score loses (loser is a seat); any tie at the top is a draw.
+assert.deepStrictEqual(S.soloOutcome([50, 60, 70, 100]), { over: false, loser: null });
+assert.deepStrictEqual(S.soloOutcome([90, 20, 30, 105]), { over: true, loser: 3 });
+assert.deepStrictEqual(S.soloOutcome([102, 50, 101, 60]), { over: true, loser: 0 });
+assert.deepStrictEqual(S.soloOutcome([101, 101, 10, 20]), { over: true, loser: -1 });
+console.log('tournament stats: individual game ends checked');
