@@ -1,0 +1,88 @@
+{
+  "cand": "web/trex.wasm",
+  "base": "web/trex.wasm",
+  "opts": {
+    "cand": "web/trex.wasm",
+    "base": "web/trex.wasm",
+    "level": "normal",
+    "candLevel": "normal",
+    "baseLevel": "normal",
+    "candPersona": [
+      100,
+      0
+    ],
+    "basePersona": [
+      60,
+      0
+    ],
+    "candForget": 0,
+    "baseForget": 0,
+    "candStyle": 0,
+    "tol": null,
+    "dtol": null,
+    "rate": null,
+    "mode": "team",
+    "kind": "kingdoms",
+    "contracts": null,
+    "games": 60,
+    "deals": 0,
+    "set": "tune",
+    "sprt": false,
+    "h1": 3,
+    "max": 20000,
+    "threads": 3,
+    "json": "docs/superpowers/notes/2026-12-03-memory-runs/s-trex-normal-60.json"
+  },
+  "pairs": 60,
+  "deals": 1200,
+  "gain": 8.35,
+  "gainCI": [
+    4.913245821521152,
+    11.786754178478848
+  ],
+  "winRate": 0.6166666666666667,
+  "winCI": [
+    0.5416670558704386,
+    0.6916662774628948
+  ],
+  "byContract": {
+    "0": {
+      "name": "King",
+      "n": 172,
+      "gain": 14.825581395348838,
+      "lo": 5.004647191996851,
+      "hi": 24.646515598700823
+    },
+    "1": {
+      "name": "Queens",
+      "n": 166,
+      "gain": 1.0542168674698795,
+      "lo": -7.662153380449116,
+      "hi": 9.770587115388874
+    },
+    "2": {
+      "name": "Diamonds",
+      "n": 198,
+      "gain": 3.888888888888889,
+      "lo": -0.4267242538737368,
+      "hi": 8.204502031651515
+    },
+    "3": {
+      "name": "Tricks",
+      "n": 180,
+      "gain": 4.166666666666667,
+      "lo": -0.5750473974322592,
+      "hi": 8.908380730765593
+    },
+    "4": {
+      "name": "Trex",
+      "n": 201,
+      "gain": 18.65671641791045,
+      "lo": 9.954038635802606,
+      "hi": 27.359394200018293
+    }
+  },
+  "habitsPerBotDeal": null,
+  "sprt": null,
+  "seconds": 12.177
+}

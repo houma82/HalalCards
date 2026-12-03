@@ -1,0 +1,8 @@
+candidate web/trex.wasm at normal against web/trex.wasm at normal; team, kingdoms, tune deals
+games: wins 70.0% (95% interval 63.3% to 76.7%), 60 game pairs
+points per deal: +11.71 (+8.07 to +15.35), 1200 deal pairs, 274 deals a second
+  King      +16.84 (+6.92 to +26.75), 147 deal pairs with the same contract
+  Queens    +11.09 (+0.12 to +22.06), 142 deal pairs with the same contract
+  Diamonds  +7.78 (+2.75 to +12.82), 167 deal pairs with the same contract
+  Tricks    +6.52 (+1.13 to +11.90), 168 deal pairs with the same contract
+  Trex      +18.68 (+9.01 to +28.34), 174 deal pairs with the same contract

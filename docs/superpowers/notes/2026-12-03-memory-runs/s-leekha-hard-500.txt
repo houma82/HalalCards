@@ -1,0 +1,11 @@
+Leekha tournament
+  baseline:  web/leekha.wasm  engine 7735be21cef2  {"sims":500,"passSims":500}
+  candidate: web/leekha.wasm  engine 7735be21cef2  {}
+  hard, partnership with all optional rules, tune set from 0, 60 game pairs to 101, 3 threads
+  20 of 60 game pairs, 87 s, 0.2 per second     20 of 60 game pairs, 89 s, 0.2 per second     60 of 60 game pairs, 90 s, 0.7 per second   
+Result over 60 game pairs (120 games, 1083 hands, 9.0 hands per game):
+  candidate won 63, drew 0, lost 57
+  win rate 52.5%, 95% interval 44.6% to 60.4% (draws count as half)
+  candidate takes 17.58 points per hand, baseline 18.42
+  verdict: no clear difference
+  record written to docs/superpowers/notes/2026-12-03-memory-runs/s-leekha-hard-500.json
