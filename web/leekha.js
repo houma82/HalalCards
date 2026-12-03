@@ -18,6 +18,8 @@ const DIFF = {
   easy: { sims: 40, noise: 0.22, passSims: 20 },
   normal: { sims: 60, noise: 0.10, passSims: 1500 }, // set so each level beats the one below about 75% of games
   hard: { sims: 1500, noise: 0, passSims: 1500 },
+  // Hard plus the reader (set_reader, temperature 0.5): 60.0% of whole games against Hard (2026-12-03).
+  expert: { sims: 1500, noise: 0, passSims: 1500, read: 500 },
 };
 
 const suitOf = c => Math.floor(c / 13), rankOf = c => c % 13;
@@ -83,7 +85,7 @@ const S = {
 };
 
 // One level per bot. Settings saved before that hold a single difficulty, which becomes all three.
-const LEVEL_NAMES = ['easy', 'normal', 'hard'];
+const LEVEL_NAMES = ['easy', 'normal', 'hard', 'expert'];
 function fixLevels(st) {
   const d = LEVEL_NAMES.includes(st.difficulty) ? st.difficulty : 'normal';
   const ok = !('difficulty' in st) && Array.isArray(st.levels) && st.levels.length === 4 && st.levels.slice(1).every(l => LEVEL_NAMES.includes(l));
@@ -133,6 +135,7 @@ async function setBots(passing) {
     const p = STYLES[st.styles[s]] || STYLES.steady, d = DIFF[st.levels[s]] || DIFF.normal;
     await call('set_persona', s, passing ? d.passSims : d.sims, d.noise, 1, 1, 0.5, 0);
     await call('set_style', s, p.id);
+    await call('set_reader', s, d.read || 0);
   }
 }
 
@@ -634,7 +637,7 @@ async function startOnline(code) {
   Object.assign(S.settings, { levels: [null, 'normal', 'normal', 'normal'] });
   S.phase = 'lobby';
   await MPPage.start({ M, code, game: GAME, file: 'leekha.html', rules: LK_RULES, roomButton: $('btnNew'), setMsg, // i18n-ok
-    styleNames: STYLE_KEYS.map(k => 'lk.style.' + k + '.name'),
+    styleNames: STYLE_KEYS.map(k => 'lk.style.' + k + '.name'), levels: LEVEL_NAMES,
     lobby: onlineLobby, view: onlineView, handOver: onlineHandOver, error: onlineError });
 }
 // The picker's With friends opens this page with ?friends=1: create a room, or go back to the picker.

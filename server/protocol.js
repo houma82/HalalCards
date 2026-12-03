@@ -2,12 +2,14 @@
 // Every message a client sends is checked here, strictly, before the Room looks at it.
 const { TOKEN_RE } = require('./ids.js');
 
-const VERSION = 6; // raise when pages and server stop understanding each other (2: ping, 3: two players to play, 4: Tarneeb's early end, 5: Trex's shown 2s and played doubles, 6: Ready, Kick, people, wait and auto)
+const VERSION = 7; // raise when pages and server stop understanding each other (2: ping, 3: two players to play, 4: Tarneeb's early end, 5: Trex's shown 2s and played doubles, 6: Ready, Kick, people, wait and auto, 7: Leekha's Expert bots)
 // roomPerMinute counts every connection's messages together: a whole game played by instant test players peaks
 // near 72 a minute, people play slower, and each 20 incoming messages cost one of the free plan's 100,000 daily requests.
 const LIMITS = { bytes: 2048, perSecond: 10, closeAbove: 30, connections: 8, name: 16, roomPerMinute: 120 };
 const TIMERS = [0, 30, 60, 120];
-const LEVELS = ['easy', 'normal', 'hard'];
+// Every level any game knows; a game module's `levels` lists its own (BASE_LEVELS when it has none), and the Room checks it.
+const LEVELS = ['easy', 'normal', 'hard', 'expert'];
+const BASE_LEVELS = ['easy', 'normal', 'hard'];
 const ORIGINS = ['https://houma82.github.io'];
 const DEV_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/;
 
@@ -67,4 +69,4 @@ function cleanName(s) {
   return Array.from(t).slice(0, LIMITS.name).join('').trim() || null;
 }
 
-module.exports = { VERSION, LIMITS, TIMERS, LEVELS, allowedOrigin, parseClient, checkRules, cleanName };
+module.exports = { VERSION, LIMITS, TIMERS, LEVELS, BASE_LEVELS, allowedOrigin, parseClient, checkRules, cleanName };

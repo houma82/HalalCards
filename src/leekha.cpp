@@ -670,6 +670,130 @@ static float aggregate(float* row, int sims, float risk) {
   return (1 - ar) * mean + ar * t;
 }
 
+// ---------- Hand record for review ----------
+static u64 dealt[4];
+static int dealLeader;
+static int history[52];
+static int histLen;
+static void dealtState(State& st);
+
+// ---------- Reader (Expert) ----------
+// An Expert bot weights each imagined deal by how likely the other players' actual plays were in it, under a
+// small network that predicts the card a player picks. Design: docs/superpowers/specs/2026-12-03-leekha-expert-reader-design.md.
+// What each seat has shown this hand, all public: the network's history inputs.
+struct Hist { unsigned char lead[4][4], disc[4][4], over[4][4], duck[4][4], top[4][4], won[4], discPts[4]; signed char lastLead[4]; };
+static const int NH = 13, NI = NF + NH;  // 10 history inputs and the situation as three flags
+static void histClear(Hist& h) {
+  unsigned char* b = (unsigned char*)&h;
+  for (unsigned i = 0; i < sizeof(Hist); i++) b[i] = 0;
+  for (int s = 0; s < 4; s++) h.lastLead[s] = -1;
+}
+// Called with the state before card c is played.
+static void histNote(Hist& h, const State& st, int c) {
+  int p = st.turn, s = suitOf(c), r = rankOf(c);
+  if (st.trickLen == 0) { h.lead[p][s]++; h.lastLead[p] = (signed char)s; }
+  else if (s != suitOf(st.trick[0])) { h.disc[p][s]++; if (cardPts(c)) h.discPts[p] = 1; }
+  else if (r > rankOf(st.trick[trickWinIdx(st)])) h.over[p][s]++;
+  else h.duck[p][s]++;
+  if (r + 1 > h.top[p][s]) h.top[p][s] = (unsigned char)(r + 1);
+  if (st.trickLen == 3) {
+    State t = st;
+    applyMove(t, c);
+    h.won[t.leader]++;
+  }
+}
+static void readInputs(const State& st, const Hist& h, int p, int c, float* f) {
+  cardFeatures(st, p, c, f);
+  int s = suitOf(c), partner = (p + 2) & 3;
+  float* x = f + NF;
+  int others = 0;
+  for (int o = 0; o < 4; o++) if (o != p && !(g_opts.partnership && o == partner)) others += h.lead[o][s];
+  x[0] = h.lead[p][s] / 3.0f;                                     // times this player led the suit
+  x[1] = g_opts.partnership ? h.lead[partner][s] / 3.0f : 0.0f;   // times the partner led it
+  x[2] = others / 3.0f;                                           // times the opponents led it
+  x[3] = h.lastLead[p] == s;                                      // the player's last lead was this suit
+  x[4] = h.disc[p][s] / 3.0f;                                     // times the player threw this suit away
+  x[5] = h.over[p][s] / 3.0f;                                     // times it played over the winner in this suit
+  x[6] = h.duck[p][s] / 3.0f;                                     // times it played under
+  x[7] = h.top[p][s] / 13.0f;                                     // highest card it played in the suit
+  x[8] = h.won[p] / 13.0f;                                        // tricks it took
+  x[9] = h.discPts[p];                                            // it threw away a point card
+  int sit = situationOf(st, p);
+  x[10] = sit == 0; x[11] = sit == 1; x[12] = sit == 2;
+}
+#include "read_weights.h"
+static_assert(sizeof(RW1) == sizeof(float) * NI * RH1, "read_weights.h has the wrong number of inputs");
+static float readNet(const float* in) {
+  float a[RH1], b[RH2];
+  for (int j = 0; j < RH1; j++) {
+    float v = RB1[j];
+    for (int i = 0; i < NI; i++) v += in[i] * RW1[i][j];
+    a[j] = v > 0 ? v : 0;
+  }
+  for (int k = 0; k < RH2; k++) {
+    float v = RB2[k];
+    for (int j = 0; j < RH1; j++) v += a[j] * RW2[j][k];
+    b[k] = v > 0 ? v : 0;
+  }
+  float v = RB3;
+  for (int k = 0; k < RH2; k++) v += b[k] * RW3[k];
+  return v;
+}
+static float fexp(float x) {
+  if (x < -80.0f) return 0.0f;
+  float y = x * 1.4426950f;
+  int k = (int)y;
+  if (y < 0 && (float)k != y) k--;
+  float r = x - (float)k * 0.69314718f;
+  float q = 1 + r * (1 + r * (0.5f + r * (0.16666667f + r * (0.041666668f + r * 0.0083333338f))));
+  union { float f; int i; } u;
+  u.i = (k + 127) << 23;
+  return q * u.f;
+}
+// Each seat's reading temperature: 0 off. The network's scores are multiplied by it before the softmax; below 1
+// it trusts the network less, which keeps more imagined deals in play (Normal's 300 needed 0.5).
+static float readTemp[4];
+static int histWho[52];  // who played each recorded card, filled once per decision
+static double worldW[2048];
+static inline bool reading(const State& st, int me) { return readTemp[me] > 0 && &st == &G && histLen > 0; }
+// The likelihood of the other seats' recorded plays if they held this world's hands. 0 when one was illegal.
+static double worldWeight(const State& world, int me) {
+  State r;
+  dealtState(r);
+  for (int s = 0; s < 4; s++) if (s != me) r.hand[s] = world.hand[s];
+  for (int i = 0; i < histLen; i++) if (histWho[i] != me) r.hand[histWho[i]] |= bit(history[i]);
+  rehash(r);
+  Hist h;
+  histClear(h);
+  double wt = 1;
+  float in[NI], sc[13];
+  for (int i = 0; i < histLen; i++) {
+    int p = r.turn, c = history[i];
+    if (p != me) {
+      u64 L = legalMask(r, p);
+      if (!(L & bit(c))) return 0;
+      if (popc(L) > 1) {
+        int k = 0, ai = 0;
+        float mx = -1e30f;
+        for (u64 m = L; m; m &= m - 1) {
+          int x = lowestBit(m);
+          readInputs(r, h, p, x, in);
+          float v = readTemp[me] * readNet(in);
+          if (x == c) ai = k;
+          sc[k++] = v;
+          if (v > mx) mx = v;
+        }
+        float sum = 0;
+        for (int j = 0; j < k; j++) sum += fexp(sc[j] - mx);
+        wt *= fexp(sc[ai] - mx) / sum;
+      }
+    }
+    histNote(h, r, c);
+    applyMove(r, c);
+  }
+  return wt;
+}
+
 static int evaluate(const State& st, int me, int sims) {
   u64 L = legalMask(st, me);
   int n = 0;
@@ -677,9 +801,16 @@ static int evaluate(const State& st, int me, int sims) {
   if (sims < 1) sims = 1;
   if (sims > 2048) sims = 2048;
   setDecisionObjective(st, me);
+  bool rd = reading(st, me);
+  if (rd) {
+    State pub;
+    dealtState(pub);
+    for (int i = 0; i < histLen; i++) { histWho[i] = pub.turn; applyMove(pub, history[i]); }
+  }
   State world, sim;
   for (int w = 0; w < sims; w++) {
     sampleWorld(st, me, world);
+    worldW[w] = rd ? worldWeight(world, me) : 1.0;
     for (int i = 0; i < n; i++) {
       sim = world;
       applyMove(sim, moveList[i]);
@@ -687,6 +818,17 @@ static int evaluate(const State& st, int me, int sims) {
     }
   }
   for (int i = 0; i < n; i++) moveScore[i] = aggregate(U[i], sims, personas[me].risk);
+  if (rd) {
+    // The weighted mean over worlds; risk blending is not applied to it (bots play with risk 0).
+    double tot = 0;
+    for (int w = 0; w < sims; w++) tot += worldW[w];
+    if (tot > 0)
+      for (int i = 0; i < n; i++) {
+        double a = 0;
+        for (int w = 0; w < sims; w++) a += worldW[w] * U[i][w];
+        moveScore[i] = (float)(a / tot);
+      }
+  }
   return n;
 }
 
@@ -874,12 +1016,6 @@ static u64 passHabit(int seat) {
   return 0;
 }
 
-// ---------- Hand record for review ----------
-static u64 dealt[4];
-static int dealLeader;
-static int history[52];
-static int histLen;
-
 // ---------- Exports ----------
 EXPORT(out_ptr) int out_ptr() { return (int)(unsigned long)OUT; }
 
@@ -887,7 +1023,7 @@ EXPORT(init) void init(u32 seed) {
   rngS = 0x9E3779B97F4A7C15ull ^ ((u64)seed * 0xD1B54A32D192ED03ull);
   if (!rngS) rngS = 1;
   for (int i = 0; i < 8; i++) rnd();
-  for (int s = 0; s < 4; s++) { personas[s] = {300, 0.f, 1.f, 1.f, 0.5f, 0.f}; styleOf[s] = 0; tiltedOf[s] = 0; habitCount[s] = 0; recall[s] = 0; }
+  for (int s = 0; s < 4; s++) { personas[s] = {300, 0.f, 1.f, 1.f, 0.5f, 0.f}; styleOf[s] = 0; tiltedOf[s] = 0; habitCount[s] = 0; recall[s] = 0; readTemp[s] = 0; }
   clearMemory();
   initZobrist();
 }
@@ -940,6 +1076,43 @@ EXPORT(card_features_blind) int card_features_blind(int seat, int card) {
 }
 // The card the current playout policy would choose for `seat` now.
 EXPORT(policy_pick) int policy_pick(int seat) { return policyMove(G, seat & 3); }
+// Expert reader for a seat: temperature in thousandths, 0 or less is off. Like the persona, init clears it and the saved state leaves it out.
+EXPORT(set_reader) void set_reader(int seat, int milli) { if (seat >= 0 && seat < 4) readTemp[seat] = milli > 0 ? milli / 1000.0f : 0.0f; }
+EXPORT(read_inputs) int read_inputs() { return NI; }
+// Training data: the recorded hand replayed with the real hands. For each decision with a choice, READ_META gets
+// (seat, situation, legal count, index of the card played) and READ_FEAT the legal cards' inputs in card order.
+static int READ_META[52 * 4];
+static float READ_FEAT[52 * 13 * NI];
+EXPORT(read_meta_ptr) int read_meta_ptr() { return (int)(unsigned long)READ_META; }
+EXPORT(read_feat_ptr) int read_feat_ptr() { return (int)(unsigned long)READ_FEAT; }
+EXPORT(read_decisions) int read_decisions() {
+  State st;
+  Hist h;
+  dealtState(st);
+  histClear(h);
+  int nd = 0, nf = 0;
+  for (int i = 0; i < histLen; i++) {
+    int p = st.turn, c = history[i];
+    u64 L = legalMask(st, p);
+    int n = popc(L);
+    if (n > 1) {
+      int k = 0, ai = -1;
+      for (u64 m = L; m; m &= m - 1, k++) {
+        int x = lowestBit(m);
+        if (x == c) ai = k;
+        readInputs(st, h, p, x, READ_FEAT + nf);
+        nf += NI;
+      }
+      READ_META[4 * nd] = p; READ_META[4 * nd + 1] = situationOf(st, p); READ_META[4 * nd + 2] = n; READ_META[4 * nd + 3] = ai;
+      nd++;
+    }
+    histNote(h, st, c);
+    applyMove(st, c);
+  }
+  return nd;
+}
+// The network's score (x10000) for row r of READ_FEAT; the tests check it against the header.
+EXPORT(read_score) int read_score(int r) { return (r >= 0 && r < 52 * 13) ? (int)(readNet(READ_FEAT + r * NI) * 10000) : 0; }
 
 EXPORT(set_totals) void set_totals(float a, float b, float c, float d) {
   totals[0] = a; totals[1] = b; totals[2] = c; totals[3] = d;

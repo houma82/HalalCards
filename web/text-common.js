@@ -77,6 +77,7 @@
     'c.easy': { en: 'Easy', ar: 'سهل' },
     'c.normal': { en: 'Normal', ar: 'عادي' },
     'c.hard': { en: 'Hard', ar: 'صعب' },
+    'c.expert': { en: 'Expert', ar: 'خبير' },
     'c.allGames': { en: 'All games', ar: 'كل الألعاب' },
     'c.last20': { en: 'Last 20 games', ar: 'آخر 20 لعبة' },
     'c.statsNote': { en: 'The coach judges each choice from what you could see. Perfect play judges each card with every hand visible, so it is harsher.', ar: 'المدرّب يحكم على كل خيار بما كنت تراه. أفضل لعب يحكم على كل ورقة وكل الأوراق مكشوفة، لذلك هو أقسى.' },

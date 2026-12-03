@@ -5,7 +5,9 @@
 const T = require('../turn.js');
 
 // passSims: samples while choosing a pass (below 32 the engine uses its rule of thumb).
-const LEVELS = { easy: { sims: 40, noise: 0.22, passSims: 20 }, normal: { sims: 60, noise: 0.1, passSims: 1500 }, hard: { sims: 1500, noise: 0, passSims: 1500 } };
+// As in the page (web/leekha.js DIFF); read is the Expert reader's temperature in thousandths.
+const LEVELS = { easy: { sims: 40, noise: 0.22, passSims: 20 }, normal: { sims: 60, noise: 0.1, passSims: 1500 }, hard: { sims: 1500, noise: 0, passSims: 1500 },
+  expert: { sims: 1500, noise: 0, passSims: 1500, read: 500 } };
 const isInt = (x, lo, hi) => Number.isInteger(x) && x >= lo && x <= hi;
 const isMove = m => m !== null && typeof m === 'object' && !Array.isArray(m);
 const keysIn = (m, keys) => Object.keys(m).every(k => keys.includes(k));
@@ -84,6 +86,7 @@ function create(W, rules, seed) {
       const L = LEVELS[level] || LEVELS.normal;
       W.set_persona(seat, passed ? L.sims : L.passSims, L.noise, 1, 1, 0.5, 0);
       W.set_style(seat, style);
+      W.set_reader(seat, L.read || 0);
       if (passed) return { play: W.ai_move(seat) };
       const p = W.ai_pass(seat);
       return { pass: [p & 63, (p >> 8) & 63, (p >> 16) & 63] };
@@ -119,6 +122,7 @@ function create(W, rules, seed) {
 module.exports = {
   id: 'leekha',
   wasm: 'leekha.wasm',
+  levels: Object.keys(LEVELS),
   rules: { partnership: [true, false], passRestrict: [true, false], queenFirst: [true, false], avoid: [true, false] }, // defaults as in the solo page
   create,
   outcome,

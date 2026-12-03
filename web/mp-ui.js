@@ -73,7 +73,8 @@
         who.append(robot(t('c.bot')), ' ', el('b', { text: t('c.bot' + s.abs) }), ' ');
         if (host) {
           const b = m.bots[i];
-          who.append(select(root.MP.LEVELS.map(l => [l, t('c.' + l)]), b.level, k => setup({ bot: [i, { level: root.MP.LEVELS[k], style: b.style }] })),
+          const levels = U.levels || root.MP.BASE_LEVELS;
+          who.append(select(levels.map(l => [l, t('c.' + l)]), b.level, k => setup({ bot: [i, { level: levels[k], style: b.style }] })),
             select(U.styleNames.map((k, id) => [id, t(k)]), b.style, k => setup({ bot: [i, { level: b.level, style: k }] })));
         } else {
           const b = s.bot || m.bots[i];

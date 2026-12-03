@@ -18,7 +18,7 @@ const LEVELS = {
   normal: { sims: 300, noise: 0.03, passSims: 1500, solver: 0 },
   hard: { sims: 1500, noise: 0, passSims: 1500, solver: 0 },
 };
-const OPT_KEYS = ['sims', 'noise', 'passSims', 'solver', 'ws', 'wp', 'wo', 'risk', 'policy', 'jitter', 'style', 'tol', 'rate', 'forget'];
+const OPT_KEYS = ['sims', 'noise', 'passSims', 'solver', 'ws', 'wp', 'wo', 'risk', 'policy', 'jitter', 'style', 'tol', 'rate', 'forget', 'read'];
 
 const USAGE = `Compares two Leekha engine builds on duplicate deals (all optional rules).
 
@@ -364,6 +364,8 @@ async function main() {
       throw new UsageError(`style= needs an engine with set_style, which ${e.label} predates`);
     if (e.cfg.jitter !== undefined && !WebAssembly.Module.exports(new WebAssembly.Module(fs.readFileSync(e.file))).some(x => x.name === 'set_policy_jitter'))
       throw new UsageError(`jitter= needs an engine with set_policy_jitter, which ${e.label} predates`);
+    if (e.cfg.read !== undefined && !WebAssembly.Module.exports(new WebAssembly.Module(fs.readFileSync(e.file))).some(x => x.name === 'set_reader'))
+      throw new UsageError(`read= needs an engine with set_reader, which ${e.label} predates`);
   }
   const selfTest = base.sha256 === cand.sha256 && JSON.stringify(base.cfg) === JSON.stringify(cand.cfg);
   const first = a.set === 'confirm' ? CONFIRM_START : 0;
