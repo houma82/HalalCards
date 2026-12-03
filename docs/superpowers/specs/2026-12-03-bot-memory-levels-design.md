@@ -1,6 +1,6 @@
 # Bot levels with memory
 
-Status: design approved in chat on 2026-12-03, waiting for review of this document.
+Status: approved 2026-12-03; ladder revised at the gate on 2026-12-03 (see "Revision at the gate").
 
 ## Goal
 
@@ -15,6 +15,14 @@ The work is split by a gate: the engine and the measurements come first, and the
 - Saved levels keep their names: a bot saved as Hard stays Hard and becomes a little weaker. New games start every bot at Normal, as today.
 - Forgetting model: cards and inferences fade by importance and age (model 1 of the three discussed; a window of recent tricks and a fixed memory size were rejected).
 - Tuning comes before any page work, and the change goes ahead only if it proves effective.
+
+## Revision at the gate (2026-12-03)
+
+Forgetting alone gave Expert at most 64% to 71% against Hard at the strongest rate, one step at most (`docs/superpowers/notes/2026-12-03-memory-gate.md`). Ali's decisions:
+- Each level beats the one below about 60% of whole games (accepted 57% to 63% on the confirming run), so Expert beats Easy about 77%.
+- Levels combine memory and samples: Hard forgets with Expert's samples; Normal forgets more (halfway between Hard's rate and 1000) and imagines fewer deals; Easy forgets at 1000 and imagines fewer still. Samples are tuned per step. Still no random moves.
+
+This replaces the 70% step, the 67% to 73% range and the condition that Hard and Normal reach their step through memory alone.
 
 ## Levels
 

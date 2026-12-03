@@ -52,3 +52,5 @@ const sd = Math.sqrt(pairs.reduce((t, x) => t + (x - mean) ** 2, 0) / (games - 1
 const half = 1.96 * sd / Math.sqrt(games);
 const desc = L => `${L.sims} samples, ${L.noise} random, forget ${L.forget}`;
 console.log(`${a} (${desc(A)}) against ${b} (${desc(B)}), games from ${firstGame}: wins ${(100 * mean).toFixed(1)}% of games (95% interval ${(100 * (mean - half)).toFixed(1)}% to ${(100 * (mean + half)).toFixed(1)}%), ${games} game pairs`);
+// PAIRS=<file> writes the raw pairs, so runs split by firstGame can be pooled with scripts/400_pool.js.
+if (process.env.PAIRS) require('fs').writeFileSync(process.env.PAIRS, JSON.stringify({ a, b, firstGame, pairs, hands: 0, thrown: 0 }));
