@@ -128,7 +128,7 @@ function engine(spec) {
   if (!fs.existsSync(wasm)) {
     fs.rmSync(dir, { recursive: true, force: true });
     fs.mkdirSync(dir, { recursive: true });
-    execFileSync('tar', ['-x', '-C', dir], { input: execFileSync('git', ['archive', commit, 'src', 'scripts'], { cwd: ROOT }) });
+    execFileSync('tar', ['-x', '-C', dir], { input: execFileSync('git', ['archive', commit, 'src', 'scripts'], { cwd: ROOT, maxBuffer: 1 << 30 }) });
     wasm = buildIn(dir);
   }
   return { label: `${spec} (${commit.slice(0, 7)})`, file: wasm };
