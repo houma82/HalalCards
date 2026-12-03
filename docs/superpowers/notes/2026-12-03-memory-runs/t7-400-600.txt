@@ -1,0 +1,2 @@
+hard,sims=600 (600 samples, 0 random, mode 3, forget 0) against hard (300 samples, 0 random, mode 3, forget 0), games from 0: wins 52.7% of games (95% interval 47.9% to 57.5%), 150 game pairs
+node scripts/400_levels.js hard,sims=600 hard 150  727.20s user 1.03s system 99% cpu 12:08.79 total

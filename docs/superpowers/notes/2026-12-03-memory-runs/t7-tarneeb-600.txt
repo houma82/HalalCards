@@ -1,0 +1,2 @@
+hard,sims=600 (600 samples, 0 random, forget 0) against hard (300 samples, 0 random, forget 0), games from 0: wins 55.3% of games (95% interval 50.6% to 60.1%), 150 game pairs
+node scripts/tarneeb_levels.js hard,sims=600 hard 150  647.15s user 0.90s system 99% cpu 10:48.55 total

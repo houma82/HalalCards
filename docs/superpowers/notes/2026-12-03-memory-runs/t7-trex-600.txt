@@ -1,0 +1,9 @@
+candidate working tree (5143af8) at normal against HEAD (5143af8) at hard; team, kingdoms, tune deals
+games: wins 52.3% (95% interval 47.7% to 57.0%), 150 game pairs
+points per deal: +3.22 (+1.22 to +5.23), 3000 deal pairs, 129 deals a second
+  King      +5.60 (-0.65 to +11.85), 509 deal pairs with the same contract
+  Queens    +0.64 (-4.18 to +5.47), 504 deal pairs with the same contract
+  Diamonds  -0.07 (-2.43 to +2.28), 540 deal pairs with the same contract
+  Tricks    +2.44 (-0.30 to +5.17), 523 deal pairs with the same contract
+  Trex      +4.61 (-0.54 to +9.75), 564 deal pairs with the same contract
+node scripts/trex_match.js --games 150 --cand-persona 600,0 --base-level hard  456.19s user 1.12s system 955% cpu 47.878 total
