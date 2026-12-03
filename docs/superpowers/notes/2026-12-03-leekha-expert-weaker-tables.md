@@ -32,3 +32,14 @@ Trust (`belief=`) against 1.0, today's weights:
 0.5 with an Easy player is borderline, does not follow from 0.75, and loses with four bots, so 1.0 stays.
 
 Against a full team of Easy bots: Expert 95.9% (94.8% to 97.0%, 12.61 points per hand against 23.39), Hard 94.6% (93.3% to 95.8%, 12.84), the mixed-data model 95.2% (12.56). Against weak players the card model adds little: they are beaten by the search alone.
+
+## Training on Expert's own games (2026-12-04)
+
+`node scripts/belief_data.js --belief` plays every seat as Expert. 20000 hands (seed 41, 10 minutes), trained 15 epochs, against today's Expert with four bots, 600 game pairs on tune deals:
+
+| Data | Held-out loss per card (even guess) | Leekhas | Games |
+|---|---|---|---|
+| Expert's own games | 0.982 (1.056) | 0.782 | 49.6% (47.1% to 52.0%) |
+| The Hard data plus Expert's own games (40000 hands) | 0.969 (1.055) | 0.762 | 49.3% (46.8% to 51.7%) |
+
+Twice the data guesses better and wins no more games, as with the mixed data. The model's guesses are no longer what limits Expert, so more data or retraining is not worth more runs.

@@ -1,6 +1,7 @@
 // Self-play data for the card-location network: at every decision with a choice, the deciding seat's inputs and
 // where each card it cannot see really is (src/leekha.cpp belief_decisions).
-// Usage: node scripts/belief_data.js --hands N --out prefix [--sims 1500] [--noise 0] [--seed 21] [--threads N] [--mix]
+// Usage: node scripts/belief_data.js --hands N --out prefix [--sims 1500] [--noise 0] [--seed 21] [--threads N] [--mix] [--belief]
+// --belief: every seat plays as Expert, with the card-location model in src/belief_weights.h.
 // --mix: each seat of each hand gets its own page level (Easy, Normal, Hard) and style, so the network also sees
 // how weaker and styled players play.
 // Writes prefix.bel (belief_record() bytes per decision) and prefix.hand (Int32 hand number per decision), in hand order.
@@ -31,6 +32,7 @@ if (!isMainThread) {
       for (let s = 0; s < 4; s++) W.set_persona(s, lv[s][2], workerData.mix ? lv[s][1] : 0, 1, 1, 0.5, 0);
       const packs = [0, 1, 2, 3].map(s => W.ai_pass(s));
       for (let s = 0; s < 4; s++) W.set_persona(s, lv[s][0], lv[s][1], 1, 1, 0.5, 0);
+      if (workerData.belief) for (let s = 0; s < 4; s++) W.set_belief(s, 1000);
       W.apply_passes(...packs);
       while (W.get_tricks_done() < 13) W.play(W.ai_move(W.get_turn()));
       const nd = W.belief_decisions();
@@ -46,7 +48,7 @@ if (!isMainThread) {
   const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
   const nHands = Number(opt('--hands', 100)), out = opt('--out', null), seed = Number(opt('--seed', 21));
   const sims = Number(opt('--sims', 1500)), noise = Number(opt('--noise', 0));
-  const mix = args.includes('--mix');
+  const mix = args.includes('--mix'), belief = args.includes('--belief');
   const threads = Number(opt('--threads', Math.max(1, os.cpus().length - 2)));
   if (!out || !(nHands > 0)) { console.error('usage: node scripts/belief_data.js --hands N --out prefix [--sims 1500] [--noise 0] [--seed 21] [--threads N]'); process.exit(2); }
   const wasm = fs.readFileSync(path.join(__dirname, '..', 'web', 'leekha.wasm'));
@@ -63,7 +65,7 @@ if (!isMainThread) {
     }
   };
   for (let t = 0; t < threads; t++) {
-    const w = new Worker(__filename, { workerData: { wasm, seed, sims, noise, mix } });
+    const w = new Worker(__filename, { workerData: { wasm, seed, sims, noise, mix, belief } });
     active++;
     const give = () => {
       if (next >= nHands) {
