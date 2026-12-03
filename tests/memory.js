@@ -151,10 +151,11 @@ const CFG = {
     never: () => false,
     cls: (W, c) => (TREX_PEN[W.get_contract()].includes(c) ? 'slow' : plainClass(c)),
     result: W => (W.deal_result(), list(W, 4)),
+    infNever: W => { const d = list(W, W.doubled_list()); return d.filter((_, i) => i % 2 === 0); },
     resets: [W => W.start_deal(0), W => (setDeal(W), W.load_deal(0))],
   },
 };
-const ENABLED = (process.env.MEM_GAMES || 'leekha,tarneeb,four').split(',');
+const ENABLED = (process.env.MEM_GAMES || 'leekha,tarneeb,four,trex').split(',');
 function setDeal(W) { const o = new Int32Array(W.memory.buffer, W.out_ptr(), 52); for (let c = 0; c < 52; c++) o[c] = c % 4; }
 const forgotten = (W, s) => list(W, W.forgotten_list(s));
 const held = W => new Set([0, 1, 2, 3].flatMap(s => list(W, W.hand_list(s))));
@@ -169,7 +170,7 @@ for (const g of ENABLED) {
 
   // What can fade: only played cards, never the last trick or the game's protected cards, nothing for a
   // seat with perfect memory; forgotten inferences are about other seats only.
-  let faded = 0;
+  let faded = 0, infFaded = 0;
   for (let seed = 100; seed < 130; seed++) {
     const ctx = {};
     play(W, seed, seedOpts(g, seed, { recall: [0, 1000, 1000, 1000], ctx, onTrick: W => {
@@ -182,10 +183,16 @@ for (const g of ENABLED) {
         assert(!cfg.never(W, c, s, ctx), `${g}: seat ${s} forgot protected card ${c}`);
       }
       for (let s = 0; s < 4; s++) assert.deepStrictEqual(list(W, W.forgotten_inf(s, s)), [], `${g}: no inference about oneself`);
+      const keep = cfg.infNever ? cfg.infNever(W) : [];
+      for (let s = 0; s < 4; s++) for (let t = 0; t < 4; t++) {
+        const fi = list(W, W.forgotten_inf(s, t));
+        infFaded += fi.length;
+        for (const c of keep) assert(!fi.includes(c), `${g}: seat ${s} forgot that doubled card ${c} is not with seat ${t}`);
+      }
     } }));
     if (g === 'trex' && seed % 6 === 4) for (let s = 0; s < 4; s++) assert.deepStrictEqual(forgotten(W, s), [], 'trex: nothing fades in the layout');
   }
-  assert(faded > 0, `${g}: rate 1000 forgot nothing`);
+  assert(faded > 0 && infFaded > 0, `${g}: rate 1000 forgot ${faded} cards and ${infFaded} inferences`);
 
   // Fading order: fast cards fade more often than medium ones, medium more often than slow ones.
   const tally = { fast: [0, 0], med: [0, 0], slow: [0, 0] };
