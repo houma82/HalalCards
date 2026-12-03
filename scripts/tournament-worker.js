@@ -12,6 +12,9 @@ function load(bytes) {
 }
 const eng = { base: load(workerData.baseBytes), cand: load(workerData.candBytes) };
 const cfg = { base: workerData.baseCfg, cand: workerData.candCfg };
+// A guest (workerData.guestCfg) plays seat 0 in every copy, in both engines' settings; its cards come from the baseline
+// engine. It stands in for a weaker player at the table: the candidate is its partner in one copy, its opponents in the other.
+const GUEST = workerData.guestCfg || null;
 
 class SyncError extends Error {}
 
@@ -39,16 +42,26 @@ function checkSync(k, step) {
 // Must match styleTol and styleRate in src/leekha.cpp, so a missing tol= or rate= keeps the default.
 const DEFAULT_DIALS = { 1: [1.5, 0.9], 2: [3, 0.8], 3: [3, 1], 4: [3, 1] };
 
-function setPersonas(side, sims) {
+function setPersonas(side, passing) {
   const c = cfg[side], { W } = eng[side];
+  const sims = passing ? c.passSims : c.sims;
   for (let s = 0; s < 4; s++) W.set_persona(s, sims, c.noise, c.ws, c.wp, c.wo, c.risk);
   // forget: per mille chance per trick that a small card fades (set_recall); 0 is perfect memory.
   if (c.forget !== undefined) for (let s = 0; s < 4; s++) W.set_recall(s, c.forget);
-  if (c.style === undefined) return;
-  for (let s = 0; s < 4; s++) W.set_style(s, c.style);
-  const d = DEFAULT_DIALS[c.style];
-  if (d && (c.tol !== undefined || c.rate !== undefined))
-    W.set_style_dials(c.style, Math.round((c.tol ?? d[0]) * 1000), Math.round((c.rate ?? d[1]) * 1000));
+  if (c.style !== undefined) {
+    for (let s = 0; s < 4; s++) W.set_style(s, c.style);
+    const d = DEFAULT_DIALS[c.style];
+    if (d && (c.tol !== undefined || c.rate !== undefined))
+      W.set_style_dials(c.style, Math.round((c.tol ?? d[0]) * 1000), Math.round((c.rate ?? d[1]) * 1000));
+  }
+  if (GUEST) {
+    const g = GUEST;
+    W.set_persona(0, passing ? g.passSims : g.sims, g.noise, g.ws, g.wp, g.wo, g.risk);
+    if (W.set_recall) W.set_recall(0, g.forget || 0);
+    if (W.set_style) W.set_style(0, g.style || 0);
+    if (W.set_belief) W.set_belief(0, 0);
+    if (W.set_reader) W.set_reader(0, 0);
+  }
 }
 
 // Plays one hand. The candidate plays seats s with s % 2 === cand, or in individual mode seat cand.
@@ -57,6 +70,7 @@ function setPersonas(side, sims) {
 function playHand(k, seed, dealer, totals, cand, memory = null) {
   const isCand = s => (SOLO ? s === cand : s % 2 === cand);
   const sideOf = s => (isCand(s) ? 'cand' : 'base');
+  const mover = s => (GUEST && s === 0 ? eng.base.W : eng[sideOf(s)].W);
   for (const side of ['cand', 'base']) {
     const { W } = eng[side];
     W.init(seed); // also resets personas, so they are set after this
@@ -81,10 +95,9 @@ function playHand(k, seed, dealer, totals, cand, memory = null) {
 
   const packs = [];
   for (let s = 0; s < 4; s++) {
-    const side = sideOf(s);
-    setPersonas(side, cfg[side].passSims);
-    packs.push(eng[side].W.ai_pass(s));
-    setPersonas(side, cfg[side].sims);
+    for (const side of ['cand', 'base']) setPersonas(side, true);
+    packs.push(mover(s).ai_pass(s));
+    for (const side of ['cand', 'base']) setPersonas(side, false);
   }
   for (const side of ['cand', 'base'])
     if (!eng[side].W.apply_passes(...packs)) throw new SyncError(`deal ${k}: ${side === 'cand' ? 'candidate' : 'baseline'} rejected the passes ${packs.join(', ')}`);
@@ -92,7 +105,7 @@ function playHand(k, seed, dealer, totals, cand, memory = null) {
 
   while (eng.cand.W.get_tricks_done() < 13) {
     const seat = eng.cand.W.get_turn();
-    const card = eng[sideOf(seat)].W.ai_move(seat);
+    const card = mover(seat).ai_move(seat);
     const rc = eng.cand.W.play(card), rb = eng.base.W.play(card);
     if (rc === -2 || rb === -2 || rc !== rb)
       throw new SyncError(`deal ${k}: card ${card} from seat ${seat} gave ${rc} on the candidate and ${rb} on the baseline`);

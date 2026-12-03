@@ -18,6 +18,12 @@ const LEVELS = {
   normal: { sims: 300, noise: 0.03, passSims: 1500, solver: 0 },
   hard: { sims: 1500, noise: 0, passSims: 1500, solver: 0 },
 };
+// Guest levels are the page's (web/leekha.js DIFF), for a stand-in human at seat 0.
+const GUEST_LEVELS = {
+  easy: { sims: 40, noise: 0.22, passSims: 20, solver: 0 },
+  normal: { sims: 60, noise: 0.1, passSims: 1500, solver: 0 },
+  hard: { sims: 1500, noise: 0, passSims: 1500, solver: 0 },
+};
 const OPT_KEYS = ['sims', 'noise', 'passSims', 'solver', 'ws', 'wp', 'wo', 'risk', 'policy', 'jitter', 'style', 'tol', 'rate', 'forget', 'read', 'rmix', 'rpool', 'belief'];
 
 const USAGE = `Compares two Leekha engine builds on duplicate deals (all optional rules).
@@ -43,6 +49,10 @@ const USAGE = `Compares two Leekha engine builds on duplicate deals (all optiona
                          deal played four times so the candidate sits in every seat
   --independent-rng      give each side its own random stream after dealing, for checking
                          the statistics with self-play (default: both continue the deal's stream)
+  --guest easy|normal|hard  seat 0 in every copy is a stand-in player at this page level, its cards
+                         chosen by the baseline engine with no card model: the candidate's partner in
+                         one copy and its opponent in the other (partnership only)
+  --guest-opts k=v,...   guest overrides, same keys (style= picks its style)
   --json <file>          write the full result record
 
 Gain is points per hand the candidate saves against the baseline: positive is better.
@@ -64,7 +74,7 @@ function parseSideOpts(text) {
 
 function parseArgs(argv) {
   const a = {
-    base: 'HEAD', baseWasm: null, candWasm: null, level: 'normal', baseOpts: {}, candOpts: {},
+    base: 'HEAD', baseWasm: null, candWasm: null, level: 'normal', baseOpts: {}, candOpts: {}, guest: null, guestOpts: {},
     deals: 10000, games: 0, sprt: false, h1: 0.25, alpha: 0.05, beta: 0.05, maxDeals: 40000, set: 'tune',
     threads: Math.max(1, os.cpus().length - 2), json: null, help: false, independentRng: false, individual: false,
   };
@@ -91,6 +101,8 @@ function parseArgs(argv) {
       case '--level': a.level = val(); if (!LEVELS[a.level]) throw new UsageError('--level must be normal or hard'); break;
       case '--base-opts': a.baseOpts = parseSideOpts(val()); break;
       case '--cand-opts': a.candOpts = parseSideOpts(val()); break;
+      case '--guest': a.guest = val(); if (!GUEST_LEVELS[a.guest]) throw new UsageError('--guest must be easy, normal or hard'); break;
+      case '--guest-opts': a.guestOpts = parseSideOpts(val()); break;
       case '--deals': a.deals = int('--deals', val(), 2); break;
       case '--games': a.games = int('--games', val(), 1); break;
       case '--sprt': a.sprt = true; break;
@@ -111,6 +123,7 @@ function parseArgs(argv) {
     }
   }
   if (a.games && a.sprt) throw new UsageError('--games runs a fixed number of games; it does not combine with --sprt');
+  if (a.guest && a.individual) throw new UsageError('--guest is for partnership games only');
   return a;
 }
 
@@ -173,6 +186,7 @@ function runDeals(a, base, cand, onProgress) {
   let sprt = a.sprt ? { h1: a.h1, alpha: a.alpha, beta: a.beta, bounds, llr: 0, decision: 'continue', deals: 0 } : null;
   const workerData = {
     baseBytes: fs.readFileSync(base.file), candBytes: fs.readFileSync(cand.file), baseCfg: base.cfg, candCfg: cand.cfg,
+    guestCfg: a.guest ? { ...GUEST_LEVELS[a.guest], ...STYLE, ...a.guestOpts } : null,
     independentRng: a.independentRng, games: a.games > 0, individual: a.individual,
   };
 
@@ -261,7 +275,7 @@ function reportSoloGames(a, base, cand, run, started) {
   if (a.json) {
     const record = {
       version: 1, started: started.toISOString(), durationSec: Math.round((Date.now() - started) / 1000),
-      node: process.version, threads: a.threads, level: a.level, rules: `${rulesText(a)}, games to 101`,
+      node: process.version, threads: a.threads, level: a.level, guest: a.guest ? { level: a.guest, opts: a.guestOpts } : null, rules: `${rulesText(a)}, games to 101`,
       set: a.set, firstGame: run.first, mode: 'games', rng: a.independentRng ? 'independent' : 'shared',
       base: { label: base.label, commit: base.commit, dirty: base.dirty, sha256: base.sha256, cfg: base.cfg },
       cand: { label: cand.label, commit: cand.commit, dirty: cand.dirty, sha256: cand.sha256, cfg: cand.cfg },
@@ -292,7 +306,7 @@ function reportGames(a, base, cand, run, started) {
   if (a.json) {
     const record = {
       version: 1, started: started.toISOString(), durationSec: Math.round((Date.now() - started) / 1000),
-      node: process.version, threads: a.threads, level: a.level, rules: `${rulesText(a)}, games to 101`,
+      node: process.version, threads: a.threads, level: a.level, guest: a.guest ? { level: a.guest, opts: a.guestOpts } : null, rules: `${rulesText(a)}, games to 101`,
       set: a.set, firstGame: run.first, mode: 'games', rng: a.independentRng ? 'independent' : 'shared',
       base: { label: base.label, commit: base.commit, dirty: base.dirty, sha256: base.sha256, cfg: base.cfg },
       cand: { label: cand.label, commit: cand.commit, dirty: cand.dirty, sha256: cand.sha256, cfg: cand.cfg },
@@ -335,7 +349,7 @@ function report(a, base, cand, run, started) {
   if (a.json) {
     const record = {
       version: 1, started: started.toISOString(), durationSec: Math.round((Date.now() - started) / 1000),
-      node: process.version, threads: a.threads, level: a.level, rules: rulesText(a),
+      node: process.version, threads: a.threads, level: a.level, guest: a.guest ? { level: a.guest, opts: a.guestOpts } : null, rules: rulesText(a),
       set: a.set, firstDeal: run.first, mode: run.sprt ? 'sprt' : 'fixed', rng: a.independentRng ? 'independent' : 'shared',
       base: { label: base.label, commit: base.commit, dirty: base.dirty, sha256: base.sha256, cfg: base.cfg },
       cand: { label: cand.label, commit: cand.commit, dirty: cand.dirty, sha256: cand.sha256, cfg: cand.cfg },
@@ -378,6 +392,7 @@ async function main() {
     'Leekha tournament',
     `  baseline:  ${base.label}  engine ${base.sha256.slice(0, 12)}  ${JSON.stringify(a.baseOpts)}`,
     `  candidate: ${cand.label}  engine ${cand.sha256.slice(0, 12)}  ${JSON.stringify(a.candOpts)}`,
+    a.guest ? `  guest at seat 0: ${a.guest} ${JSON.stringify(a.guestOpts)}` : null,
     `  ${a.level}, ${rulesText(a)}, ${a.set} set from ${first}, ${count}, ${a.threads} threads`,
     a.independentRng ? '  each side has its own random stream (--independent-rng)' : null,
     selfTest ? '  note: both sides are the same engine with the same settings, so this is a self-test' : null,
