@@ -29,6 +29,9 @@
 
     'lk.pickPass': { en: 'Pick 3 for {seat}.', ar: 'اختر 3 هدية إلى {seat}.' },
     'lk.pickMore': { en: { one: '{n} more for {seat}.', other: '{n} more for {seat}.' }, ar: { zero: '{n} أخرى إلى {seat}.', one: 'ورقة أخرى إلى {seat}.', two: 'ورقتان أخريان إلى {seat}.', few: '{n} أوراق أخرى إلى {seat}.', many: '{n} ورقة أخرى إلى {seat}.', other: '{n} ورقة أخرى إلى {seat}.' } },
+    'lk.readLeekha': { en: '{card} is probably with {seat} ({pct}%).', ar: '{card} على الأرجح مع {seat} ({pct}%).' },
+    'lk.readVoid': { en: '{seat} probably has no {suit} left ({pct}%).', ar: '{seat} على الأرجح لم يبقَ معه {suit} ({pct}%).' },
+    'lk.readVoid.f': { en: '{seat} probably has no {suit} left ({pct}%).', ar: '{seat} على الأرجح لم يبقَ معها {suit} ({pct}%).' },
     'lk.passQ': { en: 'Pass {cards} to {seat}?', ar: 'هل تعطي {cards} هدية إلى {seat}؟' },
     'lk.badPass': { en: 'Can\'t empty a color: only leekhas and higher can.', ar: 'لا يمكن إفراغ لون: الليخات وما فوقها فقط.' },
     'lk.passedYou': { en: '{seat} passed you {cards}.', ar: 'هدية {seat} لك: {cards}.' },

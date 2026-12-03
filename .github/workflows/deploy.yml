@@ -42,6 +42,7 @@ jobs:
           node tests/save_restore.js
           node tests/leekha_prepass.js
           node tests/leekha_belief.js
+          node tests/leekha_reading.js
           node tests/leekha_reader.js
           node tests/read_train.js
           node tests/dd_line.js

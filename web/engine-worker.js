@@ -37,7 +37,9 @@ self.onmessage = async e => {
     if (typeof W[fn] !== 'function') throw new Error(`unknown engine call ${fn}`);
     if (values) new Int32Array(W.memory.buffer, W.out_ptr(), values.length).set(values); // load_deal reads its deal from OUT
     const r = W[fn](...args);
-    const list = WIDTH[fn] ? out(r * WIDTH[fn]) : FIXED[fn] ? out(FIXED[fn]) : null;
+    // belief_marginals writes its chances to its own buffer, not OUT.
+    const list = fn === 'belief_marginals' ? Array.from(new Int32Array(W.memory.buffer, W.belief_out_ptr(), r))
+      : WIDTH[fn] ? out(r * WIDTH[fn]) : FIXED[fn] ? out(FIXED[fn]) : null;
     self.postMessage({ id, r, list, view: view() });
   } catch (err) {
     self.postMessage({ id, error: String(err && err.message || err) });

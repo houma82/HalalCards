@@ -35,6 +35,7 @@ function param(k, v, plain) {
   if (k.startsWith('card')) return plain ? label(v) : chip(v);
   if (k.startsWith('seats')) return v.map(name).join(t('c.and'));
   if (k.startsWith('seat')) return name(v);
+  if (k === 'suit') return plain ? t('c.colorLc' + v) : UI.dot(v, t('c.colorLc' + v)) + ' ' + t('c.colorLc' + v);
   return v;
 }
 function logLine(e, plain) {
@@ -478,8 +479,21 @@ async function showHint() {
   alts.sort((a, b) => b.s - a.s);
   S.alts = alts;
   S.hintCard = alts[0].c;
-  setCoach(n === 1 ? E('c.onlyLegal', { card: alts[0].c }) : E('c.bestPlayIs', { card: alts[0].c }));
+  const best = n === 1 ? E('c.onlyLegal', { card: alts[0].c }) : E('c.bestPlayIs', { card: alts[0].c });
+  const notes = await readingNotes();
+  setCoach(notes.length ? { parts: [best, '<br>', ...notes] } : best);
   render();
+}
+
+// What the card-location model guesses about the hidden cards, as at most three coach notes (web/leekha-reading.js).
+// i18n-keys: lk.readLeekha lk.readVoid
+async function readingNotes() {
+  try {
+    const P = await list('belief_marginals', 0, 0, 1, 1000);
+    return LeekhaReading.read(P).map(x => x.kind === 'leekha'
+      ? E('lk.readLeekha', { card: x.card, seat: x.seat, pct: x.pct })
+      : E('lk.readVoid', { seat: x.seat, suit: x.suit, pct: x.pct }, { s: x.seat }));
+  } catch (e) { return []; } // the reading is extra: a failure leaves the best card on its own
 }
 
 // The coach's view of your current decision, worked out once per position and shared by the
