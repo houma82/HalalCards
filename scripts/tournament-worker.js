@@ -39,6 +39,8 @@ const DEFAULT_DIALS = { 1: [1.5, 0.9], 2: [3, 0.8], 3: [3, 1], 4: [3, 1] };
 function setPersonas(side, sims) {
   const c = cfg[side], { W } = eng[side];
   for (let s = 0; s < 4; s++) W.set_persona(s, sims, c.noise, c.ws, c.wp, c.wo, c.risk);
+  // forget: per mille chance per trick that a small card fades (set_recall); 0 is perfect memory.
+  if (c.forget !== undefined) for (let s = 0; s < 4; s++) W.set_recall(s, c.forget);
   if (c.style === undefined) return;
   for (let s = 0; s < 4; s++) W.set_style(s, c.style);
   const d = DEFAULT_DIALS[c.style];

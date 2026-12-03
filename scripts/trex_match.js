@@ -22,6 +22,7 @@ const HELP = `Usage: node scripts/trex_match.js [options]
   --level L                    both sides' level: easy, normal, hard or policy (default normal)
   --cand-level L, --base-level L
   --cand-persona S,N           candidate samples and random-move rate instead of a level (also --base-persona)
+  --cand-forget N              candidate bots forget: per mille chance per trick for a small card (also --base-forget)
   --cand-style N               candidate bots' style (1 Careful, 2 Gambler, 3 Team player, 4 Lone wolf)
   --tol T --dtol D --rate R    override that style's dials, all three together (card tolerance, double tolerance, habit rate)
   --mode team|solo             partnership or each for themselves (default team)
@@ -37,7 +38,7 @@ const HELP = `Usage: node scripts/trex_match.js [options]
 class UsageError extends Error {}
 
 function parseArgs(argv) {
-  const a = { cand: 'working', base: 'HEAD', level: 'normal', candLevel: null, baseLevel: null, candPersona: null, basePersona: null, candStyle: 0, tol: null, dtol: null, rate: null,
+  const a = { cand: 'working', base: 'HEAD', level: 'normal', candLevel: null, baseLevel: null, candPersona: null, basePersona: null, candForget: 0, baseForget: 0, candStyle: 0, tol: null, dtol: null, rate: null,
     mode: 'team', kind: 'kingdoms', contracts: null, games: 300, deals: 0, set: 'tune', sprt: false, h1: 3, max: 20000, threads: Math.max(1, os.cpus().length - 2), json: null };
   const num = (k, v) => { const n = Number(v); if (!Number.isFinite(n)) throw new UsageError(`${k} needs a number`); return n; };
   for (let i = 0; i < argv.length; i++) {
@@ -51,6 +52,8 @@ function parseArgs(argv) {
       case '--base-level': a.baseLevel = v(); break;
       case '--cand-persona': a.candPersona = v().split(',').map(Number); break;
       case '--base-persona': a.basePersona = v().split(',').map(Number); break;
+      case '--cand-forget': a.candForget = num(k, v()); break;
+      case '--base-forget': a.baseForget = num(k, v()); break;
       case '--cand-style': a.candStyle = num(k, v()); break;
       case '--tol': a.tol = num(k, v()); break;
       case '--dtol': a.dtol = num(k, v()); break;
@@ -157,6 +160,7 @@ function makePlayer(d) {
       W.init(seed);
       W.set_options(team ? 1 : 0);
       for (let s = 0; s < 4; s++) W.set_persona(s, lvl(s).sims, lvl(s).noise);
+      for (let s = 0; s < 4; s++) if (W.set_recall) W.set_recall(s, isCand(s) ? o.candForget : o.baseForget);
       W.set_totals(...totals);
       W.set_kingdoms_left(kingdomsLeft);
       if (o.candStyle && W === cand && W.set_style) {

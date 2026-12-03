@@ -18,7 +18,7 @@ const LEVELS = {
   normal: { sims: 300, noise: 0.03, passSims: 1500, solver: 0 },
   hard: { sims: 1500, noise: 0, passSims: 1500, solver: 0 },
 };
-const OPT_KEYS = ['sims', 'noise', 'passSims', 'solver', 'ws', 'wp', 'wo', 'risk', 'policy', 'jitter', 'style', 'tol', 'rate'];
+const OPT_KEYS = ['sims', 'noise', 'passSims', 'solver', 'ws', 'wp', 'wo', 'risk', 'policy', 'jitter', 'style', 'tol', 'rate', 'forget'];
 
 const USAGE = `Compares two Leekha engine builds on duplicate deals (partnership, all optional rules).
 
