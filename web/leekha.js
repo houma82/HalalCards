@@ -637,7 +637,7 @@ async function startOnline(code) {
   Object.assign(S.settings, { levels: [null, 'normal', 'normal', 'normal'] });
   S.phase = 'lobby';
   await MPPage.start({ M, code, game: GAME, file: 'leekha.html', rules: LK_RULES, roomButton: $('btnNew'), setMsg, // i18n-ok
-    styleNames: STYLE_KEYS.map(k => 'lk.style.' + k + '.name'), levels: LEVEL_NAMES,
+    styleNames: STYLE_KEYS.map(k => 'lk.style.' + k + '.name'),
     lobby: onlineLobby, view: onlineView, handOver: onlineHandOver, error: onlineError });
 }
 // The picker's With friends opens this page with ?friends=1: create a room, or go back to the picker.

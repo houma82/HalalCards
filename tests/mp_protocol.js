@@ -57,7 +57,7 @@ for (const o of ['https://houma82.github.io.evil.com', 'https://evil.github.io',
   assert.ok(!P.allowedOrigin(o, true), String(o));
 
 // Version 2 added ping; names lose markup characters.
-assert.strictEqual(P.VERSION, 7); // 7: Leekha's Expert bots
+assert.strictEqual(P.VERSION, 6); // 6: Ready, Kick, people, wait and auto
 assert.deepStrictEqual(P.parseClient('{"t":"ping"}'), { t: 'ping' });
 assert.strictEqual(P.parseClient('{"t":"ping","x":1}'), null);
 assert.strictEqual(P.cleanName('<b>Ali</b> & "co"'), 'bAli/b co');
@@ -72,7 +72,6 @@ ok({ t: 'hello', v: 1, name: 'Rami', token: 'a'.repeat(32) });
 ok({ t: 'sit', seat: 3 });
 for (const t of ['stand', 'start', 'next', 'rematch', 'leave']) ok({ t });
 ok({ t: 'setup', rules: { target: 31 }, bots: [null, { level: 'hard', style: 4 }, null, null], timer: 60 });
-ok({ t: 'setup', rules: {}, bots: [null, { level: 'expert', style: 0 }, null, null], timer: 0 }); // the Room checks it against the game
 ok({ t: 'move', m: { play: 37 } });
 ok({ t: 'move', m: { bid: 8, suit: 2 } });
 ok({ t: 'move', m: { pass: [1, 2, 3] } });

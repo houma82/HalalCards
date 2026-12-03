@@ -1,6 +1,6 @@
 # Leekha Expert: the reader
 
-A fourth level for Leekha bots, above Hard, solo and online. Asked for by Ali on 2026-12-03 after the spike results.
+A fourth level for Leekha bots, above Hard, in solo play. Asked for by Ali on 2026-12-03 after the spike results.
 
 ## Idea
 
@@ -34,15 +34,16 @@ The shipped weights were regenerated with the scripts above (held-out loss 0.920
 
 ## Cost
 
-About 70 ms per Expert move against 6 ms for Hard (Node, Mac, under load), most of it replaying the history in each of 1500 deals. The page's worker hides it behind the play animation. Online, the server runs the bots: Hard Tarneeb moves took up to 94 ms on Cloudflare, so an Expert move is in the same range.
+Expert takes 18 ms per move on the first trick and up to about 110 ms near the end (Node, Mac), against about 6 ms for Hard, most of it replaying the history in each of 1500 deals. The page's worker hides it behind the play animation.
+
+Online was tried and dropped: on the live server (free Cloudflare plan) a Leekha hand with two Expert bots did not finish in two runs (the second stalled at trick 8), while the same hand with Hard bots finished in 23 s. Rather than tune it for the server's CPU limits, Ali chose to keep Expert solo only (2026-12-03). Online rooms keep Easy, Normal and Hard, and the protocol is unchanged.
 
 ## Interface
 
 - Engine: `set_reader(seat, milli)` (temperature in thousandths, 0 or less is off, other seats ignored), `read_inputs`, `read_meta_ptr`, `read_feat_ptr`, `read_decisions`, `read_score`. With every reader off the engine plays exactly as before.
 - Page: `DIFF.expert = { sims: 1500, noise: 0, passSims: 1500, read: 500 }`, a fourth option in each bot's level.
-- Online: the protocol's `LEVELS` gains `expert`; each game module may list its own `levels` (Leekha's has Expert, the others keep three), and the Room refuses a setup with a level the game does not have. Protocol `VERSION` 7.
 - Harness: `--cand-opts read=0.5`.
 
 ## Tests
 
-`tests/leekha_reader.js` (inputs against a JavaScript recomputation, the network against the header, readers off play as before and only change their own seats, bad arguments ignored), `tests/read_train.js` (data independent of threads, training beats guessing, header shape), `tests/mp_room.js` and `tests/mp_protocol.js` (Expert accepted in Leekha, refused elsewhere).
+`tests/leekha_reader.js` (inputs against a JavaScript recomputation, the network against the header, readers off play as before and only change their own seats, bad arguments ignored), `tests/read_train.js` (data independent of threads, training beats guessing, header shape).

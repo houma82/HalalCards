@@ -270,28 +270,6 @@ test('400, Leekha and Trex: a whole game with two players and two bots', async (
   }
 });
 
-test('levels: Expert bots only where the game has them', async () => {
-  const EXPERT = { level: 'expert', style: 0 };
-  for (const game of ['tarneeb', '400', 'trex']) {
-    const env = H.newEnv();
-    await env.room.create(game);
-    const a = await env.join('Ali');
-    await a.send({ t: 'setup', rules: game === 'trex' ? {} : { target: 31 }, bots: [null, EXPERT, null, null], timer: 0 });
-    assert.strictEqual(a.last('error').k, 'mp.badMessage', game);
-  }
-  const env2 = H.newEnv({ seed: 5 });
-  await env2.room.create('leekha');
-  const a2 = await env2.join('Ali'), b2 = await env2.join('Badr');
-  await a2.send({ t: 'sit', seat: 0 });
-  await b2.send({ t: 'sit', seat: 1 });
-  await a2.send({ t: 'setup', rules: {}, bots: [null, null, EXPERT, EXPERT], timer: 0 });
-  assert.deepStrictEqual(b2.last('lobby').seats[1].bot, EXPERT);
-  await b2.send({ t: 'ready', on: true });
-  await a2.send({ t: 'start' });
-  assert.ok(await H.drive(env2, [a2, b2], () => env2.room.st.handNo >= 2), 'a hand with Expert bots');
-  assert.deepStrictEqual(env2.errors, []);
-});
-
 test('leekha: passes wait for all four, stay hidden, and survive a restart', async () => {
   const { env, a, b } = await started({ game: 'leekha', rules: {}, seed: 3 });
   const V0 = a.last('view').V;

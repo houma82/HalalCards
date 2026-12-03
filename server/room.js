@@ -388,8 +388,7 @@ class Room {
   async onSetup(cid, me, o) {
     if (this.st.phase !== 'lobby') return this.err(cid, 'mp.notNow');
     const rules = P.checkRules(this.mod.rules, o.rules);
-    const levels = this.mod.levels || P.BASE_LEVELS;
-    if (!rules || !o.bots.every(b => b === null || levels.includes(b.level))) return this.err(cid, 'mp.badMessage');
+    if (!rules) return this.err(cid, 'mp.badMessage');
     const e = this.eye(me);
     this.st.rules = rules;
     this.st.bots = [0, 1, 2, 3].map(s => ({ ...(o.bots[T.seat(s, e)] || FILL) }));
