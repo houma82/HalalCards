@@ -18,12 +18,13 @@ The work is split by a gate: the engine and the measurements come first, and the
 
 ## Revision at the gate (2026-12-03)
 
-Forgetting alone gave Expert at most 64% to 71% against Hard at the strongest rate, one step at most (`docs/superpowers/notes/2026-12-03-memory-gate.md`). Ali's decisions:
-- Each level beats the one below about 60% of whole games (accepted 57% to 63% on the confirming run), so Expert beats Easy about 77%.
-- Samples first, then memory: each level imagines fewer deals than the one above (Hard fewer than Expert), and forgetting only tops up the step to 60%. Heavy forgetting would make the bots too weak in play. Still no random moves.
-- Per step: bracket the samples with perfect memory, choose the count that gives a little under 60%, then add a light forgetting rate to reach 60% and confirm on fresh games. Each level's rate is at least the rate of the level above.
+Forgetting alone gave Expert at most 64% to 71% against Hard at the strongest rate, one step at most (`docs/superpowers/notes/2026-12-03-memory-gate.md`). Ali's decisions (revised twice the same day; this is the final form):
+- Expert: the most samples and perfect memory.
+- Samples first: with perfect memory everywhere, each level's samples are set so it loses about 60% of games to the level above (accepted 57% to 63%). Hard has fewer samples than Expert.
+- Then memory: each level below Expert gets a forgetting rate that widens its step to about 65% (accepted 62% to 68% on the confirming run), with the levels at their tuned samples. Each level's rate is at least the rate of the level above. Still no random moves.
+- So Expert beats Easy about 85% (three 65% steps).
 
-This replaces the 70% step, the 67% to 73% range and the condition that Hard and Normal reach their step through memory alone.
+This replaces the 70% step, the 67% to 73% range and the condition that Hard and Normal reach their step through memory alone. The gate now holds for a game when every step is in range on its confirming run and the visible check looks human.
 
 ## Levels
 
