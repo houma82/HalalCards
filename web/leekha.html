@@ -146,6 +146,12 @@ h1 small { font-size: 14px; font-weight: 500; color: var(--muted); margin-inline
 .recv-panel .recv-cards.sent { opacity: .8; margin-bottom: 8px; }
 .recv-panel .recv-cards[hidden], .recv-panel .recv-title[hidden] { display: none; }
 .recv-panel .recv-cards.sent .card { --w: 46px; }
+.claim-panel { width: min(420px, calc(100vw - 40px)); max-width: none; }
+.claim-why { font-size: 13px; color: var(--muted); margin: 4px 0 8px; }
+.claim-hands { display: grid; gap: 4px; text-align: start; margin-bottom: 10px; font-size: 13.5px; }
+.claim-hands .who { font-weight: 600; margin-inline-end: 4px; }
+.claim-hands .claimer { box-shadow: 0 0 0 2px var(--glow); border-radius: 8px; padding: 2px 4px; }
+.claim-why, .claim-hands > div { unicode-bidi: plaintext; }
 @media (max-width: 560px) { .hand .card { --w: calc((100vw - 40px) / 7.2); margin-left: calc(var(--w) * -0.42); } }
 .actions { display: flex; justify-content: center; align-items: center; gap: 10px; min-height: 42px; flex-wrap: wrap; }
 .msg { font-size: 14px; color: var(--muted); }
@@ -377,6 +383,12 @@ body:not(.online) .online-only { display: none !important; }
             <div class="recv-title" id="recvTitle"></div>
             <div class="recv-cards" id="recvCards"></div>
             <button class="btn primary" id="btnStartPlay" data-t="lk.startPlaying">Start playing</button>
+          </div>
+          <div class="recv-panel claim-panel" id="claimPanel" hidden>
+            <div class="recv-title" id="claimTitle"></div>
+            <div class="claim-why" id="claimWhy"></div>
+            <div class="claim-hands" id="claimHands"></div>
+            <button class="btn primary" id="btnClaimGo" data-t="c.continue">Continue</button>
           </div>
         </div>
       </div></div>

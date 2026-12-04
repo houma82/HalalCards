@@ -90,6 +90,8 @@ const STYLE_KEYS = Object.keys(STYLES); // in engine id order, 0 to 4
 const FH_RULES = [
   { rule: 'target', label: 'c.gameTo', options: [[41, 'mp.n41'], [31, 'mp.n31']] },
   { rule: 'win13', label: 'fh.win13', options: [[false, 'mp.no'], [true, 'mp.yes']] },
+  // Solo this is the player's app setting; online the whole table plays by the host's choice.
+  { rule: 'endClaim', label: 'c.claimEnd', options: [[true, 'mp.yes'], [false, 'mp.no']] },
 ];
 
 // One level per bot. Settings saved before that hold a single difficulty, which becomes all three.
@@ -295,7 +297,7 @@ async function maybeAutoPlay() {
   if (card < 0) { Sound.turn('p' + (V.tricksDone * 4 + V.trick.length)); return; }
   const hand = S.handNo, at = V.tricksDone * 4 + V.trick.length;
   render(E(V.legal.length === 1 ? 'c.onlyCard' : 'c.sameCards', { card }));
-  await sleep(M.on ? 500 : 450 * pace() + 150); // online a fixed wait, so the timing says nothing
+  await sleep(M.on ? 1000 : 450 * pace() + 150); // online a fixed wait, so the timing says nothing
   // Skip if anything moved on meanwhile (you played, undid, or started a new hand).
   if (S.handNo !== hand || V.tricksDone * 4 + V.trick.length !== at || S.busy || S.phase !== 'play' || V.turn !== 0) return;
   humanPlay(card, true);
@@ -445,7 +447,8 @@ async function onlineView(nv) {
   if (V.phase === 4 && (!old || old.phase !== 4)) S.log.push(E('fh.thrownIn', { tot }));
   // A view with another one queued behind it is drawn without animation, so a page that fell behind catches up at once.
   const animate = M.behind <= 1 && !document.hidden;
-  const ended = old && V.phase >= 2 && V.tricksDone > old.tricksDone;
+  // after a claim the view jumps to the end of the hand; the record then logs the trick that led to it
+  const ended = old && V.phase >= 2 && V.tricksDone === old.tricksDone + 1;
   if (ended) S.log.push({ parts: [E('c.led', { n: V.tricksDone, card: V.lastTrick[0] }, { s: V.lastLeader }), E('c.took', {}, { s: trickWinner(V.lastTrick, V.lastLeader) })] });
   if (play && ended && animate) {
     const cards = V.lastTrick.slice(), leader = V.lastLeader, r = trickWinner(cards, leader);
@@ -490,6 +493,16 @@ async function onlineHandOver(m) {
   MPUI.timer(0);
   S.phase = 'handEnd';
   S.handDealer = rec.dealer;
+  S.claimAt = null;
+  if (rec.claimer >= 0) {
+    const k = rec.claimAt;
+    let leader = (rec.dealer + 1) % 4;
+    for (let i = 0; i < k - 1; i++) leader = trickWinner(rec.play.slice(i * 4, i * 4 + 4), leader);
+    const cards = rec.play.slice((k - 1) * 4, k * 4);
+    S.log.push({ parts: [E('c.led', { n: k, card: cards[0] }, { s: leader }), E('c.took', {}, { s: trickWinner(cards, leader) })] });
+    S.log.push(E('c.claimTook', {}, { s: rec.claimer, n: 13 - k }));
+    S.claimAt = k * 4;
+  }
   S.lastDelta = rec.delta.slice();
   S.totals = m.scores.slice();
   S.tiedTop = false;
@@ -870,7 +883,7 @@ function handTextNow() {
   const start = S.undo[0];
   return FourText.handText({
     rules: { win13: !!S.rules.win13, target: S.rules.target },
-    styles: (S.rules.styles || NO_STYLES).slice(1), levels: M.on ? ['normal', 'normal', 'normal'] : S.rules.levels.slice(1),
+    styles: (S.rules.styles || NO_STYLES).slice(1), levels: MPPage.botLevels(M) || S.rules.levels.slice(1),
     scores: M.on ? S.totals.map((x, i) => x - S.lastDelta[i]) : start ? start.totals : S.totals, dealer: R.dealer,
     bids: R.bids, dealt: R.dealt, hist: R.hist,
   });

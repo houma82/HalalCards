@@ -15,11 +15,21 @@ function create(W, rules, seed) {
   W.set_options(rules.win13 ? 1 : 0);
   W.set_target(rules.target);
   let dealer = 0;
+  // The room's early end: at the start of a trick with 2 or more left, when the player on lead holds only winners,
+  // the rest plays out at once in the plain claim order, so the record keeps every card.
+  let claim = null;
+  const endEarly = () => {
+    if (rules.endClaim !== true || W.get_phase() !== 2 || W.get_trick_len() !== 0 || W.get_tricks_done() > 11) return; // rooms saved before the rule: off, as played
+    const p = W.claim_seat();
+    if (p < 0) return;
+    claim = { seat: p, at: W.get_tricks_done() };
+    while (W.get_phase() === 2) if (W.play(W.claim_move()) === -2) throw new Error('400: claim play-out refused');
+  };
 
   return {
     newGame: () => ({ scores: [0, 0, 0, 0], carry: null }),
     startHand(d, scores) {
-      dealer = d;
+      dealer = d; claim = null;
       W.set_totals(...scores);
       W.start_hand(d);
     },
@@ -30,7 +40,7 @@ function create(W, rules, seed) {
     },
     load(d, deal, scores) {
       if (!Array.isArray(deal) || deal.length !== 52 || !deal.every(s => isInt(s, 0, 3))) return false;
-      dealer = d;
+      dealer = d; claim = null;
       W.set_totals(...scores);
       new Int32Array(W.memory.buffer, W.out_ptr(), 52).set(deal);
       return W.load_deal(d) === 1;
@@ -45,8 +55,9 @@ function create(W, rules, seed) {
       if (!isInt(seat, 0, 3) || !isMove(m)) return false;
       const p = W.get_phase();
       if (p === 0) return keysIn(m, ['bid']) && isInt(m.bid, 2, 13) && seat === W.bid_turn() && W.make_bid(seat, m.bid) === 1;
-      if (p === 2) return keysIn(m, ['play']) && isInt(m.play, 0, 51) && seat === W.get_turn() && W.play(m.play) !== -2;
-      return false;
+      if (p !== 2 || !keysIn(m, ['play']) || !isInt(m.play, 0, 51) || seat !== W.get_turn() || W.play(m.play) === -2) return false;
+      endEarly();
+      return true;
     },
     bot(seat, level, style) {
       const L = LEVELS[level] || LEVELS.normal;
@@ -86,7 +97,7 @@ function create(W, rules, seed) {
       for (let i = 0; i < n; i++) bids.push([log[3 * i], log[3 * i + 1], log[3 * i + 2]]);
       const play = out(W.history_list());
       return { thrown: false, scores: s, carry, nextDealer: (dealer + 1) % 4, over,
-        record: { dealer, dealt, bids, play, tricks, delta, made13 } };
+        record: { dealer, dealt, bids, play, tricks, delta, made13, claimer: claim ? claim.seat : -1, claimAt: claim ? claim.at : 13 } };
     },
   };
 }
@@ -94,11 +105,11 @@ function create(W, rules, seed) {
 module.exports = {
   id: '400',
   wasm: '400.wasm',
-  rules: { target: [41, 31], win13: [false, true] }, // defaults as in the solo page
+  rules: { target: [41, 31], win13: [false, true], endClaim: [true, false] }, // defaults as in the solo page
   create,
   publicMove: (viewer, actor, m) => m, // every 400 bid is public
   turnRecord: (r, p) => ({ ...r, dealer: T.seat(r.dealer, p), dealt: T.seats(r.dealt, p), bids: r.bids.map(([s, b, min]) => [T.seat(s, p), b, min]),
-    tricks: T.seats(r.tricks, p), delta: T.seats(r.delta, p), made13: T.team(r.made13, p) }),
+    tricks: T.seats(r.tricks, p), delta: T.seats(r.delta, p), made13: T.team(r.made13, p), claimer: T.seat(r.claimer, p) }),
   turnScores: (s, p) => T.seats(s, p),
   turnOver: (o, p) => (o ? { winner: T.team(o.winner, p) } : null),
 };

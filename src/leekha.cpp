@@ -1581,6 +1581,26 @@ EXPORT(auto_card) int auto_card(int seat) {
   return highestBit(L);
 }
 
+// End the hand early: at the start of a trick with 2 or more tricks left, the player on lead wins every
+// remaining trick when each card they hold beats every card the others hold in its suit (there are no trumps).
+EXPORT(claim_seat) int claim_seat() {
+  if (G.trickLen || G.tricksDone > 11) return -1;
+  int p = G.leader;
+  u64 h = G.hand[p], others = 0;
+  for (int q = 0; q < 4; q++) if (q != p) others |= G.hand[q];
+  for (int s = 0; s < 4; s++) {
+    u64 mine = h & suitMask(s), theirs = others & suitMask(s);
+    if (mine && theirs && highestBit(theirs) > lowestBit(mine)) return -1;
+  }
+  return p;
+}
+// The play-out after a claim, with no random numbers: the leader leads its highest card, the others play their lowest legal card.
+EXPORT(claim_move) int claim_move() {
+  if (G.tricksDone >= 13) return -1;
+  u64 L = legalMask(G, G.turn);
+  return G.trickLen ? lowestBit(L) : highestBit(L);
+}
+
 // Returns -2 if illegal, -1 if the trick continues, else the seat that won the trick.
 EXPORT(play) int play(int card) {
   if (card < 0 || card > 51 || G.tricksDone >= 13) return -2;

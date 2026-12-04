@@ -90,7 +90,8 @@ test('the 400 and Leekha readers refuse what does not fit the game', () => {
   assert.ok(ev('leekha', { pass: true }) && ev('leekha', { pass: [1, 2, 3] }) && ev('leekha', { play: 0 }));
   for (const m of [{ pass: false }, { pass: [1, 2] }, { pass: [1, 1, 2] }, { pass: [1, 2, 52] }, { bid: 7 }, { pass: true, play: 1 }]) assert.strictEqual(ev('leekha', m), null, JSON.stringify(m));
   const deal = [0, 1, 2, 3].map(s => Array.from({ length: 13 }, (_, i) => s * 13 + i));
-  const lk = { dealer: 1, leader: 2, passes: [[0, 1, 2], [13, 14, 15], [26, 27, 28], [39, 40, 41]], dealt: deal, play: [], points: [0, 13, 10, 13], qsTaker: 1 };
+  const lk = { dealer: 1, leader: 2, passes: [[0, 1, 2], [13, 14, 15], [26, 27, 28], [39, 40, 41]], dealt: deal, play: [], points: [0, 13, 10, 13], qsTaker: 1,
+    end: null, endedAt: 13, claimer: -1 };
   const ho = (game, record, scores, over) => MP.read(JSON.stringify({ t: 'handOver', record, scores, over }), game);
   assert.ok(ho('leekha', lk, [0, 13, 10, 13], null));
   assert.ok(ho('leekha', lk, [101, 13, 10, 13], { losers: [0] }), 'individual: no winner');
@@ -100,11 +101,22 @@ test('the 400 and Leekha readers refuse what does not fit the game', () => {
     assert.strictEqual(ho('leekha', lk, [101, 13, 10, 13], over), null, JSON.stringify(over));
   assert.strictEqual(ho('leekha', lk, [0, 13], null), null, 'four scores in Leekha');
   assert.strictEqual(ho('leekha', { ...lk, passes: lk.passes.slice(0, 3) }, [0, 0, 0, 0], null), null);
-  const fh = { dealer: 0, dealt: deal, bids: [[1, 3, 2], [2, 4, 2], [3, 2, 2], [0, 5, 2]], play: [], tricks: [3, 4, 2, 4], delta: [5, 3, -2, 4], made13: -1 };
+  assert.ok(ho('leekha', { ...lk, end: 'points', endedAt: 9 }, [0, 13, 10, 13], null), 'all points out after trick 9');
+  assert.ok(ho('leekha', { ...lk, end: 'claim', endedAt: 8, claimer: 2 }, [0, 13, 10, 13], null), 'a claim names its claimer');
+  for (const bad of [{ end: 'claim', endedAt: 8, claimer: -1 }, { end: 'points', endedAt: 9, claimer: 1 }, { end: 'won' }, { endedAt: 0 }, { endedAt: 14 }, { claimer: 4 }])
+    assert.strictEqual(ho('leekha', { ...lk, ...bad }, [0, 13, 10, 13], null), null, JSON.stringify(bad));
+  const { end, ...noEnd } = lk;
+  assert.strictEqual(ho('leekha', noEnd, [0, 13, 10, 13], null), null, 'the early end fields are always sent');
+  const fh = { dealer: 0, dealt: deal, bids: [[1, 3, 2], [2, 4, 2], [3, 2, 2], [0, 5, 2]], play: [], tricks: [3, 4, 2, 4], delta: [5, 3, -2, 4], made13: -1, claimer: -1, claimAt: 13 };
   assert.ok(ho('400', fh, [5, 3, -2, 4], null) && ho('400', fh, [41, 3, -2, 4], { winner: 0 }));
   assert.strictEqual(ho('400', { ...fh, bids: fh.bids.slice(0, 3) }, [5, 3, -2, 4], null), null, 'four bids');
   assert.strictEqual(ho('400', fh, [5, 3], null), null, 'four scores in 400');
   assert.strictEqual(ho('400', fh, [41, 3, -2, 4], { winner: -1 }), null);
+  assert.ok(ho('400', { ...fh, claimer: 3, claimAt: 9 }, [5, 3, -2, 4], null), 'a claim names its claimer and trick');
+  for (const bad of [{ claimer: 3 }, { claimAt: 9 }, { claimer: 1, claimAt: 12 }, { claimer: 4, claimAt: 9 }, { claimAt: 0 }, { claimer: null }])
+    assert.strictEqual(ho('400', { ...fh, ...bad }, [5, 3, -2, 4], null), null, JSON.stringify(bad));
+  const { claimer, ...noClaim } = fh;
+  assert.strictEqual(ho('400', noClaim, [5, 3, -2, 4], null), null, 'the claim fields are always sent');
 });
 
 test('the reader refuses malformed messages', () => {
@@ -345,14 +357,15 @@ test('the Trex reader refuses what does not fit the game', () => {
   for (const m of [{ contract: 6 }, { contract: -1 }, { double: true }, { double: false }, { double: 32 }, { double: [1] }, { pass: 1 }, { pass: true }, { bid: 7 },
     { play: 52 }, { contract: 1, double: 0 }]) assert.strictEqual(ev(m), null, JSON.stringify(m));
   const deal = [0, 1, 2, 3].map(s => Array.from({ length: 13 }, (_, i) => s * 13 + i));
-  const rec = { owner: 2, contract: 1, doubles: [[23, 1], [49, 3]], dealt: deal, play: [0, 13, 26, 39, 52], points: [-25, -50, 0, 0], delta: [-25, -50, -25, -50] };
+  const rec = { owner: 2, contract: 1, doubles: [[23, 1], [49, 3]], dealt: deal, play: [0, 13, 26, 39, 52], points: [-25, -50, 0, 0], delta: [-25, -50, -25, -50], claimer: -1, claimAt: 13 };
   const ho = (record, scores, over) => MP.read(JSON.stringify({ t: 'handOver', record, scores, over }), 'trex');
   assert.ok(ho(rec, [-25, -50, -25, -50], null));
   assert.ok(ho(rec, [100, 0, 100, 0], { winners: [0, 2] }) && ho(rec, [0, 0, 0, 0], { winners: [0, 1, 2, 3] }));
   for (const over of [{ winners: [] }, { winners: [0, 0] }, { winners: [4] }, { winner: 0 }, { losers: [1] }, { winners: [1], x: 1 }])
     assert.strictEqual(ho(rec, [0, 0, 0, 0], over), null, JSON.stringify(over));
   for (const bad of [{ ...rec, owner: 4 }, { ...rec, contract: 6 }, { ...rec, doubles: [[22, 1]] }, { ...rec, doubles: [[23, 4]] },
-    { ...rec, play: [0, 0] }, { ...rec, play: [53] }, { ...rec, delta: [0, 0, 0] }, { ...rec, extra: 1 }, { ...rec, dealt: deal.slice(1) }])
+    { ...rec, play: [0, 0] }, { ...rec, play: [53] }, { ...rec, delta: [0, 0, 0] }, { ...rec, extra: 1 }, { ...rec, dealt: deal.slice(1) },
+    { ...rec, claimer: 2 }, { ...rec, claimer: 2, claimAt: 12 }])
     assert.strictEqual(ho(bad, [0, 0, 0, 0], null), null, JSON.stringify(bad).slice(0, 80));
   assert.strictEqual(ho(rec, [0, 0], null), null, 'four scores in Trex');
   const view = { phase: 'double', turn: -1, owner: 1, contract: 1, leader: 1, tricksDone: 0, trick: [], counts: [13, 13, 13, 13], points: [0, 0, 0, 0],

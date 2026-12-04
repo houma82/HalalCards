@@ -22,11 +22,21 @@ function create(W, rules, seed) {
   const kind = rules.complex ? KINDS.complex : KINDS.kingdoms;
   W.init(seed >>> 0);
   W.set_options(rules.partnership ? 1 : 0, rules.redeal2 === true ? 1 : 0); // rooms saved before the rule have no key: off, as they were played
-  let carry = null, declared = [null, null, null, null];
+  let carry = null, declared = [null, null, null, null], claim = null;
+  // The room's early end in a trick contract: at the start of a trick with 2 or more left, when the player on lead
+  // holds only winners, the rest plays out at once in the plain claim order, so the record keeps every card.
+  const endEarly = () => {
+    if (rules.endClaim !== true || W.get_phase() !== 2 || W.get_trick_len() !== 0 || W.get_tricks_done() > 11) return; // rooms saved before the rule: off, as played
+    const p = W.claim_seat();
+    if (p < 0) return;
+    claim = { seat: p, at: W.get_tricks_done() };
+    while (W.get_phase() === 2) if (W.claim_move() === -2) throw new Error('trex: claim play-out refused');
+  };
   const ownerOf = c => (c.first < 0 ? -1 : (c.first + c.kingdom) % 4);
   const begin = (scores, c) => {
     carry = c;
     declared = [null, null, null, null];
+    claim = null;
     W.set_totals(...scores);
     W.set_kingdoms_left(4 - c.kingdom);
   };
@@ -78,7 +88,11 @@ function create(W, rules, seed) {
         return true;
       }
       if (ph !== 'play' || seat !== W.get_turn()) return false;
-      if (keysIn(m, ['play'])) return isInt(m.play, 0, 51) && W.play(m.play) !== -2;
+      if (keysIn(m, ['play'])) {
+        if (!isInt(m.play, 0, 51) || W.play(m.play) === -2) return false;
+        endEarly();
+        return true;
+      }
       return keysIn(m, ['pass']) && m.pass === 0 && W.pass_turn() === 1;
     },
     bot(seat, level, style) {
@@ -141,7 +155,7 @@ function create(W, rules, seed) {
       const play = Array.from({ length: W.history_len() }, (_, i) => W.history_card(i));
       return { thrown: false, scores: s, carry: next, nextDealer: (next.first + next.kingdom) % 4,
         over: next.kingdom >= 4 ? outcome(s) : null,
-        record: { owner: o, contract: k, doubles, dealt, play, points, delta } };
+        record: { owner: o, contract: k, doubles, dealt, play, points, delta, claimer: claim ? claim.seat : -1, claimAt: claim ? claim.at : 13 } };
     },
   };
 }
@@ -149,13 +163,13 @@ function create(W, rules, seed) {
 module.exports = {
   id: 'trex',
   wasm: 'trex.wasm',
-  rules: { partnership: [true, false], complex: [false, true], redeal2: [true, false] }, // partnership Kingdoms, as in the solo page
+  rules: { partnership: [true, false], complex: [false, true], redeal2: [true, false], endClaim: [true, false] }, // partnership Kingdoms, as in the solo page
   create,
   outcome,
   // Another seat's declaration is not sent at all: only holders declare, so even its existence would show who holds the cards.
   publicMove: (viewer, actor, m) => (m.double !== undefined && viewer !== actor ? null : m),
   turnRecord: (r, p) => ({ ...r, owner: T.seat(r.owner, p), doubles: r.doubles.map(([c, s]) => [c, T.seat(s, p)]), dealt: T.seats(r.dealt, p),
-    points: T.seats(r.points, p), delta: T.seats(r.delta, p) }),
+    points: T.seats(r.points, p), delta: T.seats(r.delta, p), claimer: T.seat(r.claimer, p) }),
   turnScores: (s, p) => T.seats(s, p),
   turnOver: (o, p) => (o ? { winners: o.winners.map(s => T.seat(s, p)) } : null),
 };

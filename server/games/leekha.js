@@ -33,15 +33,29 @@ function create(W, rules, seed) {
   W.init(seed >>> 0);
   W.set_options(rules.partnership ? 1 : 0, rules.passRestrict ? 1 : 0, rules.queenFirst ? 1 : 0, rules.avoid ? 1 : 0);
   W.set_solver(0, 200); // heuristic playouts, as in the solo page: the endgame solver showed no strength gain
-  let dealer = 0, passes = [null, null, null, null], passed = false;
+  // ended: why the hand stopped before its 13th trick ('points' or 'claim'), with the trick count then.
+  let dealer = 0, passes = [null, null, null, null], passed = false, ended = null;
   const begin = (d, scores, carry) => {
     dealer = d;
     passes = [null, null, null, null];
     passed = false;
+    ended = null;
     W.set_totals(...scores);
     for (let s = 0; s < 4; s++) W.set_memory(s, carry[s]);
   };
-  const over = () => W.get_tricks_done() === 13;
+  const over = () => W.get_tricks_done() === 13 || (ended !== null && ended.why === 'points');
+  // The room's early ends, checked at the start of each trick. Once all 36 points are taken the rest cannot change
+  // the score, so the hand stops there. When the player on lead holds only winners, the rest plays out at once in a
+  // plain order, so the record keeps every card and the claimer takes the points left.
+  const endEarly = () => {
+    if (W.get_trick_len() !== 0 || W.get_tricks_done() >= 13) return;
+    const at = W.get_tricks_done();
+    if (rules.endPoints && [0, 1, 2, 3].reduce((a, s) => a + W.get_hand_pts(s), 0) === 36) { ended = { why: 'points', at, seat: -1 }; return; }
+    const p = rules.endClaim ? W.claim_seat() : -1;
+    if (p < 0) return;
+    ended = { why: 'claim', at, seat: p };
+    while (W.get_tricks_done() < 13) if (W.play(W.claim_move()) === -2) throw new Error('leekha: claim play-out refused');
+  };
   const phase = () => (!passed ? 'pass' : over() ? 'handOver' : 'play');
 
   return {
@@ -80,7 +94,9 @@ function create(W, rules, seed) {
         }
         return true;
       }
-      return keysIn(m, ['play']) && isInt(m.play, 0, 51) && seat === W.get_turn() && !over() && W.play(m.play) !== -2;
+      if (!keysIn(m, ['play']) || !isInt(m.play, 0, 51) || seat !== W.get_turn() || over() || W.play(m.play) === -2) return false;
+      endEarly();
+      return true;
     },
     bot(seat, level, style) {
       const L = LEVELS[level] || LEVELS.normal;
@@ -114,7 +130,8 @@ function create(W, rules, seed) {
       const play = Array.from({ length: W.history_len() }, (_, i) => W.history_card(i));
       return { thrown: false, scores: s, carry: [0, 1, 2, 3].map(i => (i === q ? 1 : 0)), nextDealer: q >= 0 ? q : (dealer + 1) % 4,
         over: outcome(s, rules.partnership),
-        record: { dealer, leader: W.deal_leader(), passes: passes.map(p => p.slice()), dealt, play, points, qsTaker: q } };
+        record: { dealer, leader: W.deal_leader(), passes: passes.map(p => p.slice()), dealt, play, points, qsTaker: q,
+          end: ended ? ended.why : null, endedAt: ended ? ended.at : 13, claimer: ended ? ended.seat : -1 } };
     },
   };
 }
@@ -123,12 +140,13 @@ module.exports = {
   id: 'leekha',
   wasm: 'leekha.wasm',
   levels: Object.keys(LEVELS),
-  rules: { partnership: [true, false], passRestrict: [true, false], queenFirst: [true, false], avoid: [true, false] }, // defaults as in the solo page
+  // The first four as in the solo page; the early ends are on by default (solo they are the player's app settings).
+  rules: { partnership: [true, false], passRestrict: [true, false], queenFirst: [true, false], avoid: [true, false], endPoints: [true, false], endClaim: [true, false] },
   create,
   outcome,
   publicMove: (viewer, actor, m) => (m.pass && viewer !== actor ? { pass: true } : m),
   turnRecord: (r, p) => ({ ...r, dealer: T.seat(r.dealer, p), leader: T.seat(r.leader, p), passes: T.seats(r.passes, p), dealt: T.seats(r.dealt, p),
-    points: T.seats(r.points, p), qsTaker: T.seat(r.qsTaker, p) }),
+    points: T.seats(r.points, p), qsTaker: T.seat(r.qsTaker, p), claimer: T.seat(r.claimer, p) }),
   turnScores: (s, p) => T.seats(s, p),
   turnOver: (o, p) => (o ? { ...(o.winner === undefined ? {} : { winner: T.team(o.winner, p) }), losers: o.losers.map(s => T.seat(s, p)) } : null),
 };

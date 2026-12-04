@@ -68,6 +68,98 @@ test('Tarneeb: the early end is a room rule, on by default; the record keeps all
   assert.ok(early >= 3, `early ends seen: ${early}`);
 });
 
+test('Tarneeb, 400 and Trex: the claim is a room rule, on by default, and never changes the result', async () => {
+  const starts = {
+    tarneeb: (g, seed) => g.startHand(seed % 4, [0, 0], null),
+    400: (g, seed) => g.startHand(seed % 4, [0, 0, 0, 0], null),
+    // one open trick contract for every seat (King, Queens, Diamonds, Tricks in turn), so the owner must play it
+    trex: (g, seed) => g.startHand(0, [0, 0, 0, 0], { first: -1, kingdom: 0, used: [0, 1, 2, 3].map(() => 31 & ~(1 << (seed % 4))), dealsDone: 0, results: [] }),
+  };
+  const scoreOf = (id, res) => (id === 'trex' ? res.record.points : res.scores);
+  for (const id of ['tarneeb', '400', 'trex']) {
+    const { mod } = await make(id);
+    assert.deepStrictEqual(mod.rules.endClaim, [true, false], id);
+    let claims = 0;
+    for (let seed = 1; seed <= 120 && claims < 3; seed++) {
+      const res = [];
+      let view = null;
+      for (const endClaim of [true, false]) {
+        const { g } = await make(id, { endClaim }, seed);
+        starts[id](g, seed);
+        for (let i = 0; i < 400 && !['handOver', 'thrown'].includes(g.phase()); i++) {
+          const s = g.toAct()[0];
+          assert.strictEqual(g.apply(s, g.bot(s, 'easy', 0)), true);
+        }
+        if (g.phase() === 'thrown') break;
+        assert.strictEqual(g.phase(), 'handOver', `${id} seed ${seed}`);
+        if (endClaim && id === 'tarneeb') view = g.view(1, false);
+        res.push(g.handResult(id === 'tarneeb' ? [0, 0] : [0, 0, 0, 0], id === 'trex' ? { first: -1, kingdom: 0, used: [0, 0, 0, 0], dealsDone: 0, results: [] } : null));
+      }
+      if (res.length < 2) continue;
+      const [on, off] = res;
+      assert.deepStrictEqual(scoreOf(id, on), scoreOf(id, off), `${id} seed ${seed}: same result`);
+      assert.deepStrictEqual([off.record.claimer, off.record.claimAt], [-1, 13]);
+      const r = on.record;
+      if (r.claimer < 0) { assert.strictEqual(r.claimAt, 13); continue; }
+      claims++;
+      assert.ok(r.claimAt >= 1 && r.claimAt <= 11, `${id}: claimAt ${r.claimAt}`);
+      if (id !== 'trex') assert.strictEqual(r.play.length, 52, 'a claim plays the rest out');
+      assert.strictEqual(mod.turnRecord(r, 1).claimer, (r.claimer + 3) % 4);
+      if (view) assert.strictEqual(view.claimer, (r.claimer + 3) % 4, 'the Tarneeb view names the claimer, turned');
+    }
+    assert.ok(claims >= 1, `${id}: claims seen ${claims}`);
+  }
+});
+
+test('leekha: the early ends are room rules, on by default, and never change the hand\'s points', async () => {
+  const { mod } = await make('leekha');
+  assert.deepStrictEqual(mod.rules.endPoints, [true, false]);
+  assert.deepStrictEqual(mod.rules.endClaim, [true, false]);
+  const seen = { points: 0, claim: 0 };
+  for (let seed = 1; seed <= 200 && !(seen.points >= 2 && seen.claim >= 2); seed++) {
+    const res = [];
+    for (const on of [true, false]) {
+      const { g } = await make('leekha', { endPoints: on, endClaim: on }, seed);
+      g.startHand(seed % 4, [0, 0, 0, 0], [0, 0, 0, 0]);
+      finish(g);
+      assert.strictEqual(g.phase(), 'handOver');
+      assert.deepStrictEqual(g.toAct(), []);
+      assert.strictEqual(g.view(0, false).turn, -1);
+      res.push(g.handResult([0, 0, 0, 0], [0, 0, 0, 0]));
+    }
+    const [on, off] = res;
+    assert.deepStrictEqual(on.record.points, off.record.points, `seed ${seed}: same points`);
+    assert.strictEqual(on.record.qsTaker, off.record.qsTaker);
+    assert.deepStrictEqual([off.record.end, off.record.endedAt, off.record.claimer, off.record.play.length], [null, 13, -1, 52]);
+    const r = on.record;
+    if (r.end === 'points') {
+      seen.points++;
+      assert.strictEqual(r.play.length, r.endedAt * 4, 'the hand stops at the trick that took the last point');
+      assert.strictEqual(r.claimer, -1);
+    } else if (r.end === 'claim') {
+      seen.claim++;
+      assert.strictEqual(r.play.length, 52, 'a claim plays the rest out');
+      assert.ok(r.claimer >= 0 && r.endedAt <= 11);
+      assert.strictEqual(mod.turnRecord(r, 1).claimer, (r.claimer + 3) % 4);
+    } else assert.deepStrictEqual([r.end, r.endedAt, r.claimer], [null, 13, -1]);
+  }
+  assert.ok(seen.points > 0 && seen.claim > 0, `early ends seen: ${JSON.stringify(seen)}`);
+});
+
+test('leekha: no move is taken once the points are all out', async () => {
+  for (let seed = 1; seed <= 200; seed++) {
+    const { g, W } = await make('leekha', { endClaim: false }, seed);
+    g.startHand(0, [0, 0, 0, 0], [0, 0, 0, 0]);
+    finish(g);
+    if (W.get_tricks_done() === 13) continue;
+    const t = W.get_turn(), n = W.legal_list(t);
+    assert.ok(n > 0, 'the engine still has cards to play');
+    assert.strictEqual(g.apply(t, { play: new Int32Array(W.memory.buffer, W.out_ptr(), 1)[0] }), false);
+    return;
+  }
+  assert.fail('no hand ended on points');
+});
+
 test('400: the first bidder sits at the dealer\'s right, and the minimum bid follows the score', async () => {
   const { g } = await make('400');
   g.startHand(3, [30, 0, 0, 40], null);

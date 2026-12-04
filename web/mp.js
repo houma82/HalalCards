@@ -4,7 +4,7 @@
   'use strict';
   const LIVE = 'https://halalcards-rooms.houma.workers.dev';
   const LOCAL = 'http://127.0.0.1:8787'; // wrangler dev, for pages served from this computer
-  const VERSION = 7; // server/protocol.js
+  const VERSION = 8; // server/protocol.js
   const CODE_RE = /^[BCDFGHJKLMNPQRSTVWXZ]{5}$/;
   const TOKEN_RE = /^[0-9a-f]{32}$/;
   const PING_MS = 25000, SILENT_MS = 60000, BACKOFF = [1000, 2000, 4000, 8000, 15000], MAX_TEXT = 65536;
@@ -50,18 +50,19 @@
   const deal = d => Array.isArray(d) && d.length === 4 && d.every(h => cards(h, 13) && h.length === 13) && new Set(d.flat()).size === 52;
   const TARNEEB = {
     view: V => shape(V, ['phase', 'turn', 'bidTurn', 'leader', 'tricksDone', 'dealer', 'contract', 'bids', 'teamTricks', 'trick', 'counts',
-      'lastTrick', 'lastLeader', 'hand', 'legal', 'legalBids']) &&
-      isInt(V.phase, 0, 4) && [V.turn, V.bidTurn, V.leader, V.dealer, V.lastLeader].every(seat) && isInt(V.tricksDone, 0, 13) &&
+      'lastTrick', 'lastLeader', 'hand', 'legal', 'legalBids', 'claimer']) &&
+      isInt(V.phase, 0, 4) && [V.turn, V.bidTurn, V.leader, V.dealer, V.lastLeader, V.claimer].every(seat) && isInt(V.tricksDone, 0, 13) &&
       shape(V.contract, ['bidder', 'bid', 'trump']) && seat(V.contract.bidder) && isInt(V.contract.bid, 0, 13) && isInt(V.contract.trump, -1, 3) &&
       ints(V.bids, -1, 13, 4, 4) && ints(V.teamTricks, 0, 13, 2, 2) && cards(V.trick, 4) && ints(V.counts, 0, 13, 4, 4) &&
       ints(V.lastTrick, -1, 51, 4, 4) && cards(V.hand, 13) && cards(V.legal, 13) && ints(V.legalBids, 0, 55, 0, 29),
     move: m => (shape(m, ['bid'], ['suit']) && (m.bid === 0 || isInt(m.bid, 7, 13)) && (m.suit === undefined || isInt(m.suit, 0, 3))) ||
       (shape(m, ['trump']) && isInt(m.trump, 0, 3)) || (shape(m, ['play']) && isInt(m.play, 0, 51)),
-    record: r => shape(r, ['dealer', 'dealt', 'bids', 'suits', 'play', 'contract', 'delta', 'kaboot', 'endedAt']) && isInt(r.dealer, 0, 3) &&
+    record: r => shape(r, ['dealer', 'dealt', 'bids', 'suits', 'play', 'contract', 'delta', 'kaboot', 'endedAt', 'claimer', 'claimAt']) && isInt(r.dealer, 0, 3) &&
       deal(r.dealt) &&
       Array.isArray(r.bids) && r.bids.length <= 40 && r.bids.every(b => ints(b, -1, 14, 3, 3) && isInt(b[0], 0, 3)) &&
       ints(r.suits, -1, 3, 0, 40) && cards(r.play, 52) && shape(r.contract, ['bidder', 'bid', 'trump']) && seat(r.contract.bidder) &&
-      isInt(r.contract.bid, 0, 13) && isInt(r.contract.trump, -1, 3) && ints(r.delta, -100, 100, 2, 2) && isInt(r.kaboot, -1, 1) && isInt(r.endedAt, 1, 13),
+      isInt(r.contract.bid, 0, 13) && isInt(r.contract.trump, -1, 3) && ints(r.delta, -100, 100, 2, 2) && isInt(r.kaboot, -1, 1) && isInt(r.endedAt, 1, 13) &&
+      seat(r.claimer) && isInt(r.claimAt, 1, 13) && (r.claimer >= 0) === (r.claimAt <= 11),
     scores: s => Array.isArray(s) && s.length === 2 && s.every(score),
     over: o => o === null || (shape(o, ['winner']) && isInt(o.winner, 0, 1)),
   };
@@ -72,9 +73,10 @@
       ints(V.bids, 0, 13, 4, 4) && ints(V.tricks, 0, 13, 4, 4) && cards(V.trick, 4) && ints(V.counts, 0, 13, 4, 4) &&
       ints(V.lastTrick, -1, 51, 4, 4) && cards(V.hand, 13) && cards(V.legal, 13) && ints(V.legalBids, 2, 13, 0, 12),
     move: m => (shape(m, ['bid']) && isInt(m.bid, 2, 13)) || (shape(m, ['play']) && isInt(m.play, 0, 51)),
-    record: r => shape(r, ['dealer', 'dealt', 'bids', 'play', 'tricks', 'delta', 'made13']) && isInt(r.dealer, 0, 3) && deal(r.dealt) &&
+    record: r => shape(r, ['dealer', 'dealt', 'bids', 'play', 'tricks', 'delta', 'made13', 'claimer', 'claimAt']) && isInt(r.dealer, 0, 3) && deal(r.dealt) &&
       Array.isArray(r.bids) && r.bids.length === 4 && r.bids.every(b => ints(b, 0, 13, 3, 3) && isInt(b[0], 0, 3) && isInt(b[1], 2, 13)) &&
-      cards(r.play, 52) && ints(r.tricks, 0, 13, 4, 4) && ints(r.delta, -100, 100, 4, 4) && isInt(r.made13, -1, 1),
+      cards(r.play, 52) && ints(r.tricks, 0, 13, 4, 4) && ints(r.delta, -100, 100, 4, 4) && isInt(r.made13, -1, 1) &&
+      seat(r.claimer) && isInt(r.claimAt, 1, 13) && (r.claimer >= 0) === (r.claimAt <= 11),
     scores: s => Array.isArray(s) && s.length === 4 && s.every(score),
     over: o => o === null || (shape(o, ['winner']) && isInt(o.winner, 0, 1)),
   };
@@ -89,9 +91,11 @@
       cards(V.hand, 13) && cards(V.legal, 13),
     // Another player's pass is only { pass: true }; your own comes back with its cards.
     move: m => (shape(m, ['pass']) && (m.pass === true || (cards(m.pass, 3) && m.pass.length === 3))) || (shape(m, ['play']) && isInt(m.play, 0, 51)),
-    record: r => shape(r, ['dealer', 'leader', 'passes', 'dealt', 'play', 'points', 'qsTaker']) && isInt(r.dealer, 0, 3) && isInt(r.leader, 0, 3) &&
+    // end: null, or why the room ended the hand early ('points' or 'claim') after endedAt tricks.
+    record: r => shape(r, ['dealer', 'leader', 'passes', 'dealt', 'play', 'points', 'qsTaker', 'end', 'endedAt', 'claimer']) && isInt(r.dealer, 0, 3) && isInt(r.leader, 0, 3) &&
       Array.isArray(r.passes) && r.passes.length === 4 && r.passes.every(p => cards(p, 3) && p.length === 3) && deal(r.dealt) &&
-      cards(r.play, 52) && ints(r.points, 0, 36, 4, 4) && seat(r.qsTaker),
+      cards(r.play, 52) && ints(r.points, 0, 36, 4, 4) && seat(r.qsTaker) &&
+      [null, 'points', 'claim'].includes(r.end) && isInt(r.endedAt, 1, 13) && seat(r.claimer) && (r.end === 'claim') === (r.claimer >= 0),
     scores: s => Array.isArray(s) && s.length === 4 && s.every(score),
     // Individual games name no winner; a team draw names -1.
     over: o => o === null || (shape(o, ['losers'], ['winner']) && ints(o.losers, 0, 3, 1, 4) && new Set(o.losers).size === o.losers.length &&
@@ -118,10 +122,11 @@
     // Only your own double comes as an event; another player's shows at the reveal.
     move: m => (shape(m, ['contract']) && isInt(m.contract, 0, 5)) || (shape(m, ['double']) && isInt(m.double, 0, 31)) ||
       (shape(m, ['play']) && isInt(m.play, 0, 51)) || (shape(m, ['pass']) && m.pass === 0),
-    record: r => shape(r, ['owner', 'contract', 'doubles', 'dealt', 'play', 'points', 'delta']) && isInt(r.owner, 0, 3) && isInt(r.contract, 0, 5) &&
+    record: r => shape(r, ['owner', 'contract', 'doubles', 'dealt', 'play', 'points', 'delta', 'claimer', 'claimAt']) && isInt(r.owner, 0, 3) && isInt(r.contract, 0, 5) &&
       Array.isArray(r.doubles) && r.doubles.length <= 5 && r.doubles.every(d => ints(d, 0, 51, 2, 2) && DCARDS.includes(d[0]) && d[1] <= 3) &&
       distinct(r.doubles.map(d => d[0])) && deal(r.dealt) && ints(r.play, 0, 52, 0, 256) && distinct(r.play.filter(c => c < 52)) &&
-      Array.isArray(r.points) && r.points.length === 4 && r.points.every(pts) && Array.isArray(r.delta) && r.delta.length === 4 && r.delta.every(pts),
+      Array.isArray(r.points) && r.points.length === 4 && r.points.every(pts) && Array.isArray(r.delta) && r.delta.length === 4 && r.delta.every(pts) &&
+      seat(r.claimer) && isInt(r.claimAt, 1, 13) && (r.claimer >= 0) === (r.claimAt <= 11),
     scores: s => Array.isArray(s) && s.length === 4 && s.every(score),
     // Every seat on the top total; all four is a draw.
     over: o => o === null || (shape(o, ['winners']) && ints(o.winners, 0, 3, 1, 4) && distinct(o.winners)),

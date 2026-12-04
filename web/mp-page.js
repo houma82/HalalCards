@@ -31,6 +31,8 @@
   P.names = m => root.I18n.setNames(m.seats.map((s, i) => (i === 0 && m.seated ? null : s.name !== null ? s.name : { bot: s.abs })));
 
   // A robot after a seat's name when the computer plays it: an empty seat, or a person who is away.
+  // The level of each bot seat (seats 1 to 3, as Copy hand writes them); a person's seat reads human.
+  P.botLevels = M => (M.on && M.lobby ? M.lobby.seats.slice(1).map(s => (s.name === null && s.bot ? s.bot.level : 'human')) : null);
   P.botMark = (M, s) => {
     const seat = M.on && M.lobby && M.lobby.seats[s];
     if (!seat || (seat.name !== null && (seat.connected || seat.bot === null))) return '';

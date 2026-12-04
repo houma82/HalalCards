@@ -183,6 +183,16 @@ test('botMark: a robot for an empty seat or an away person, nothing offline or f
   assert.strictEqual(P.botMark(M, 0), '');
 });
 
+test('botLevels: each bot seat\'s level for Copy hand, human for a person, null offline', async () => {
+  const M = P.state();
+  assert.strictEqual(P.botLevels(M), null, 'offline');
+  M.on = true;
+  assert.strictEqual(P.botLevels(M), null, 'no lobby yet');
+  M.lobby = { seats: [{ name: 'Ali', bot: null, connected: true, abs: 0 }, { name: null, bot: { level: 'hard', style: 0 }, connected: false, abs: 1 },
+    { name: 'Lina', bot: { level: 'normal', style: 0 }, connected: false, abs: 2 }, { name: null, bot: { level: 'expert', style: 2 }, connected: false, abs: 3 }] };
+  assert.deepStrictEqual(P.botLevels(M), ['hard', 'human', 'expert']);
+});
+
 test('showWait writes the reason into #mpWait and hides it for null', async () => {
   const box = { hidden: true, textContent: '' };
   global.document.getElementById = id => (id === 'mpWait' ? box : null);

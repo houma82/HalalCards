@@ -3,7 +3,7 @@
 (function (root) {
   const KEY = 'app-settings';
   const SPEEDS = ['slow', 'normal', 'fast', 'off'];
-  const DEFAULTS = { sound: true, volume: 0.4, speed: 'normal', autoForced: false, autoEquiv: false, claimEnd: true, flag: true, stopAtPoints: false };
+  const DEFAULTS = { sound: true, volume: 0.4, speed: 'normal', autoForced: false, autoEquiv: false, claimEnd: true, flag: true, stopAtPoints: true };
   const KEYS = Object.keys(DEFAULTS);
   const BOOLS = ['sound', 'autoForced', 'autoEquiv', 'claimEnd', 'flag', 'stopAtPoints'];
   // A checked value, or undefined when the field is unknown or the value is not allowed.

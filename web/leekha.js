@@ -83,7 +83,7 @@ const S = {
   totals: [0, 0, 0, 0], lastHand: [0, 0, 0, 0], dealer: 0, handNo: 0,
   phase: 'idle', selected: new Set(), received: new Set(), passed: [], botPasses: [],
   busy: false, raised: null, undo: [], played: new Set(), log: [], hintCard: null, alts: [], shownTrick: null, gameOver: null,
-  gameId: null, gameInfo: null, dealNo: 0, coachRun: { checked: 0, mistakes: 0, lost: 0 }, undoUsed: false,
+  gameId: null, gameInfo: null, dealNo: 0, claimAt: null, claimer: -1, claimHands: null, coachRun: { checked: 0, mistakes: 0, lost: 0 }, undoUsed: false,
 };
 
 // One level per bot. Settings saved before that hold a single difficulty, which becomes all three.
@@ -123,6 +123,9 @@ const LK_RULES = [
   { rule: 'passRestrict', label: 'lk.passRestrict', options: [[true, 'mp.yes'], [false, 'mp.no']] },
   { rule: 'queenFirst', label: 'lk.queenFirst', options: [[true, 'mp.yes'], [false, 'mp.no']] },
   { rule: 'avoid', label: 'lk.avoid', options: [[true, 'mp.yes'], [false, 'mp.no']] },
+  // Solo these are the player's app settings; online the whole table plays by the host's choice.
+  { rule: 'endPoints', label: 'c.stopAtPoints', options: [[true, 'mp.yes'], [false, 'mp.no']] },
+  { rule: 'endClaim', label: 'c.claimEnd', options: [[true, 'mp.yes'], [false, 'mp.no']] },
 ];
 // Solo and online hands are kept apart; each change rereads its store, so two open tabs keep each other's hands.
 const STORE = Stats.store(() => localStorage, 'leekha-stats');
@@ -167,7 +170,7 @@ async function startHand() {
   S.busy = true;
   await stopBestLine();
   S.handNo++;
-  S.dealNo++; S.coachRun = { checked: 0, mistakes: 0, lost: 0 }; S.undoUsed = false;
+  S.dealNo++; S.claimAt = null; S.coachRun = { checked: 0, mistakes: 0, lost: 0 }; S.undoUsed = false;
   await call('set_totals', ...S.totals);
   await call('start_hand', S.dealer);
   Sound.newDeal();
@@ -238,6 +241,10 @@ async function runBots() {
   if (S.busy) return;
   S.busy = true;
   while (S.phase === 'play' && !handOver()) {
+    if (!M.on && AppSettings.get().claimEnd && V.trick.length === 0 && V.tricksDone <= 11) { // a last trick plays itself anyway
+      const p = await call('claim_seat');
+      if (p >= 0) { showClaim(p); return; }
+    }
     const turn = V.turn;
     if (turn === 0) break;
     render(E('c.thinking', {}, { s: turn }));
@@ -250,6 +257,41 @@ async function runBots() {
     render(V.turn === 0 ? E('c.yourTurn') : '');
     maybeAutoPlay();
   }
+}
+
+// End the hand early: the player on lead holds only winners. Show every hand, then play out at once.
+async function showClaim(p) {
+  S.phase = 'claim';
+  S.claimer = p;
+  const hands = [];
+  for (let s = 0; s < 4; s++) hands.push(await list('hand_list', s));
+  S.claimHands = hands;
+  drawClaim();
+  $('claimPanel').hidden = false;
+  S.busy = false;
+  render(E('c.holdsAll', {}, { s: p }));
+}
+function drawClaim() {
+  const p = S.claimer, hands = S.claimHands;
+  $('claimTitle').textContent = tSeat('c.claimTitle', p, { n: 13 - V.tricksDone });
+  $('claimWhy').textContent = tSeat('c.claimWhy', p);
+  const order = [p, 0, 1, 2, 3].filter((s, i, a) => a.indexOf(s) === i);
+  $('claimHands').innerHTML = order.map(s => {
+    const cs = hands[s].slice().sort((a, b) => sortKey(a) - sortKey(b));
+    return `<div class="${s === p ? 'claimer' : ''}"><span class="who">${name(s)}</span>${cs.length ? cs.map(c => chip(c)).join('') : t('c.noCards')}</div>`;
+  }).join('');
+}
+async function finishClaim() {
+  if (S.phase !== 'claim' || S.busy) return;
+  S.busy = true;
+  $('claimPanel').hidden = true;
+  S.claimAt = V.tricksDone * 4;
+  const n = 13 - V.tricksDone;
+  while (V.tricksDone < 13) await call('play', await call('claim_move'));
+  S.log.push(E('c.claimTook', { n }, { s: S.claimer }));
+  S.phase = 'play';
+  S.busy = false;
+  endHand();
 }
 
 // The hand is over after 13 tricks, or, with the setting on, once all 36 points are taken.
@@ -267,7 +309,7 @@ async function maybeAutoPlay() {
   if (card < 0) { Sound.turn('p' + V.histLen); return; }
   const hand = S.handNo, at = V.histLen;
   render(E(V.legal.length === 1 ? 'c.onlyCard' : 'c.sameCards', { card }));
-  await sleep(M.on ? 500 : 450 * pace() + 150); // online a fixed wait, so the timing says nothing
+  await sleep(M.on ? 1000 : 450 * pace() + 150); // online a fixed wait, so the timing says nothing
   // Skip if anything moved on meanwhile (you played, undid, or started a new hand).
   if (S.handNo !== hand || V.histLen !== at || S.busy || S.phase !== 'play' || V.turn !== 0) return;
   humanPlay(card, true);
@@ -377,7 +419,7 @@ function undoPoint(phase, slot) {
   return {
     phase, slot, totals: S.totals.slice(), lastHand: S.lastHand.slice(), dealer: S.dealer, handNo: S.handNo,
     played: [...S.played], log: S.log.slice(), received: [...S.received], passed: S.passed.slice(), botPasses: S.botPasses.slice(),
-    memory: S.memory.map(m => ({ ...m })), coachRun: { ...S.coachRun },
+    memory: S.memory.map(m => ({ ...m })), coachRun: { ...S.coachRun }, claimAt: S.claimAt,
   };
 }
 async function restorePoint(p) {
@@ -386,7 +428,7 @@ async function restorePoint(p) {
   Object.assign(S, {
     phase: p.phase, totals: p.totals.slice(), lastHand: p.lastHand.slice(), dealer: p.dealer, handNo: p.handNo,
     played: new Set(p.played), log: p.log.slice(), received: new Set(p.received), passed: (p.passed || []).slice(), botPasses: p.botPasses.slice(),
-    memory: p.memory.map(m => ({ ...m })), coachRun: { ...p.coachRun },
+    memory: p.memory.map(m => ({ ...m })), coachRun: { ...p.coachRun }, claimAt: p.claimAt ?? null,
     gameOver: null, selected: new Set(), hintCard: null, alts: [], shownTrick: null, raised: null,
   });
   setCoach('');
@@ -558,7 +600,7 @@ async function runPerfect(gameId, n, finishId) {
     const r = S.gameInfo.rules, solo = r.mode !== 'team';
     const rec = {
       rules: { partnership: solo ? 0 : 1, passRestrict: r.passRestrict ? 1 : 0, queenFirst: r.queenFirst ? 1 : 0, avoid: r.avoid ? 1 : 0 },
-      solo, dealt, leader, hist,
+      solo, dealt, leader, hist, claimAt: S.claimAt,
     };
     const lost = await Stats.perfectLeekha(papi, rec, { stale: () => token !== perfectToken });
     if (token === perfectToken) STORE.change(st => Stats.setPerfect(st, gameId, n, finishId, lost));
@@ -740,7 +782,8 @@ async function onlineView(nv) {
   onlinePhase(deal ? null : old);
   if (S.phase === 'passWait') { S.selected.clear(); if (old && old.phase === 'pass' && old.hand.length === 13 && V.hand.length === 10) setMsg(''); }
   const animate = M.behind <= 1 && !document.hidden;
-  const ended = old && V.phase !== 'pass' && V.tricksDone > old.tricksDone;
+  // A claim plays the rest out on the server, so the view jumps to the end; the hand's record tells the rest.
+  const ended = old && V.phase !== 'pass' && V.tricksDone === old.tricksDone + 1;
   let shown = false;
   if (ended) {
     const cards = V.lastTrick.slice(), leader = V.lastLeader, r = trickWinner(cards, leader), pts = cards.reduce((a, c) => a + cardPts(c), 0);
@@ -798,6 +841,7 @@ async function onlineHandOver(m) {
   MPUI.timer(0);
   S.phase = 'handEnd';
   S.lastHand = rec.points.slice();
+  logEarlyEnd(rec);
   for (const c of rec.play) S.played.add(c);
   M.partial = false;
   S.totals = m.scores.slice();
@@ -813,6 +857,21 @@ async function onlineHandOver(m) {
   if (!document.hidden) Sound.end(S.gameOver ? lkResult(S.gameOver) : null);
   if (!$('dlgHand').open && !$('dlgReview').open) $('dlgHand').showModal();
   if (loaded) computeBestLine();
+}
+// The room ended the hand early: all points were out, or the claimer held only winners and the rest played itself.
+// The trick that came before a claim was never in a view, so it is logged here from the record.
+function logEarlyEnd(rec) {
+  if (rec.end === 'points') S.log.push(E('lk.allTaken', { n: rec.endedAt }));
+  if (rec.end !== 'claim') return;
+  const k = rec.endedAt;
+  let leader = rec.leader;
+  for (let i = 0; i < k - 1; i++) leader = trickWinner(rec.play.slice(i * 4, i * 4 + 4), leader);
+  const cards = rec.play.slice((k - 1) * 4, k * 4);
+  if (k >= 1 && cards.length === 4 && !M.partial) {
+    const r = trickWinner(cards, leader), pts = cards.reduce((a, c) => a + cardPts(c), 0);
+    S.log.push({ parts: [E('c.led', { n: k, card: cards[0] }, { s: leader }), pts ? E('lk.tookPts', { pts: signed(pts) }, { s: r }) : E('c.took', {}, { s: r })] });
+  }
+  S.log.push(E('c.claimTook', { n: 13 - k }, { s: rec.claimer }));
 }
 function renderHandTable() {
   const b = S.bestLine;
@@ -872,7 +931,7 @@ function handText() {
   for (let i = 0; i < R.hist.length; i += 4) tricks.push(cards(R.hist.slice(i, i + 4)));
   return [
     `leekha1 team=${team() ? 1 : 0} opts=${[st.passRestrict, st.queenFirst, st.avoid].map(x => (x ? 1 : 0)).join('')}` +
-      ` level=${(M.on ? ['normal', 'normal', 'normal'] : st.levels.slice(1)).join(',')} styles=${st.styles.slice(1).map(x => x || 'steady').join(',')} scores=${scores}` +
+      ` level=${(MPPage.botLevels(M) || st.levels.slice(1)).join(',')} styles=${st.styles.slice(1).map(x => x || 'steady').join(',')} scores=${scores}` +
       ` dealer=${(R.leader + 3) % 4} lead=${R.leader}`, // S.dealer already names the next hand's dealer
     `pass ${passes.map(cards).join(' ')}`,
     `hand ${R.dealt.map(h => cards([...h].sort((a, b) => a - b))).join(' ')}`,
@@ -1016,7 +1075,8 @@ async function scanMistakes() {
   R.scanning = true;
   $('rvScan').disabled = true;
   const ks = [];
-  for (let k = 0; k < R.hist.length; k++) {
+  const end = S.claimAt != null ? Math.min(S.claimAt, R.hist.length) : R.hist.length; // cards played by a claim were never chosen
+  for (let k = 0; k < end; k++) {
     const p = replay(k);
     if (p.turn === 0) ks.push({ k, turn: p.turn });
   }
@@ -1088,7 +1148,7 @@ function render(status) {
       ${s === 0 ? '' : `<div class="meta">${style}</div>`}
       <div class="score">${t('c.totalHtml', { n: S.totals[s] })}</div>
       ${M.on && V.phase === 'pass' && V.passDone[s] ? `<div class="meta">${t('lk.passDoneTag')}</div>` : ''}
-      ${S.phase === 'play' || S.phase === 'handEnd' ? `<div class="meta">${t('c.thisHandPts', { pts: signed(V.pts[s]) })}</div>` : ''}
+      ${S.phase === 'play' || S.phase === 'claim' || S.phase === 'handEnd' ? `<div class="meta">${t('c.thisHandPts', { pts: signed(V.pts[s]) })}</div>` : ''}
       ${s === 0 ? '' : `<div class="backs">${'<i></i>'.repeat(count)}</div>`}`;
   }
 
@@ -1103,6 +1163,7 @@ function render(status) {
   }
   if (status !== undefined) shown.status = status;
   drawTexts();
+  $('claimPanel').hidden = S.phase !== 'claim';
   const rp = $('recvPanel');
   rp.hidden = S.phase !== 'received';
   if (!rp.hidden) {
@@ -1248,6 +1309,7 @@ function relang() {
   const ar = I18n.lang() === 'ar';
   [['rvFirst', '⏮', '⏭'], ['rvPrev', '◀', '▶'], ['rvNext', '▶', '◀'], ['rvLast', '⏭', '⏮']].forEach(([id, en, rtl]) => { $(id).textContent = ar ? rtl : en; });
   if (bannerArgs) showBanner(...bannerArgs);
+  if (S.phase === 'claim') drawClaim();
   if ($('fatal').firstChild) $('fatal').innerHTML = `<p class="fatal">${t('c.engineFail', { err: S.fatal })}</p>`;
   fillSettingsText();
   if (stylesPop) stylesPop.update(styleItems());
@@ -1270,6 +1332,7 @@ function wire() {
   AppSettings.onChange(st => { $('chkFlag').checked = st.flag; maybeAutoPlay(); });
   I18n.onChange = relang;
   $('btnStartPlay').onclick = startPlay;
+  $('btnClaimGo').onclick = finishClaim;
   $('btnPass').onclick = confirmPass;
   $('btnHint').onclick = showHint;
   $('btnHintM').onclick = showHint;

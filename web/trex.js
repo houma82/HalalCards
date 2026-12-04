@@ -125,6 +125,8 @@ const TX_RULES = [
   { rule: 'partnership', label: 'tx.modeLabel', options: [[true, 'tx.modeTeam'], [false, 'tx.modeSolo']] },
   { rule: 'complex', label: 'tx.kindLabel', options: [[false, 'tx.kindKingdoms'], [true, 'tx.kindComplex']] },
   { rule: 'redeal2', label: 'tx.redeal2Label', options: [[true, 'mp.yes'], [false, 'mp.no']] },
+  // Solo this is the player's app setting; online the whole table plays by the host's choice.
+  { rule: 'endClaim', label: 'c.claimEnd', options: [[true, 'mp.yes'], [false, 'mp.no']] },
 ];
 const SERVER_PHASE = { choose: 0, double: 1, play: 2, handOver: 4, thrown: 5 };
 function fromServer(v) {
@@ -368,7 +370,7 @@ async function maybeAutoPlay() {
   if (card < 0) { Sound.turn('p' + V.hist); return; }
   const deal = S.dealNo, at = V.hand.length;
   render(E(V.legal.length === 1 ? 'c.onlyCard' : 'c.sameCards', { card }));
-  await sleep(M.on ? 500 : 450 * pace() + 150); // online a fixed wait, so the timing says nothing
+  await sleep(M.on ? 1000 : 450 * pace() + 150); // online a fixed wait, so the timing says nothing
   if (S.dealNo !== deal || V.hand.length !== at || S.busy || S.phase !== 'play' || V.turn !== 0) return;
   humanPlay(card, true);
 }
@@ -565,7 +567,8 @@ async function onlineView(nv) {
   // A view with another one queued behind it is drawn without animation, so a page that fell behind catches up at once.
   const animate = M.behind <= 1 && !document.hidden;
   if (animate && events.some(e => e.move.pass !== undefined)) Sound.play('knock');
-  const ended = old && V.phase >= 2 && V.contract !== LAYOUT && V.tricksDone > old.tricksDone;
+  // after a claim the view jumps to the end of the deal; the record then logs the trick that led to it
+  const ended = old && V.phase >= 2 && V.contract !== LAYOUT && V.tricksDone === old.tricksDone + 1;
   if (ended) S.log.push({ parts: [E('c.led', { n: V.tricksDone, card: V.lastTrick[0] }, { s: V.lastLeader }), E('c.took', {}, { s: trickWinner(V.lastTrick, V.lastLeader) })] });
   if (play && ended && animate) {
     const cards = V.lastTrick.slice(), leader = V.lastLeader, r = trickWinner(cards, leader);
@@ -629,6 +632,16 @@ async function onlineHandOver(m) {
   M.turnKey = '';
   MPUI.timer(0);
   S.phase = 'dealEnd';
+  S.claimAt = null;
+  if (rec.claimer >= 0) {
+    const k = rec.claimAt;
+    let leader = rec.owner;
+    for (let i = 0; i < k - 1; i++) leader = trickWinner(rec.play.slice(i * 4, i * 4 + 4), leader);
+    const cards = rec.play.slice((k - 1) * 4, k * 4);
+    S.log.push({ parts: [E('c.led', { n: k, card: cards[0] }, { s: leader }), E('c.took', {}, { s: trickWinner(cards, leader) })] });
+    S.log.push(E('tx.claimTook', {}, { s: rec.claimer }));
+    S.claimAt = k * 4;
+  }
   S.lastDelta = rec.delta.slice();
   S.totals = m.scores.slice();
   S.dealTotals = S.totals.map((x, i) => x - rec.delta[i]);
@@ -1040,7 +1053,7 @@ function drawScan() {
 
 function handTextNow() {
   return TrexText.handText({
-    rules: { mode: S.rules.mode, kind: S.rules.kind }, levels: M.on ? ['normal', 'normal', 'normal'] : S.rules.levels.slice(1), totals: S.dealTotals,
+    rules: { mode: S.rules.mode, kind: S.rules.kind }, levels: MPPage.botLevels(M) || S.rules.levels.slice(1), totals: S.dealTotals,
     styles: (S.rules.styles || NO_STYLES).slice(1),
     owner: R.info.owner, contract: R.info.contract, doubles: R.info.doubles, dealt: R.dealt, hist: R.hist,
   });

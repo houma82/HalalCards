@@ -17,11 +17,21 @@ function create(W, rules, seed) {
   W.set_shuffle(rules.shuffle);
   let dealer = 0;
   const bidder = () => { W.contract_info(); return out(1)[0]; };
+  // The room's early end: at the start of a trick with 2 or more left, when the player on lead holds only winners,
+  // the rest plays out at once in the plain claim order, so the record keeps every card.
+  let claim = null;
+  const endEarly = () => {
+    if (rules.endClaim !== true || W.get_phase() !== 2 || W.get_trick_len() !== 0 || W.get_tricks_done() > 11) return; // rooms saved before the rule: off, as played
+    const p = W.claim_seat();
+    if (p < 0) return;
+    claim = { seat: p, at: W.get_tricks_done() };
+    while (W.get_phase() === 2) if (W.play(W.claim_move()) === -2) throw new Error('tarneeb: claim play-out refused');
+  };
 
   return {
     newGame: () => ({ scores: [0, 0], carry: null }),
     startHand(d, scores) {
-      dealer = d;
+      dealer = d; claim = null;
       W.set_totals(scores[0], scores[1]);
       W.start_hand(d);
     },
@@ -32,7 +42,7 @@ function create(W, rules, seed) {
     },
     load(d, deal, scores) {
       if (!Array.isArray(deal) || deal.length !== 52 || !deal.every(s => isInt(s, 0, 3))) return false;
-      dealer = d;
+      dealer = d; claim = null;
       W.set_totals(scores[0], scores[1]);
       new Int32Array(W.memory.buffer, W.out_ptr(), 52).set(deal);
       return W.load_deal(d) === 1;
@@ -53,8 +63,9 @@ function create(W, rules, seed) {
         return W.make_bid(seat, m.bid, needSuit ? m.suit : 0) === 1;
       }
       if (p === 1) return keysIn(m, ['trump']) && isInt(m.trump, 0, 3) && seat === bidder() && W.set_trump(m.trump) === 1;
-      if (p === 2) return keysIn(m, ['play']) && isInt(m.play, 0, 51) && seat === W.get_turn() && W.play(m.play) !== -2;
-      return false;
+      if (p !== 2 || !keysIn(m, ['play']) || !isInt(m.play, 0, 51) || seat !== W.get_turn() || W.play(m.play) === -2) return false;
+      endEarly();
+      return true;
     },
     bot(seat, level, style) {
       const L = LEVELS[level] || LEVELS.normal;
@@ -86,6 +97,7 @@ function create(W, rules, seed) {
         hand: spectator ? [] : out(W.hand_list(seat)),
         legal: !spectator && ph === 2 && turn === seat ? out(W.legal_list(seat)) : [],
         legalBids: !spectator && ph === 0 && bt === seat ? out(W.legal_bids(seat)) : [],
+        claimer: claim ? T.seat(claim.seat, seat) : -1, // the view after a claim jumps to the end of the hand
       };
     },
     handResult(scores, carry) {
@@ -103,7 +115,8 @@ function create(W, rules, seed) {
       W.contract_info();
       const c = out(3);
       return { thrown: false, scores: s, carry, nextDealer: (dealer + 1) % 4, over,
-        record: { dealer, dealt, bids, suits, play, contract: { bidder: c[0], bid: c[1], trump: c[2] }, delta: [d0, d1], kaboot, endedAt: W.ended_at() } };
+        record: { dealer, dealt, bids, suits, play, contract: { bidder: c[0], bid: c[1], trump: c[2] }, delta: [d0, d1], kaboot, endedAt: W.ended_at(),
+          claimer: claim ? claim.seat : -1, claimAt: claim ? claim.at : 13 } };
     },
   };
 }
@@ -111,11 +124,11 @@ function create(W, rules, seed) {
 module.exports = {
   id: 'tarneeb',
   wasm: 'tarneeb.wasm',
-  rules: { scoring: [0, 1], kaboot: [true, false], suitLimit: [true, false], endMade: [true, false], target: [41, 31], shuffle: [0, 6, 2] }, // defaults as in the solo page
+  rules: { scoring: [0, 1], kaboot: [true, false], suitLimit: [true, false], endMade: [true, false], endClaim: [true, false], target: [41, 31], shuffle: [0, 6, 2] }, // defaults as in the solo page
   create,
   publicMove: (viewer, actor, m) => (viewer !== actor && m.suit !== undefined ? { bid: m.bid } : m),
   turnRecord: (r, p) => ({ ...r, dealer: T.seat(r.dealer, p), dealt: T.seats(r.dealt, p), bids: r.bids.map(([s, b, min]) => [T.seat(s, p), b, min]),
-    contract: { ...r.contract, bidder: T.seat(r.contract.bidder, p) }, delta: T.teams(r.delta, p), kaboot: T.team(r.kaboot, p) }),
+    contract: { ...r.contract, bidder: T.seat(r.contract.bidder, p) }, delta: T.teams(r.delta, p), kaboot: T.team(r.kaboot, p), claimer: T.seat(r.claimer, p) }),
   turnScores: (s, p) => T.teams(s, p),
   turnOver: (o, p) => (o ? { winner: T.team(o.winner, p) } : null),
 };

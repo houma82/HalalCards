@@ -161,6 +161,7 @@
         perfect: {
           rules: { partnership: isTeam ? 1 : 0, passRestrict: ru.passRestrict ? 1 : 0, queenFirst: ru.queenFirst ? 1 : 0, avoid: ru.avoid ? 1 : 0 },
           solo: !isTeam, dealt: rec.dealt, leader: rec.leader, hist: rec.play,
+          claimAt: rec.end === 'claim' ? rec.endedAt * 4 : null, // the cards after a claim played themselves
         },
       };
     },
@@ -175,7 +176,7 @@
         perfect: {
           rules: { scoring: ru.scoring, kaboot: ru.kaboot ? 1 : 0, suitLimit: ru.suitLimit ? 1 : 0 },
           dealer: rec.dealer, dealt: rec.dealt, bids: rec.bids, suits: rec.suits, trump: c.trump, hist: rec.play,
-          claimAt: rec.endedAt < 13 ? rec.endedAt * 4 : null,
+          claimAt: rec.claimer >= 0 ? rec.claimAt * 4 : rec.endedAt < 13 ? rec.endedAt * 4 : null, // cards after a claim or a made bid played themselves
         },
       };
     },
@@ -188,7 +189,7 @@
         result: onlineResult('400', m),
         perfect: {
           rules: { win13: 0 }, dealer: rec.dealer, totals: m.scores.map((x, i) => x - rec.delta[i]),
-          dealt: rec.dealt, bids: rec.bids, hist: rec.play, claimAt: null,
+          dealt: rec.dealt, bids: rec.bids, hist: rec.play, claimAt: rec.claimer >= 0 ? rec.claimAt * 4 : null,
         },
       };
     },
@@ -200,7 +201,7 @@
         hand: { score: rec.delta[0], contract: rec.contract },
         result: onlineResult('trex', m, isTeam),
         perfect: { rules: { partnership: isTeam ? 1 : 0 }, owner: rec.owner, contract: rec.contract, doubles: rec.doubles, dealt: rec.dealt,
-          hist: rec.play, claimAt: null },
+          hist: rec.play, claimAt: rec.claimer >= 0 ? rec.claimAt * 4 : null },
       };
     },
   };
@@ -299,7 +300,7 @@
     await api.call('set_options', o.partnership, o.passRestrict, o.queenFirst, o.avoid);
     await api.setOut(seatsOf(rec.dealt));
     if (!(await api.call('load_deal', rec.leader))) return null;
-    const mine = await yourPositions(api, rec.hist, rec.hist.length);
+    const mine = await yourPositions(api, rec.hist, rec.claimAt === null || rec.claimAt === undefined ? rec.hist.length : rec.claimAt);
     if (!mine) return null;
     mine.cards = rec.hist;
     const lost = await sumCosts(api, mine, [rec.solo ? 1 : 0, nodeLimitK, approxDepth], (vals, v) => v - Math.min(...vals), stale);

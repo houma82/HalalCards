@@ -35,7 +35,7 @@ Global `AppSettings`, also loaded by the Node tests. No DOM.
 | `autoEquiv` | true, false | false |
 | `claimEnd` | true, false | true |
 | `flag` | true, false | true |
-| `stopAtPoints` | true, false | false (Leekha only) |
+| `stopAtPoints` | true, false | true (Leekha only; false until 2026-12-05) |
 
 - `AppSettings.get()` returns a copy of the current values. `AppSettings.set(patch)` checks each field against the table (anything unknown or out of range is dropped), saves, and calls every listener added with `AppSettings.onChange(fn)`.
 - Reading: missing, bad JSON or blocked storage gives the defaults; each field is checked on its own, so one bad field does not reset the others. Blocked storage keeps the values in memory for the page's life.

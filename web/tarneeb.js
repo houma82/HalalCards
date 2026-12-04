@@ -90,6 +90,8 @@ const TB_RULES = [
   { rule: 'suitLimit', label: 'tb.suitLimit', options: [[true, 'mp.yes'], [false, 'mp.no']] },
   { rule: 'target', label: 'c.gameTo', options: [[41, 'mp.n41'], [31, 'mp.n31']] },
   { rule: 'shuffle', label: 'tb.dealing', options: [[0, 'tb.shuffleFull'], [6, 'tb.shuffle6'], [2, 'tb.shuffle2']] },
+  // Solo this is the player's app setting; online the whole table plays by the host's choice.
+  { rule: 'endClaim', label: 'c.claimEnd', options: [[true, 'mp.yes'], [false, 'mp.no']] },
 ];
 
 // One level per bot. Settings saved before that hold a single difficulty, which becomes all three.
@@ -319,7 +321,7 @@ async function maybeAutoPlay() {
   if (card < 0) { Sound.turn('p' + (V.tricksDone * 4 + V.trick.length)); return; }
   const hand = S.handNo, at = V.tricksDone * 4 + V.trick.length;
   render(E(V.legal.length === 1 ? 'c.onlyCard' : 'c.sameCards', { card }));
-  await sleep(M.on ? 500 : 450 * pace() + 150); // online a fixed wait, so the timing says nothing
+  await sleep(M.on ? 1000 : 450 * pace() + 150); // online a fixed wait, so the timing says nothing
   // Skip if anything moved on meanwhile (you played, undid, or started a new hand).
   if (S.handNo !== hand || V.tricksDone * 4 + V.trick.length !== at || S.busy || S.phase !== 'play' || V.turn !== 0) return;
   humanPlay(card, true);
@@ -471,7 +473,8 @@ async function onlineView(nv) {
   // A view with another one queued behind it is drawn without animation, so a page that fell behind (a hidden tab,
   // a phone back from another app) catches up at once.
   const animate = M.behind <= 1 && !document.hidden;
-  const ended = old && V.phase >= 2 && V.tricksDone > old.tricksDone;
+  // after a claim the view jumps to the end of the hand; the record then logs the trick that led to it
+  const ended = old && V.phase >= 2 && V.tricksDone > old.tricksDone && V.claimer === -1;
   // the teams' tricks count to the trick that ended the hand, also when a made bid ended it early
   if (ended) S.log.push({ parts: [E('c.led', { n: V.teamTricks[0] + V.teamTricks[1], card: V.lastTrick[0] }, { s: V.lastLeader }), E('c.took', {}, { s: trickWinner(V.lastTrick, V.lastLeader, V.contract.trump) })] });
   if (play && ended && animate) {
@@ -514,8 +517,18 @@ async function onlineHandOver(m) {
   MPUI.timer(0);
   const rec = m.record, c = rec.contract, bt = c.bidder % 2;
   S.phase = 'handEnd';
-  S.claimAt = rec.endedAt < 13 ? rec.endedAt * 4 : null;
-  if (rec.endedAt < 13) S.log.push(E('tb.endedMade', { n: rec.endedAt }));
+  if (rec.claimer >= 0) {
+    const k = rec.claimAt;
+    let leader = c.bidder; // the winning bidder leads the first trick
+    for (let i = 0; i < k - 1; i++) leader = trickWinner(rec.play.slice(i * 4, i * 4 + 4), leader, c.trump);
+    const cards = rec.play.slice((k - 1) * 4, k * 4);
+    S.log.push({ parts: [E('c.led', { n: k, card: cards[0] }, { s: leader }), E('c.took', {}, { s: trickWinner(cards, leader, c.trump) })] });
+    S.log.push(E('c.claimTook', {}, { s: rec.claimer, n: 13 - k }));
+    S.claimAt = k * 4;
+  } else {
+    S.claimAt = rec.endedAt < 13 ? rec.endedAt * 4 : null;
+    if (rec.endedAt < 13) S.log.push(E('tb.endedMade', { n: rec.endedAt }));
+  }
   S.lastDelta = rec.delta.slice();
   S.totals = m.scores.slice();
   // i18n-keys: tb.kaboot0 tb.kaboot1 tb.reached0 tb.reached1
@@ -902,7 +915,7 @@ function handTextNow() {
   const start = S.undo[0];
   return TarneebText.handText({
     rules: { scoring: S.rules.scoring, kaboot: !!S.rules.kaboot, suitLimit: !!S.rules.suitLimit, endMade: !!S.rules.endMade, target: S.rules.target, shuffle: S.rules.shuffle || 0 },
-    styles: (S.rules.styles || NO_STYLES).slice(1), levels: S.rules.levels.slice(1),
+    styles: (S.rules.styles || NO_STYLES).slice(1), levels: MPPage.botLevels(M) || S.rules.levels.slice(1),
     // S.dealer already names the next dealer in solo play; online the record names the hand's dealer
     scores: M.on ? S.totals.map((x, i) => x - S.lastDelta[i]) : start ? start.totals : S.totals, dealer: M.on && M.record ? M.record.dealer : (S.dealer + 3) % 4,
     bids: R.bids.map(([s, b], i) => [s, b, R.suits[i]]), trump: R.trump, dealt: R.dealt, hist: R.hist,

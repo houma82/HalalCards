@@ -2,6 +2,7 @@
   "version": "0.0.1",
   "configurations": [
     { "name": "leekha", "runtimeExecutable": "python3", "runtimeArgs": ["-m", "http.server", "8765", "--directory", "web"], "port": 8765 },
-    { "name": "sound-lab", "runtimeExecutable": "python3", "runtimeArgs": ["-m", "http.server", "8766", "--bind", "127.0.0.1", "--directory", "tools/sound-lab"], "port": 8766 }
+    { "name": "sound-lab", "runtimeExecutable": "python3", "runtimeArgs": ["-m", "http.server", "8766", "--bind", "127.0.0.1", "--directory", "tools/sound-lab"], "port": 8766 },
+    { "name": "rooms", "runtimeExecutable": "sh", "runtimeArgs": ["-c", "PATH=$HOME/.nvm/versions/node/v26.12.1/bin:$PATH WRANGLER_SEND_METRICS=false ~/.local/share/halalcards-wrangler/node_modules/.bin/wrangler dev --config server/wrangler.json --ip 127.0.0.1 --port 8787 --var DEV:1"], "port": 8787 }
   ]
 }
